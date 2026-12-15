@@ -1,0 +1,52 @@
+# The text of every published release in the public repo (alirabbani97/throbac-releases),
+# rewritten from launcher/public/CHANGELOG.md when that changes (.github/scripts/release-notes.sh):
+# a version's entry can be written or improved after its release went out. Releases that don't
+# exist yet are skipped (windows.yml makes them with the same text). Needs RELEASES_TOKEN.
+
+name: Release notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'launcher/public/CHANGELOG.md'
+      - '.github/scripts/release-notes.sh'
+      - '.github/workflows/release-notes.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rewrite the published releases' text
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: alirabbani97/throbac-releases
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_TOKEN isn't set: the releases' text wasn't updated."
+            exit 0
+          fi
+          git fetch --tags --force --quiet
+          for v in $(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+) .*/\1/p' launcher/public/CHANGELOG.md); do
+            if ! gh release view "v$v" >/dev/null 2>&1; then
+              echo "v$v: not released yet"
+              continue
+            fi
+            bash .github/scripts/release-notes.sh "$v" "$GH_REPO" > notes.md
+            if [ "$(gh release view "v$v" --json body --jq .body)" = "$(cat notes.md)" ]; then
+              echo "v$v: current"
+            else
+              gh release edit "v$v" --notes-file notes.md >/dev/null
+              echo "v$v: updated"
+            fi
+          done

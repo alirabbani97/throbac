@@ -1,0 +1,17 @@
+[package]
+name = "termcode-chat"
+description = "throbac chat layout: lays the conversation out on a fixed cell grid (DESIGN.md section 9). No UI imports."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+termcode-core.workspace = true
+serde_json = "1"
+unicode-width = "0.2"
+# Markdown in replies; tolerates half-streamed input. No HTML renderer needed.
+pulldown-cmark = { version = "0.13", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+# localtime_r for reset times in local time (usage.rs). Already in the lock via other crates.
+libc = "0.2"

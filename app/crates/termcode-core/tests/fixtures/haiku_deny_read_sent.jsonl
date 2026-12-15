@@ -1,0 +1,3 @@
+{"type":"control_request","request_id":"req_init_1","request":{"subtype":"initialize","hooks":null}}
+{"type":"user","session_id":"","parent_tool_use_id":null,"message":{"role":"user","content":[{"type":"text","text":"Use the Read tool to read /home/user/data/note.txt and tell me its first word. If you can't read it, say so in one short sentence."}]}}
+{"type":"control_response","response":{"subtype":"success","request_id":"4bb4654a-aa92-4cca-adee-0b436f171ae9","response":{"behavior":"deny","message":"Denied by the throbac fixture recorder."}}}

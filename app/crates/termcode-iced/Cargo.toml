@@ -1,0 +1,33 @@
+[package]
+name = "termcode-iced"
+description = "throbac window (iced): session tabs of termcode-core terminals."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+termcode-core.workspace = true
+# Chat view layout (the GUI dev's crate).
+termcode-chat = { path = "../termcode-chat" }
+# Card inputs/answers (card.rs); already in the tree via termcode-core.
+serde_json = "1"
+# No tiny-skia software fallback or theme detection: match the gpui spike (GPU only).
+iced = { version = "0.14.0", default-features = false, features = ["wgpu", "x11", "wayland", "thread-pool", "crisp", "advanced", "image-without-codecs", "canvas"] }
+# Pasted/dropped images: decode, downscale, re-encode; thumbnails. Only these three codecs.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+# Images go to Claude as base64.
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+# Clipboard images on Windows (images.rs): screenshots, copied images, files copied in Explorer.
+arboard = "3"
+# Windows' own folder picker for Browse… (main.rs pick_folder). No async runtime needed there.
+rfd = { version = "0.18", default-features = false }
+
+[target.'cfg(windows)'.build-dependencies]
+# The exe's icon (build.rs, throbac.rc): finds the Windows SDK's rc.exe.
+embed-resource = "3"
+
+# Where a file drop landed: winit's drop event has no position, so the pointer is asked of X.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+x11rb = "0.13"

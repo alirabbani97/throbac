@@ -1,0 +1,127 @@
+{
+  "version": 4,
+  "lines": [
+    [
+      {
+        "id": "1",
+        "type": "model",
+        "color": "cyan"
+      },
+      {
+        "id": "12a53fb6-75fd-4eec-ba95-7935b19adf32",
+        "type": "separator",
+        "character": "-"
+      },
+      {
+        "id": "d53c13e0-1ac5-4448-a574-920e96a8cc34",
+        "type": "thinking-effort"
+      },
+      {
+        "id": "6",
+        "type": "separator"
+      },
+      {
+        "id": "3",
+        "type": "context-bar",
+        "color": "brightBlack"
+      },
+      {
+        "id": "4",
+        "type": "separator"
+      },
+      {
+        "id": "5",
+        "type": "session-usage",
+        "color": "magenta"
+      },
+      {
+        "id": "2",
+        "type": "separator"
+      },
+      {
+        "id": "7",
+        "type": "reset-timer",
+        "color": "yellow"
+      }
+    ],
+    [
+      {
+        "id": "83a630af-3c86-4237-8a83-b2d0afa5d44d",
+        "type": "current-working-dir"
+      },
+      {
+        "id": "4d7fa5cc-afa7-454e-923b-fadda7261337",
+        "type": "separator"
+      },
+      {
+        "id": "9353282b-01fc-4194-b239-5ec203c9a394",
+        "type": "git-branch"
+      },
+      {
+        "id": "8dd394b8-db5d-44d4-bd5b-bf43cf241376",
+        "type": "separator"
+      },
+      {
+        "id": "eea0eda6-adc4-4a2f-83cb-dcbd84ec1756",
+        "type": "git-root-dir"
+      },
+      {
+        "id": "18f9e3a2-2ba0-4706-acc4-c7d880480c76",
+        "type": "separator"
+      },
+      {
+        "id": "bd83dddc-da06-4c9f-8c42-41454e9bdf53",
+        "type": "git-changes"
+      },
+      {
+        "id": "a417c24d-b1ba-4cab-a02c-80e2c9a24bf1",
+        "type": "flex-separator"
+      },
+      {
+        "id": "18895f1b-d34d-4f30-ad20-7b2671419f34",
+        "type": "free-memory"
+      }
+    ],
+    [
+      {
+        "id": "574f5ded-f8d6-40d0-a7b4-36335fef657a",
+        "type": "fable-weekly-usage"
+      },
+      {
+        "id": "a6c81171-a09b-42f9-8aac-c8556270a883",
+        "type": "separator"
+      },
+      {
+        "id": "a83e44ab-9454-4051-8b6d-d20811d9cded",
+        "type": "weekly-usage"
+      }
+    ]
+  ],
+  "flexMode": "full-minus-40",
+  "compactThreshold": 60,
+  "colorLevel": 2,
+  "defaultPaddingSide": "both",
+  "inheritSeparatorColors": false,
+  "globalBold": false,
+  "gitCacheTtlSeconds": 5,
+  "terminalWidthCacheTtlSeconds": 5,
+  "customCommandCacheTtlSeconds": 0,
+  "minimalistMode": false,
+  "powerline": {
+    "enabled": false,
+    "separators": [
+      ""
+    ],
+    "separatorInvertBackground": [
+      false
+    ],
+    "startCaps": [],
+    "endCaps": [],
+    "autoAlign": false,
+    "continueThemeAcrossLines": false
+  },
+  "installation": {
+    "method": "pinned",
+    "installedVersion": "2.2.34"
+  }
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- throbac launcher (installed by launcher/install.sh; removed by launcher/uninstall.sh): the app icon -->
+  <!-- A small throbac window: the active tab (black, its white top line), a second tab, a prompt. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a2a"/><stop offset="1" stop-color="#0c0c0c"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="1.5"/>
+  <!-- the tab row: the active tab black with a white top line, the next one grey -->
+  <path d="M26 48 L26 37 Q26 33 30 33 L58 33 Q62 33 62 37 L62 48 Z" fill="#000000"/>
+  <rect x="29" y="33" width="30" height="3" rx="1.5" fill="#ffffff"/>
+  <path d="M65 48 L65 39 Q65 35 69 35 L94 35 Q98 35 98 39 L98 48 Z" fill="#333333"/>
+  <path d="M26 48 L102 48 L102 92 Q102 98 96 98 L32 98 Q26 98 26 92 Z" fill="#000000"/>
+  <path d="M38 60 L52 72 L38 84" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="58" y="78" width="22" height="8" rx="2" fill="#d97757"/>
+</svg>

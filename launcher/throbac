@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# throbac launcher (installed by launcher/install.sh; removed by launcher/uninstall.sh)
+#
+# Usage: throbac [folder]   (with a folder, that folder's workspace is shown or made)
+#
+# Starts the installed throbac. Only one copy runs at a time: a second one would restore the
+# same workspaces and resume the same Claude sessions twice. Launching again brings the running
+# window forward (X11) or says that throbac is already running.
+#
+# Started from a terminal, throbac runs on its own, so closing the terminal keeps it open.
+# throbac writes its own log, ~/.local/share/throbac/throbac.log (Settings → About → Open log).
+# What else gets printed (graphics drivers, a crash's raw message) goes to
+# ~/.local/state/throbac/output.log (the run before: output.log.1).
+set -u
+
+bin="${TERMCODE_BIN:-@BIN@}"
+lock="${XDG_RUNTIME_DIR:-/tmp}/throbac-$(id -u).lock"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/throbac"
+
+# Desktop sessions don't always have ~/.local/bin on PATH, and that is where `claude` lives.
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) PATH="$HOME/.local/bin:$PATH" ;;
+esac
+export PATH
+
+if [ ! -x "$bin" ]; then
+    echo "throbac: $bin is missing; run launcher/install.sh in the throbac folder." >&2
+    exit 1
+fi
+
+# Options (--help) go straight to the app, in this terminal.
+case "${1:-}" in
+    -*) exec "$bin" "$@" ;;
+esac
+
+# termcode (throbac before 2.0) still open, or throbac restarted from it: one copy at a time.
+old_lock="${XDG_RUNTIME_DIR:-/tmp}/termcode-$(id -u).lock"
+if [ -e "$old_lock" ] && ! flock -n "$old_lock" true 2>/dev/null; then
+    msg="throbac (or termcode, its old name) is already open. Quit it, then start throbac again."
+    echo "$msg" >&2
+    command -v notify-send >/dev/null && notify-send -a throbac "$msg" 2>/dev/null
+    exit 0
+fi
+
+if ! flock -n "$lock" true; then
+    msg="throbac is already running."
+    if [ $# -gt 0 ]; then
+        msg="throbac is already running, so $1 was not opened. Add it there with the + next to WORKSPACES."
+    fi
+    if [ -n "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && command -v xdotool >/dev/null \
+        && xdotool search --classname '^throbac$' windowactivate >/dev/null 2>&1 && [ $# -eq 0 ]; then
+        exit 0
+    fi
+    echo "$msg" >&2
+    command -v notify-send >/dev/null && notify-send -a throbac "$msg" 2>/dev/null
+    exit 0
+fi
+
+mkdir -p "$state"
+out="$state/output.log"
+[ -f "$out" ] && mv -f "$out" "$out.1"
+
+# flock holds the lock until throbac exits; -o keeps it out of throbac's own children (shells,
+# Claude, anything they leave running), so it is never held after throbac is gone.
+if [ -t 2 ]; then
+    # From a terminal: start on its own (like `code .`), so closing the terminal keeps it open.
+    setsid -f flock -n -o "$lock" "$bin" "$@" >>"$out" 2>&1 </dev/null
+    echo "throbac started (log: ${XDG_DATA_HOME:-$HOME/.local/share}/throbac/throbac.log)"
+    exit 0
+fi
+exec flock -n -o "$lock" "$bin" "$@" >>"$out" 2>&1

@@ -1,0 +1,17 @@
+[package]
+name = "termcode"
+description = "termcode window (gpui): renders termcode-core terminals."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+termcode-core.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+# Already in gpui's dependency tree; used for the core → UI notice channel.
+smol = "2"
+
+[dev-dependencies]
+# Phase 0 evaluation only (examples/input_probe.rs): candidate for the rich input box.
+gpui-component = "=0.9.0"

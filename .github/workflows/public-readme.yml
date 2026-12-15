@@ -1,0 +1,37 @@
+# The public repo's README and CHANGELOG (alirabbani97/throbac-releases) are
+# launcher/public/README.md and launcher/public/CHANGELOG.md: a push that changes them puts them
+# there. Needs the RELEASES_TOKEN secret (windows.yml says which).
+
+name: Public README and changelog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'launcher/public/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update the public README and changelog
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: alirabbani97/throbac-releases
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_TOKEN isn't set: the public README wasn't updated."
+            exit 0
+          fi
+          # Plain messages: the private repo's commit subjects are never published.
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1)
+          bash .github/scripts/publish-file.sh launcher/public/README.md README.md "README for throbac $v"
+          bash .github/scripts/publish-file.sh launcher/public/CHANGELOG.md CHANGELOG.md "Changelog for throbac $v"

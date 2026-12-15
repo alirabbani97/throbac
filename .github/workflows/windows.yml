@@ -1,0 +1,379 @@
+# throbac for Windows: each push to main that changes the app (or a run by hand) builds a
+# version, v<major>.<minor>.<patch>: throbac.exe, the portable zip, the setup wizard and
+# latest.json. The public repo gets a release per version with its changelog (marked latest:
+# installed copies update from it) and CHANGELOG.md an entry; this repo gets the version's tag.
+# <major>.<minor> is app/Cargo.toml's; the patch counts up by itself. The rolling
+# "windows-latest-build" releases stay up to date for copies from before versions. The tests run
+# in their own job so a failing test never holds back the download. Linux (the `linux` jobs): the
+# .deb, the .tar.gz and latest-linux.json, built on the oldest Ubuntu runner (its glibc is the
+# oldest the app runs on) and added to the same release once the Windows job has made it.
+
+name: Windows and Linux build
+
+on:
+  push:
+    branches: [main]
+    # What goes into the app; notes, the public README and changelog (public-readme.yml) and
+    # this workflow itself make no version (a change here applies from the next app push, or a
+    # run by hand).
+    paths:
+      - 'app/**'
+      - 'launcher/**'
+      - '!launcher/public/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One publish at a time; a newer push waits rather than cutting an upload short.
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: windows-latest-build
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # The C runtime linked in, so the exe runs without the Visual C++ redistributable.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      # Keep LF line endings (fixtures, include_str!); the runner's git would make them CRLF.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          # The tags, for the version's patch number.
+          fetch-depth: 100
+
+      # The version: <major>.<minor> from app/Cargo.toml, the patch one past this repo's last
+      # v<major>.<minor>.* tag (a commit that has a version keeps it: a re-run publishes it
+      # again). TERMCODE_VERSION goes to the later steps, and into the exe (About). The release
+      # text comes from launcher/public/CHANGELOG.md, never from commit subjects.
+      - name: Version and changelog
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(bash .github/scripts/version.sh)
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || true)
+          mkdir -p dist
+          # Commit subjects are working notes from the private repo: never published. The text
+          # users see comes from launcher/public/CHANGELOG.md; this is only the stand-in.
+          echo "- Fixes and improvements." > dist/changes.md
+          echo "TERMCODE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "Version $version (previous: ${prev:-none})"
+          cat dist/changes.md
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      # Only the app: the workspace also holds the old gpui spike, which doesn't build.
+      # TERMCODE_COMMIT is built in: the app compares it with latest.json to find updates;
+      # TERMCODE_VERSION (from the step above) is what About shows.
+      - name: Build throbac (release)
+        working-directory: app
+        env:
+          TERMCODE_COMMIT: ${{ github.sha }}
+        run: cargo build --release --locked -p termcode-iced
+
+      # Microsoft's current ConPTY beside the exe: portable-pty loads it instead of Windows' own
+      # (Windows 10's draws Claude Code at the wrong width, glitches, and loses scrollback).
+      # Pinned version and SHA-256, as in launcher/install.ps1. MIT, github.com/microsoft/terminal.
+      - name: Fetch ConPTY
+        shell: pwsh
+        run: |
+          $version = '1.25.261109001'
+          $sha256 = '3D77F535DF848E44225C2A8912AC844FECB23F3057732B639F3034B587496F09'
+          $url = "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/$version/microsoft.windows.console.conpty.$version.nupkg"
+          New-Item -ItemType Directory -Force -Path conpty | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile conpty/conpty.nupkg
+          $hash = (Get-FileHash -Algorithm SHA256 conpty/conpty.nupkg).Hash
+          if ($hash -ne $sha256) { throw "ConPTY package hash $hash isn't the pinned one" }
+          tar -x -f conpty/conpty.nupkg -C conpty
+
+      - name: Package throbac-windows-x64.zip
+        shell: pwsh
+        run: |
+          $dir = "dist/throbac"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item app/target/release/termcode-iced.exe "$dir/throbac.exe"
+          Copy-Item conpty/runtimes/win-x64/native/conpty.dll "$dir/conpty.dll"
+          Copy-Item conpty/build/native/runtimes/x64/OpenConsole.exe "$dir/OpenConsole.exe"
+          Copy-Item launcher/LICENSE.txt "$dir/LICENSE.txt"
+          $readme = @'
+          throbac for Windows
+
+          throbac is a light, native app for working with Claude Code. It draws the
+          Claude conversation itself (the Chat view: cards for permissions, questions and
+          plans, model and mode controls, history, rewind) and keeps real terminal tabs
+          for shells. Claude's own screen is one click away (the Native view).
+
+          Needs: Claude Code installed and logged in, so that "claude" works in a terminal
+          (the native installer or npm). Claude Code on Windows also needs Git for Windows.
+
+          Easiest: throbac-setup.exe from the same page installs it, and can install
+          Claude Code and Node.js for you. This zip is the portable copy.
+
+          Start: unzip anywhere and run throbac.exe. Keep conpty.dll and OpenConsole.exe
+          beside it (Microsoft's terminal host, MIT licence: github.com/microsoft/terminal;
+          without them the Native view draws badly on Windows 10). The app isn't signed, so
+          Windows may say it protected your PC: choose "More info", then "Run anyway".
+
+          Updates: throbac checks for new builds by itself; an Update button shows at the
+          right end of the tab row (also Settings > About throbac). It downloads the new
+          build and restarts. Put the folder somewhere you can write to (not Program Files).
+
+          Your data and settings: %APPDATA%\throbac. If throbac doesn't open, or closes
+          by itself, the reason is in %APPDATA%\throbac\throbac.log.
+
+          Status line in Native tabs: ccstatusline with throbac's layout (Settings > Status
+          line in Native tabs > Customize... to change it). It needs Node.js (nodejs.org);
+          without it that line is empty, and throbac's own footer still shows the figures.
+
+          Off for now: the "Match system" theme. Only one copy runs at a time: starting it
+          again while it is open does nothing.
+
+          Free and open source: MIT or Apache 2.0, your choice (LICENSE.txt).
+          Code, bugs and ideas: https://github.com/alirabbani97/throbac
+          '@
+          # Notepad-friendly line endings.
+          $readme = ($readme -split "`r?`n") -join "`r`n"
+          $readme += "`r`nVersion $env:TERMCODE_VERSION, built from commit $env:GITHUB_SHA.`r`n"
+          Set-Content -Path "$dir/README.txt" -Value $readme -NoNewline -Encoding utf8
+          Compress-Archive -Path "$dir/*" -DestinationPath dist/throbac-windows-x64.zip -Force
+
+      # The setup wizard (launcher/throbac.iss, Inno Setup 6): installs per user, and offers
+      # Claude Code (Anthropic's installer) and Node.js when they're missing. Node.js is the
+      # current LTS's x64 MSI, pinned here with its SHA-256 from nodejs.org's SHASUMS256.txt;
+      # setup checks the download against it. A failure here doesn't hold back the zip and
+      # latest.json (what installed copies update from): the setup is then left out.
+      - name: Build throbac-setup.exe
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup isn't installed" }
+          # index.json is newest first; foreach walks its entries (a pipeline got the whole list
+          # as one object, and every version at once).
+          $lts = $null
+          foreach ($r in (Invoke-RestMethod https://nodejs.org/dist/index.json)) { if ($r.lts) { $lts = $r.version; break } }
+          if ($lts -notmatch '^v\d+\.\d+\.\d+$') { throw "not a Node.js version: $lts" }
+          $msi = "node-$lts-x64.msi"
+          $sums = [string](Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/$lts/SHASUMS256.txt").Content
+          $sha = $null
+          foreach ($line in $sums -split "`n") {
+            if ($line -match "^([0-9a-f]{64})\s+$([regex]::Escape($msi))\s*$") { $sha = $Matches[1]; break }
+          }
+          if (-not $sha) { throw "no SHA-256 for $msi" }
+          Write-Host "Node.js for the wizard: $msi ($sha)"
+          $v = $env:TERMCODE_VERSION
+          & $iscc "/DAppVersion=$v" "/DNumVersion=$v.0" "/DFilesDir=$PWD\dist\throbac" "/DNodeVersion=$lts" "/DNodeUrl=https://nodejs.org/dist/$lts/$msi" "/DNodeSha256=$sha" "/O$PWD\dist" launcher\throbac.iss
+          if ($LASTEXITCODE) { throw "ISCC failed ($LASTEXITCODE)" }
+
+      # What the app reads to find updates: this build's commit and version.
+      - name: Write latest.json
+        shell: pwsh
+        run: |
+          # Only this build, named by its version: the private repo's history (commit subjects)
+          # stays private. An installed copy not in the list sees "a newer build is out".
+          $commits = @([ordered]@{ hash = $env:GITHUB_SHA; subject = "throbac $env:TERMCODE_VERSION"; app = $true })
+          $latest = [ordered]@{ commit = $env:GITHUB_SHA; version = $env:TERMCODE_VERSION; commits = @($commits) }
+          $json = $latest | ConvertTo-Json -Depth 4 -Compress
+          [IO.File]::WriteAllText("$PWD/dist/latest.json", $json)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: throbac-windows-x64
+          path: |
+            dist/throbac-setup.exe
+            dist/throbac-windows-x64.zip
+            dist/latest.json
+
+      # The tag moves to the built commit (never deleted: that would turn the release into a
+      # draft); the release is made the first time and its zip replaced after that.
+      - name: Publish to the "windows-latest-build" release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha="$GITHUB_SHA"
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$sha" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$sha" >/dev/null
+          fi
+          # The version's tag on the built commit (once; a re-run finds it).
+          if ! gh api "repos/$GH_REPO/git/ref/tags/v$TERMCODE_VERSION" >/dev/null 2>&1; then
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/v$TERMCODE_VERSION" -f sha="$sha" >/dev/null
+          fi
+          title="throbac $TERMCODE_VERSION for Windows (latest build)"
+          notes="Version $TERMCODE_VERSION, built from $sha ($(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M %z' "$sha")), $(date -u '+%Y-%m-%d %H:%M UTC').
+
+          throbac-setup.exe installs it (and can install Claude Code and Node.js); throbac-windows-x64.zip is the portable copy.
+
+          $(cat dist/changes.md)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes "$notes" --draft=false --prerelease=false
+          else
+            gh release create "$TAG" --verify-tag --title "$title" --notes "$notes"
+          fi
+          files=(dist/throbac-windows-x64.zip dist/latest.json)
+          if [ -f dist/throbac-setup.exe ]; then files=(dist/throbac-setup.exe "${files[@]}"); fi
+          gh release upload "$TAG" "${files[@]}" --clobber
+
+      # The public releases repo (alirabbani97/throbac-releases): what people download and
+      # installed copies update from, with no GitHub login (this repo is private). Needs the
+      # RELEASES_TOKEN secret: a fine-grained token with Contents read and write on that repo
+      # only. Each version is its own release, v<version>, with its changelog: made as a draft,
+      # its files added, then published and marked latest (so .../releases/latest/download/...
+      # never points at a release without its files). CHANGELOG.md gets the version's entry on
+      # top. The rolling "windows-latest-build" release (a pre-release now) keeps the zip and
+      # latest.json for copies from before versions; latest.json last, so a copy never sees a
+      # new commit before its zip is there.
+      - name: Publish to the public releases repo
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: alirabbani97/throbac-releases
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_TOKEN isn't set: installed copies won't see this build."
+            exit 0
+          fi
+          v="v$TERMCODE_VERSION"
+          base="https://github.com/$GH_REPO/releases/download/$v"
+          # The text: the version's entry in launcher/public/CHANGELOG.md, else the commit list.
+          notes="$(bash .github/scripts/release-notes.sh "$TERMCODE_VERSION" "$GH_REPO" "$GITHUB_SHA")"
+          files=(dist/throbac-windows-x64.zip)
+          if [ -f dist/throbac-setup.exe ]; then files=(dist/throbac-setup.exe "${files[@]}"); fi
+          if gh release view "$v" >/dev/null 2>&1; then
+            gh release edit "$v" --title "throbac $TERMCODE_VERSION" --notes "$notes"
+            gh release upload "$v" "${files[@]}" dist/latest.json --clobber
+          else
+            gh release create "$v" --draft --title "throbac $TERMCODE_VERSION" --notes "$notes"
+            gh release upload "$v" "${files[@]}" dist/latest.json --clobber
+            gh release edit "$v" --draft=false --latest
+          fi
+          # CHANGELOG.md: the hand-written launcher/public/CHANGELOG.md when it has this version
+          # (public-readme.yml publishes it too; the same text either way); else, as before, the
+          # commit list as this version's entry on top of the public file.
+          if grep -q "^## $TERMCODE_VERSION " launcher/public/CHANGELOG.md; then
+            bash .github/scripts/publish-file.sh launcher/public/CHANGELOG.md CHANGELOG.md "Changelog: $TERMCODE_VERSION"
+          else
+            echo "::warning::launcher/public/CHANGELOG.md has no entry for $TERMCODE_VERSION: the commit list is used."
+            header="# Changelog"$'\n\n'"Every throbac version, newest first. Downloads: https://github.com/$GH_REPO/releases"$'\n'
+            sha=""
+            body="$header"
+            if gh api "repos/$GH_REPO/contents/CHANGELOG.md" >/dev/null 2>&1; then
+              sha=$(gh api "repos/$GH_REPO/contents/CHANGELOG.md" --jq .sha)
+              body=$(gh api "repos/$GH_REPO/contents/CHANGELOG.md" --jq .content | base64 -d)
+            fi
+            if ! grep -q "^## $TERMCODE_VERSION " <<<"$body"; then
+              { echo "## $TERMCODE_VERSION ($(date -u '+%Y-%m-%d'))"; echo; cat dist/changes.md; echo; } > dist/entry.md
+              printf '%s\n' "$body" | awk -v f=dist/entry.md '
+                /^## / && !done { while ((getline l < f) > 0) print l; done = 1 }
+                { print }
+                END { if (!done) { print ""; while ((getline l < f) > 0) print l } }' > dist/CHANGELOG.md
+              args=(-X PUT "repos/$GH_REPO/contents/CHANGELOG.md" -f message="Changelog: $TERMCODE_VERSION" -f content="$(base64 -w0 dist/CHANGELOG.md)")
+              if [ -n "$sha" ]; then args+=(-f sha="$sha"); fi
+              gh api "${args[@]}" >/dev/null
+            fi
+          fi
+
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+
+      - name: Version
+        run: echo "TERMCODE_VERSION=$(bash .github/scripts/version.sh)" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Build throbac (release)
+        working-directory: app
+        env:
+          TERMCODE_COMMIT: ${{ github.sha }}
+        run: cargo build --release --locked -p termcode-iced
+
+      - name: Package the .deb and .tar.gz
+        run: bash .github/scripts/linux-package.sh app/target/release/termcode-iced "$TERMCODE_VERSION" "$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: throbac-linux-x64
+          path: |
+            dist/throbac-linux-x64.tar.gz
+            dist/throbac-linux-amd64.deb
+            dist/latest-linux.json
+
+  # After `build` has made the version's release: the files, then latest-linux.json last, so a
+  # Linux copy never sees a version before its download is there.
+  linux-publish:
+    needs: [build, linux]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: throbac-linux-x64
+          path: dist
+
+      - name: Publish to the public releases repo
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: alirabbani97/throbac-releases
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_TOKEN isn't set: Linux copies won't see this build."
+            exit 0
+          fi
+          v="v$(jq -r .version dist/latest-linux.json)"
+          gh release upload "$v" dist/throbac-linux-x64.tar.gz dist/throbac-linux-amd64.deb --clobber
+          gh release upload "$v" dist/latest-linux.json --clobber
+
+  # Not needed by `build`: the Windows tests are new, and a red one mustn't block the zip.
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Test termcode-core and termcode-chat
+        working-directory: app
+        run: cargo test --locked -p termcode-core -p termcode-chat

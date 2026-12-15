@@ -1,0 +1,3 @@
+// Windows resources for throbac.exe (build.rs): the app icon, shown by Explorer, the Start menu
+// and the taskbar. Same picture as launcher/throbac.svg, at 16 to 256 px.
+1 ICON "../../../launcher/throbac.ico"

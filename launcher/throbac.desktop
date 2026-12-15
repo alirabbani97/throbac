@@ -1,0 +1,13 @@
+# throbac launcher (installed by launcher/install.sh; removed by launcher/uninstall.sh)
+[Desktop Entry]
+Type=Application
+Name=throbac
+GenericName=Claude Code client
+Comment=Claude Code in tabs and workspaces
+Exec=@LAUNCHER@
+Icon=throbac
+Terminal=false
+Categories=Development;
+Keywords=claude;terminal;ai;code;
+StartupNotify=true
+StartupWMClass=throbac

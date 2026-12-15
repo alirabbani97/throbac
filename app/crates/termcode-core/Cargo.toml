@@ -1,0 +1,15 @@
+[package]
+name = "termcode-core"
+description = "throbac logic: PTYs, terminal state, input encoding, selection, Claude machine mode. No UI imports."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+alacritty_terminal.workspace = true
+portable-pty.workspace = true
+anyhow.workspace = true
+# Claude machine-mode events (claude.rs); already in the tree.
+serde_json = "1"
+# Workspace file (workspace.rs); already in the tree via iced.
+serde = { version = "1", features = ["derive"] }

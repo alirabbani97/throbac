@@ -1,0 +1,26 @@
+# Rust build output (app/.gitignore covers app/target too)
+target/
+
+# Playwright MCP scratch from prototype checks
+.playwright-mcp/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Local env, logs, measurement and audio captures
+.env
+.env.*
+*.log
+*.wav
+*.pcm
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Leftovers from patch
+*.orig
+*.rej
