@@ -207,15 +207,6 @@ fn encode_kitty_event(key: &str, mods: Mods, all_keys: bool, event: KeyEvent) ->
     }
 }
 
-/// Arrow presses moving a cursor `dy` lines and `dx` cells (positive = down/right).
-/// Phase 0 probe for click-to-cursor in apps that don't do mouse reporting.
-pub fn arrows(dy: i32, dx: i32, app_cursor: bool) -> Vec<u8> {
-    let key = |c: char| if app_cursor { format!("\x1bO{c}") } else { format!("\x1b[{c}") };
-    let v = key(if dy < 0 { 'A' } else { 'B' }).repeat(dy.unsigned_abs() as usize);
-    let h = key(if dx < 0 { 'D' } else { 'C' }).repeat(dx.unsigned_abs() as usize);
-    (v + &h).into_bytes()
-}
-
 /// Text for a paste: bracketed if the app asked for it, newlines as CR otherwise.
 pub fn paste_bytes(text: &str, bracketed: bool) -> String {
     if bracketed {
@@ -320,12 +311,5 @@ mod tests {
     fn paste() {
         assert_eq!(paste_bytes("a\nb", false), "a\rb");
         assert_eq!(paste_bytes("x\x1b[201~y", true), "\x1b[200~x[201~y\x1b[201~");
-    }
-
-    #[test]
-    fn arrow_moves() {
-        assert_eq!(arrows(-2, 1, false), b"\x1b[A\x1b[A\x1b[C");
-        assert_eq!(arrows(1, -1, true), b"\x1bOB\x1bOD");
-        assert!(arrows(0, 0, false).is_empty());
     }
 }

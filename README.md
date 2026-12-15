@@ -78,12 +78,13 @@ and `termcode-chat` hold the logic it draws. From `app/`:
 
 ```sh
 cargo run -p termcode-iced                     # the app
-cargo test -p termcode-core -p termcode-chat -p termcode-iced
-cargo clippy -p termcode-core -p termcode-chat -p termcode-iced --all-targets
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cargo fmt --all
 ```
 
-Use `-p` as above: the workspace also lists an old experiment (`crates/termcode`) that
-doesn't build. On Linux, install the packages from the Install section first.
+On Linux, install the packages from the Install section first. See
+[CONTRIBUTING.md](CONTRIBUTING.md) before sending a change.
 
 ## License
 

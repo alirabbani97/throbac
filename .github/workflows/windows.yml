@@ -75,7 +75,7 @@ jobs:
         with:
           workspaces: app
 
-      # Only the app: the workspace also holds the old gpui spike, which doesn't build.
+      # Only the app crate (the others are its libraries).
       # TERMCODE_COMMIT is built in: the app compares it with latest.json to find updates;
       # TERMCODE_VERSION (from the step above) is what About shows.
       - name: Build throbac (release)

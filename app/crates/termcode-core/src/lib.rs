@@ -20,7 +20,7 @@ pub mod workspace;
 
 pub use alacritty_terminal::vte::ansi::Rgb;
 pub use frame::{Cursor, CursorShape, Frame, Run};
-pub use input::{KITTY_ALL_KEYS, KITTY_DISAMBIGUATE, KITTY_EVENT_TYPES, KeyEvent, Mods, arrows, encode_key, encode_key_event};
+pub use input::{KITTY_ALL_KEYS, KITTY_DISAMBIGUATE, KITTY_EVENT_TYPES, KeyEvent, Mods, encode_key, encode_key_event};
 
 use std::io::{Read, Write};
 use std::sync::mpsc::{self, RecvTimeoutError};
