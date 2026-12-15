@@ -171,6 +171,8 @@ pub struct Conversation {
     /// Init's `terminal_slash_commands` (see `claude::Init`); None until init, which machine
     /// mode sends with the first prompt's answer.
     pub terminal_commands: Option<Vec<String>>,
+    /// The MCP servers this session started with (Claude Code's `init`).
+    pub mcp: Vec<crate::claude::Mcp>,
     /// Tasks Claude Code told us about, oldest first.
     pub tasks: Vec<Task>,
     /// The usage limit stopped the last turn; None again once a prompt goes in.
@@ -373,6 +375,7 @@ impl Conversation {
                 self.model = Some(init.model.clone());
                 self.permission_mode = init.permission_mode.clone();
                 self.terminal_commands = init.terminal_commands.clone();
+                self.mcp = init.mcp.clone();
             }
             Kind::Stream { event } => self.stream(event, &ev.raw),
             Kind::Delta { index, delta, .. } => self.delta(*index, delta),

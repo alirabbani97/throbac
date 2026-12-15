@@ -61,12 +61,16 @@ pub enum Panel {
     Pins,
     Notes,
     Assets,
+    /// The shown Claude tab's MCP servers.
+    Mcp,
     /// One turn's steps (a click on its toggle in the chat).
     Steps,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 5] = [Panel::Btw, Panel::Pins, Panel::Notes, Panel::Assets, Panel::Steps];
+    pub const ALL: [Panel; 6] = [Panel::Btw, Panel::Pins, Panel::Notes, Panel::Assets, Panel::Mcp, Panel::Steps];
+    /// The tabs the user can hide and reorder (Steps comes and goes by itself).
+    pub const CUSTOM: [Panel; 5] = [Panel::Btw, Panel::Pins, Panel::Notes, Panel::Assets, Panel::Mcp];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -74,6 +78,7 @@ impl Panel {
             Panel::Pins => "Pins",
             Panel::Notes => "Notes",
             Panel::Assets => "Assets",
+            Panel::Mcp => "MCP",
             Panel::Steps => "Steps",
         }
     }
@@ -84,18 +89,98 @@ impl Panel {
             Panel::Pins => "pins",
             Panel::Notes => "notes",
             Panel::Assets => "assets",
+            Panel::Mcp => "mcp",
             Panel::Steps => "steps",
         }
     }
 }
 
-/// What to remember between runs (Effect::Persist): open, width, the shown panel, and the
-/// Assets panel's open list and views.
+/// The sidebar made personal (user, 2026-12-10): the tabs in the user's order, each shown or
+/// hidden, and whether the Usage section shows under them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TabLayout {
+    pub tabs: [(Panel, bool); 5],
+    pub usage: bool,
+}
+
+impl Default for TabLayout {
+    fn default() -> Self {
+        TabLayout { tabs: Panel::CUSTOM.map(|p| (p, true)), usage: true }
+    }
+}
+
+impl TabLayout {
+    /// The tabs shown, in order.
+    pub fn visible(&self) -> impl Iterator<Item = Panel> + '_ {
+        self.tabs.iter().filter(|t| t.1).map(|t| t.0)
+    }
+
+    pub fn shown(&self, p: Panel) -> bool {
+        p == Panel::Steps || self.tabs.iter().any(|t| t.0 == p && t.1)
+    }
+
+    /// Shows or hides `p`; the last shown tab can't be hidden.
+    pub fn set_shown(&mut self, p: Panel, on: bool) {
+        if !on && self.visible().filter(|&x| x != p).count() == 0 {
+            return;
+        }
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.0 == p) {
+            t.1 = on;
+        }
+    }
+
+    /// Moves `p` one place left (`-1`) or right (`1`), stopping at the ends.
+    pub fn moved(&mut self, p: Panel, d: isize) {
+        let Some(i) = self.tabs.iter().position(|t| t.0 == p) else { return };
+        let j = i as isize + d;
+        if (0..self.tabs.len() as isize).contains(&j) {
+            self.tabs.swap(i, j as usize);
+        }
+    }
+
+    fn to_value(self) -> Value {
+        json!({"tabs": self.tabs.map(|(p, on)| json!([p.key(), on])), "usage": self.usage})
+    }
+
+    /// Lenient: the saved order for the tabs it names, then any it doesn't (a new tab), shown.
+    fn from_value(v: &Value) -> TabLayout {
+        let mut tabs: Vec<(Panel, bool)> = v["tabs"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|t| Some((Panel::CUSTOM.into_iter().find(|p| t[0] == p.key())?, t[1].as_bool().unwrap_or(true))))
+            .collect();
+        // The first of a tab named twice wins.
+        let mut seen = Vec::new();
+        tabs.retain(|t| !seen.contains(&t.0) && {
+            seen.push(t.0);
+            true
+        });
+        for p in Panel::CUSTOM {
+            if !tabs.iter().any(|t| t.0 == p) {
+                tabs.push((p, true));
+            }
+        }
+        let mut out = TabLayout { tabs: Panel::CUSTOM.map(|p| (p, true)), usage: v["usage"].as_bool().unwrap_or(true) };
+        for (slot, t) in out.tabs.iter_mut().zip(tabs) {
+            *slot = t;
+        }
+        if out.visible().next().is_none() {
+            out.tabs[0].1 = true;
+        }
+        out
+    }
+}
+
+/// What to remember between runs (Effect::Persist): open, width, the shown panel, the tabs'
+/// layout, and the Assets panel's open list and views.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Prefs {
     pub open: bool,
     pub width: f32,
     pub panel: Panel,
+    pub layout: TabLayout,
     pub assets_tab: AssetTab,
     pub image_view: View,
     pub doc_view: View,
@@ -104,13 +189,13 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { open: true, width: WIDTH, panel: Panel::Btw, assets_tab: AssetTab::Images, image_view: View::Thumbs, doc_view: View::List, link_view: View::List }
+        Prefs { open: true, width: WIDTH, panel: Panel::Btw, layout: TabLayout::default(), assets_tab: AssetTab::Images, image_view: View::Thumbs, doc_view: View::List, link_view: View::List }
     }
 }
 
 impl Prefs {
     pub fn to_value(self) -> Value {
-        json!({"open": self.open, "width": self.width, "panel": self.panel.key(), "assets_tab": self.assets_tab.key(),
+        json!({"open": self.open, "width": self.width, "panel": self.panel.key(), "layout": self.layout.to_value(), "assets_tab": self.assets_tab.key(),
                "image_view": self.image_view.key(), "doc_view": self.doc_view.key(), "link_view": self.link_view.key()})
     }
 
@@ -123,6 +208,7 @@ impl Prefs {
             width: v["width"].as_f64().map_or(d.width, |w| (w as f32).clamp(MIN_WIDTH, MAX_WIDTH)),
             // Bookmarks became pins.
             panel: Panel::ALL.into_iter().find(|p| v["panel"] == p.key()).or((v["panel"] == "bookmarks").then_some(Panel::Pins)).unwrap_or(d.panel),
+            layout: TabLayout::from_value(&v["layout"]),
             assets_tab: AssetTab::ALL.into_iter().find(|t| v["assets_tab"] == t.key()).unwrap_or(d.assets_tab),
             image_view: view("image_view", d.image_view),
             doc_view: view("doc_view", d.doc_view),
@@ -143,6 +229,9 @@ pub struct Sidebar {
     pub width: f32,
     pub panel: Panel,
     usage_open: bool,
+    /// The tabs' order and which show, and the "⋯" menu that changes them.
+    layout: TabLayout,
+    customize: bool,
     /// The By the way box.
     input: String,
     /// The side quest's model (None: the tab's own) and effort (None: the model's own); Haiku
@@ -216,6 +305,8 @@ pub struct TabInfo<'a> {
     pub cwd: &'a Path,
     /// The tab's model id, if known.
     pub model: Option<&'a str>,
+    /// The MCP servers its Claude started with (None: not a Claude tab, or not started yet).
+    pub mcp: Option<&'a [termcode_core::claude::Mcp]>,
 }
 
 /// Read-only inputs: the app's pins, the current workspace's lists, the current tab, usage.
@@ -266,6 +357,11 @@ pub enum Msg {
     /// Ctrl+Alt+B, the › button.
     Toggle,
     Show(Panel),
+    /// The tab row's "⋯": the menu that shows, hides and orders the tabs, and Usage.
+    Customize,
+    TabShown(Panel, bool),
+    TabMove(Panel, isize),
+    UsageShown(bool),
     /// Ctrl+Shift+B: the By the way tab, or hide the sidebar if it's already showing it.
     ToggleBtw,
     /// `/btw <question>` from the input: show the tab and ask.
@@ -378,8 +474,10 @@ impl Sidebar {
         Sidebar {
             open: p.open,
             width: p.width.clamp(MIN_WIDTH, MAX_WIDTH),
-            panel: p.panel,
+            panel: if p.layout.shown(p.panel) { p.panel } else { p.layout.visible().next().unwrap_or(Panel::Btw) },
             usage_open: true,
+            layout: p.layout,
+            customize: false,
             input: String::new(),
             model: Some(DEFAULT_MODEL.to_owned()),
             effort: Some(DEFAULT_EFFORT.to_owned()),
@@ -434,7 +532,13 @@ impl Sidebar {
 
     /// About how tall the Usage block at the bottom is (the welcome tour points at it).
     pub fn usage_height(&self) -> f32 {
-        if self.usage_open { 192.0 } else { 34.0 }
+        if !self.layout.usage {
+            0.0
+        } else if self.usage_open {
+            192.0
+        } else {
+            34.0
+        }
     }
 
     /// The Assets panel's open list.
@@ -469,7 +573,7 @@ impl Sidebar {
             (Panel::Steps, None) => (self.open, Panel::Btw),
             _ => (self.open, self.panel),
         };
-        Prefs { open, width: self.width, panel, assets_tab: self.assets_tab, image_view: self.image_view, doc_view: self.doc_view, link_view: self.link_view }
+        Prefs { open, width: self.width, panel, layout: self.layout, assets_tab: self.assets_tab, image_view: self.image_view, doc_view: self.doc_view, link_view: self.link_view }
     }
 
     /// Questions still running (in any workspace).
@@ -496,6 +600,25 @@ impl Sidebar {
                 self.model_menu = false;
                 (self.hover, self.deleting, self.saving, self.ask_ticked) = (None, None, None, false);
                 if p == Panel::Btw { Effect::FocusInput } else { Effect::Persist }
+            }
+            Msg::Customize => {
+                self.customize = !self.customize;
+                Effect::None
+            }
+            Msg::TabShown(p, on) => {
+                self.layout.set_shown(p, on);
+                if !self.layout.shown(self.panel) {
+                    self.panel = self.layout.visible().next().unwrap_or(Panel::Btw);
+                }
+                Effect::Persist
+            }
+            Msg::TabMove(p, d) => {
+                self.layout.moved(p, d);
+                Effect::Persist
+            }
+            Msg::UsageShown(on) => {
+                self.layout.usage = on;
+                Effect::Persist
             }
             Msg::ToggleBtw if self.open && self.panel == Panel::Btw => {
                 self.open = false;
@@ -755,11 +878,18 @@ fn image_file(p: &Path) -> bool {
             Panel::Pins => self.pins_view(ctx, self.text_cols()).map(wrap),
             Panel::Notes => self.notes_view(ctx).map(wrap),
             Panel::Assets => self.assets_view(ctx).map(wrap),
+            Panel::Mcp => self.mcp_view(ctx).map(wrap),
             Panel::Steps => steps.unwrap_or_else(|| panel_body(side(empty("Click a ▸ steps line in the chat to see what Claude did there."))).map(wrap)),
         };
-        let side = column![self.tabs(ctx).map(wrap), hline(p().border).map(wrap), container(body).height(Length::Fill), hline(p().border).map(wrap), self.usage_view(ctx).map(wrap)]
-            .width(self.width)
-            .height(Length::Fill);
+        let mut side = column![self.tabs(ctx).map(wrap), hline(p().border).map(wrap)];
+        if self.customize {
+            side = side.push(self.customize_view().map(wrap)).push(hline(p().border).map(wrap));
+        }
+        side = side.push(container(body).height(Length::Fill));
+        if self.layout.usage {
+            side = side.push(hline(p().border).map(wrap)).push(self.usage_view(ctx).map(wrap));
+        }
+        let side = side.width(self.width).height(Length::Fill);
         row![handle.map(wrap), vline(p().border).map(wrap), container(side).height(Length::Fill).style(|_| fill(p().panel))].into()
     }
 
@@ -770,10 +900,17 @@ fn image_file(p: &Path) -> bool {
             Panel::Pins => self.pins(ctx).len(),
             Panel::Notes => self.notes(ctx).len(),
             Panel::Assets => self.assets(ctx).len(),
+            // Only the servers that need a look (not connected).
+            Panel::Mcp => ctx.tab.and_then(|t| t.mcp).map_or(0, |l| l.iter().filter(|m| m.status != "connected").count()),
             Panel::Steps => 0,
         };
-        // Steps only while it is in use: the tab row is full at the default width.
-        let shown = Panel::ALL.into_iter().filter(|&p| p != Panel::Steps || ctx.steps || self.panel == Panel::Steps);
+        // The user's tabs in their order (one they hid still shows while it's open, as from a
+        // shortcut), then Steps only while it is in use: the row is full at the default width.
+        let mut shown: Vec<Panel> = self.layout.tabs.iter().filter(|t| t.1 || t.0 == self.panel).map(|t| t.0).collect();
+        if ctx.steps || self.panel == Panel::Steps {
+            shown.push(Panel::Steps);
+        }
+        let shown = shown.into_iter();
         let tabs = shown.enumerate().map(|(i, panel)| {
             let cur = panel == self.panel;
             let n = count(panel);
@@ -789,7 +926,7 @@ fn image_file(p: &Path) -> bool {
             // there would poke past the curve).
             let bars = shape().bars;
             let edge = move || container(Space::new()).width(1).height(Length::Fill).style(move |_| if bars { fill(if cur { p().tab_edge } else { bg }) } else { container::Style::default() });
-            let sides = row![edge(), container(inner).padding([0, 6]).height(Length::Fill).align_y(Alignment::Center), edge()].height(Length::Fill);
+            let sides = row![edge(), container(inner).padding([0, 5]).height(Length::Fill).align_y(Alignment::Center), edge()].height(Length::Fill);
             // The 2px top line spans the tab: a layer over the face, sized by it.
             let top = container(Space::new()).width(Length::Fill).height(2).style(move |_| fill(if cur { p().mark } else { bg }));
             let top = container(top).padding([0.0, shape().control]);
@@ -797,9 +934,39 @@ fn image_file(p: &Path) -> bool {
             let tab = button(face).padding(0).height(Length::Fill).on_press(Msg::Show(panel)).style(move |_, _| button::Style { border: Border { radius: iced::border::top(shape().control), ..Border::default() }, ..bare(bg) });
             row![tab, container(Space::new()).width(1).height(Length::Fill).style(|_| fill(p().tab_gap))].into()
         });
-        let collapse = button(label("›").size(13).color(p().muted)).padding([0, 10]).height(Length::Fill).on_press(Msg::Toggle).style(|_, s| flat(p().panel, s));
-        // The tabs clip at the edge; › always shows.
-        row![container(row(tabs)).width(Length::Fill).height(Length::Fill).clip(true), collapse].height(32).into()
+        let collapse = button(label("›").size(13).color(p().muted)).padding([0, 8]).height(Length::Fill).on_press(Msg::Toggle).style(|_, s| flat(p().panel, s));
+        let dots = button(label("⋯").size(13).color(if self.customize { p().strong } else { p().muted })).padding([0, 4]).height(Length::Fill).on_press(Msg::Customize).style(|_, s| flat(p().panel, s));
+        // The tabs clip at the edge; ⋯ and › always show.
+        row![container(row(tabs)).width(Length::Fill).height(Length::Fill).clip(true), tip(dots, "Choose and order the sidebar's tabs"), collapse].height(32).into()
+    }
+
+    /// The "⋯" menu: each tab with ✔ when shown (a click flips it) and ← → to move it, then
+    /// Usage; under the tab row, over nothing.
+    fn customize_view<'a>(&'a self) -> Element<'a, Msg> {
+        let arrow = |s: &'a str, on: Option<Msg>| {
+            button(label(s).size(12).color(if on.is_some() { p().text } else { p().dim })).padding([1, 6]).on_press_maybe(on).style(|_, st| flat(p().panel, st))
+        };
+        let tick = |on: bool, name: &'a str, msg: Msg| {
+            let mark = label(if on { "✔" } else { "" }).size(11).color(p().strong).width(14);
+            button(row![mark, label(name).size(12).color(if on { p().strong } else { p().muted })].spacing(6).align_y(Alignment::Center))
+                .padding([3, 4])
+                .width(Length::Fill)
+                .on_press(msg)
+                .style(|_, st| flat(p().panel, st))
+        };
+        let n = self.layout.tabs.len();
+        let rows = self.layout.tabs.iter().enumerate().map(|(i, &(panel, on))| {
+            let lone = on && self.layout.visible().count() == 1;
+            let flip = (!lone).then_some(Msg::TabShown(panel, !on));
+            let t = match flip {
+                Some(m) => tick(on, panel.label(), m).into(),
+                None => Element::from(tip(tick(on, panel.label(), Msg::Show(panel)), "One tab always shows")),
+            };
+            row![t, arrow("←", (i > 0).then_some(Msg::TabMove(panel, -1))), arrow("→", (i + 1 < n).then_some(Msg::TabMove(panel, 1)))].spacing(2).align_y(Alignment::Center).into()
+        });
+        let title = label("SIDEBAR TABS").size(10).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().muted);
+        let usage = tick(self.layout.usage, "Usage (under the tabs)", Msg::UsageShown(!self.layout.usage));
+        container(column![title, column(rows).spacing(0), hline(p().hair), usage].spacing(4)).padding(Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 10.0 }).into()
     }
 
     /// The model menu's choices: the tab's own, then Claude's models (from any chat tab), or,
@@ -1030,6 +1197,33 @@ fn image_file(p: &Path) -> bool {
     }
 
     /// The Usage block: header, then rows (open) or one line (collapsed).
+    /// MCP: the shown Claude tab's servers as its session started with them: name, status (in
+    /// colour only when it isn't connected) and how many tools Claude got from each.
+    fn mcp_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
+        let tab = ctx.tab.filter(|t| t.session_id.is_some());
+        let list = match (tab, tab.and_then(|t| t.mcp)) {
+            (None, _) => return panel_body(side(empty("A Claude tab's MCP servers show here."))),
+            (Some(_), None) => return panel_body(side(empty("Shows once this tab's Claude has started: after your first message."))),
+            (Some(_), Some([])) => return panel_body(side(empty("No MCP servers in this session. Add one with claude mcp add, then restart the tab."))),
+            (Some(_), Some(list)) => list,
+        };
+        let rows: Vec<Element<'a, Msg>> = list
+            .iter()
+            .map(|m| {
+                let colour = match m.status.as_str() {
+                    "connected" => p().dim,
+                    "failed" => p().err,
+                    _ => p().warn,
+                };
+                let tools = if m.tools == 1 { "1 tool".to_owned() } else { format!("{} tools", m.tools) };
+                let line = row![container(item_text(m.name.clone())).width(Length::Fill), label(m.status.clone()).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(colour)].spacing(8).align_y(Alignment::Center);
+                column![side(column![line, item_meta(tools)].spacing(2)), side(hline(p().hair))].spacing(6).into()
+            })
+            .collect();
+        let note = side(label("As the session started. /mcp in the Native view changes them; a restart of the tab shows the change.").size(11).color(p().dim));
+        panel_body(column![column(rows).spacing(6), note].spacing(10).into())
+    }
+
     fn usage_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
         let lbl = Font { weight: Weight::Bold, ..UI_FONT };
         let toggle = button(label(format!("{} Usage", if self.usage_open { "▾" } else { "▸" })).size(11.5).font(lbl).color(p().strong))
@@ -1641,7 +1835,7 @@ mod tests {
             json!({"url": "https://docs.rs/iced", "name": "https://docs.rs/iced", "tab_id": 7, "workspace": 1}),
             json!({"image": "img-1", "name": "Image #1", "tab_id": 7, "workspace": 1}),
         ];
-        let tab = TabInfo { title: "s1", session_id: None, cwd: &proj, model: None };
+        let tab = TabInfo { title: "s1", session_id: None, cwd: &proj, model: None, mcp: None };
         let c = Ctx { assets_dir: &store, ..ctx(&[], &[], &assets, Some(tab)) };
         let mut s = Sidebar::new(Prefs::default());
         let a = |m: AssetMsg| Msg::Assets(m);
@@ -1737,12 +1931,46 @@ mod tests {
 
     #[test]
     fn prefs_round_trip_and_tolerate_junk() {
-        let p = Prefs { open: false, width: 400.0, panel: Panel::Assets, assets_tab: AssetTab::Links, image_view: View::Details, doc_view: View::Details, link_view: View::List };
+        let mut layout = TabLayout::default();
+        layout.moved(Panel::Mcp, -1);
+        layout.set_shown(Panel::Pins, false);
+        layout.usage = false;
+        let p = Prefs { open: false, width: 400.0, panel: Panel::Assets, layout, assets_tab: AssetTab::Links, image_view: View::Details, doc_view: View::Details, link_view: View::List };
         assert_eq!(Prefs::from_value(&p.to_value()), p);
         assert_eq!(Prefs::from_value(&json!({"image_view": "nope"})).image_view, View::Thumbs);
         assert_eq!(Prefs::from_value(&json!({"width": 9999, "panel": "nope"})), Prefs { width: MAX_WIDTH, ..Prefs::default() });
         assert_eq!(Prefs::from_value(&Value::Null), Prefs::default());
         assert_eq!(Prefs::from_value(&json!({"panel": "bookmarks"})).panel, Panel::Pins, "bookmarks became pins");
+    }
+
+    #[test]
+    fn tab_layout() {
+        let mut l = TabLayout::default();
+        assert_eq!(l.visible().collect::<Vec<_>>(), Panel::CUSTOM);
+        // Moving stops at the ends.
+        l.moved(Panel::Btw, -1);
+        l.moved(Panel::Mcp, 1);
+        assert_eq!(l.tabs.map(|t| t.0), Panel::CUSTOM);
+        l.moved(Panel::Mcp, -1);
+        assert_eq!(l.tabs.map(|t| t.0)[3], Panel::Mcp);
+        // The last shown tab stays.
+        for p in Panel::CUSTOM {
+            l.set_shown(p, false);
+        }
+        assert_eq!(l.visible().count(), 1);
+        // A saved layout from before a tab existed gets it, shown, at the end; junk is dropped.
+        let old = TabLayout::from_value(&json!({"tabs": [["notes", true], ["btw", false], ["nope", true], ["notes", false]], "usage": false}));
+        assert_eq!(old.tabs, [(Panel::Notes, true), (Panel::Btw, false), (Panel::Pins, true), (Panel::Assets, true), (Panel::Mcp, true)]);
+        assert!(!old.usage);
+        let none = json!({"tabs": Panel::CUSTOM.map(|p| json!([p.key(), false]))});
+        assert_eq!(TabLayout::from_value(&none).visible().collect::<Vec<_>>(), [Panel::Btw], "never none shown");
+        // Hiding the shown tab moves to the first one still shown; Steps always counts as shown.
+        let c = ctx(&[], &[], &[], None);
+        let mut s = Sidebar::new(Prefs::default());
+        s.update(Msg::Show(Panel::Btw), &c);
+        s.update(Msg::TabShown(Panel::Btw, false), &c);
+        assert_eq!(s.panel, Panel::Pins);
+        assert!(s.layout.shown(Panel::Steps));
     }
 
     #[test]
@@ -1813,7 +2041,7 @@ mod tests {
             json!({"image": "img-1", "name": "Image #1", "tab_id": 7, "workspace": 1}),
             json!({"path": "/a/shot.throbac-marks 2.json", "kind": "file", "name": "shot.throbac-marks.json", "tab_id": 8, "workspace": 1}),
         ];
-        let c = ctx(&pins, &[], &assets, Some(TabInfo { title: "s1", session_id: None, cwd: Path::new(env!("CARGO_MANIFEST_DIR")), model: None }));
+        let c = ctx(&pins, &[], &assets, Some(TabInfo { title: "s1", session_id: None, cwd: Path::new(env!("CARGO_MANIFEST_DIR")), model: None, mcp: None }));
         let mut s = Sidebar::new(Prefs::default());
         assert_eq!(s.update(Msg::InsertPin(1), &c), Effect::Insert("cargo test".into()));
         assert_eq!(s.update(Msg::CopyPin(1), &c), Effect::Copy("cargo test".into()));

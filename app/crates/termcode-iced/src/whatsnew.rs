@@ -493,6 +493,8 @@ mod tests {
         assert_eq!(
             demos,
             [
+                ("mcp", "MCP tab in the sidebar"),
+                ("sidebar-tabs", "Choose and order the sidebar's tabs"),
                 ("workspace-panel", "Workspace cards read as three parts"),
                 ("notes", "Notes: \"+\" makes a note"),
                 ("settings-profiles", "Workspace profiles as a table"),

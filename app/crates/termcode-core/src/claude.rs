@@ -48,6 +48,35 @@ pub struct Init {
     /// `terminal_slash_commands`: commands machine mode lists but that need Claude's screen
     /// (2.1.327: doctor, color, focus, reload-plugins). None when the field is missing.
     pub terminal_commands: Option<Vec<String>>,
+    /// The MCP servers the session started with (`mcp_servers`), with their tool counts.
+    pub mcp: Vec<Mcp>,
+}
+
+/// An MCP server as the session started with it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mcp {
+    pub name: String,
+    /// Claude Code's word for it: "connected", "failed", "needs-auth", "pending", …
+    pub status: String,
+    /// How many of its tools Claude was given (`mcp__<name>__…` in `tools`).
+    pub tools: usize,
+}
+
+/// `init`'s MCP servers, each with its tools counted. Tool names carry the server's name with
+/// anything but letters, digits, `_` and `-` as `_`.
+fn mcp_servers(raw: &Value) -> Vec<Mcp> {
+    let tools: Vec<&str> = raw["tools"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let servers = raw["mcp_servers"].as_array().map(Vec::as_slice).unwrap_or_default();
+    servers
+        .iter()
+        .filter_map(|m| {
+            let name = m["name"].as_str()?.to_owned();
+            let norm: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
+            let prefix = format!("mcp__{norm}__");
+            let tools = tools.iter().filter(|t| t.starts_with(&prefix)).count();
+            Some(Mcp { name, status: m["status"].as_str().unwrap_or("unknown").to_owned(), tools })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -161,6 +190,7 @@ impl Reader {
                         terminal_commands: raw["terminal_slash_commands"]
                             .as_array()
                             .map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_owned)).collect()),
+                        mcp: mcp_servers(&raw),
                     }))
                 } else {
                     Kind::System { subtype }
@@ -494,6 +524,15 @@ mod tests {
     }
 
     #[test]
+    fn init_mcp_servers_and_their_tools() {
+        let mut r = Reader::default();
+        let line = r#"{"type":"system","subtype":"init","session_id":"s","model":"m","tools":["Bash","mcp__github__get_issue","mcp__github__list_prs","mcp__my_files__read","mcp__githubx__x"],"mcp_servers":[{"name":"github","status":"connected"},{"name":"my files","status":"connected"},{"name":"figma","status":"needs-auth"},{"status":"odd"}]}"#;
+        let Some(Kind::Init(i)) = r.parse(line).unwrap().map(|e| e.kind) else { panic!("no init") };
+        let got: Vec<(&str, &str, usize)> = i.mcp.iter().map(|m| (m.name.as_str(), m.status.as_str(), m.tools)).collect();
+        assert_eq!(got, [("github", "connected", 2), ("my files", "connected", 1), ("figma", "needs-auth", 0)]);
+    }
+
+    #[test]
     fn init_terminal_commands() {
         let mut r = Reader::default();
         let init = |r: &mut Reader, extra: &str| match r.parse(&format!(r#"{{"type":"system","subtype":"init","session_id":"s","model":"m"{extra}}}"#)).unwrap().map(|e| e.kind) {
@@ -512,6 +551,7 @@ mod tests {
         let kinds = |f: fn(&Kind) -> bool| events.iter().filter(|e| f(&e.kind)).count();
 
         let Some(Kind::Init(init)) = events.iter().map(|e| &e.kind).find(|k| matches!(k, Kind::Init(_))) else { panic!("no init") };
+        assert!(init.mcp.is_empty(), "the recorded session had no MCP servers");
         assert_eq!(init.model, "claude-haiku-5-5");
         assert_eq!(init.permission_mode.as_deref(), Some("default"));
         assert!(init.version.is_some() && !init.commands.is_empty());

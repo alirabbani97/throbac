@@ -6014,6 +6014,7 @@ fn side_ctx<R>(app: &App, f: impl FnOnce(&sidebar::Ctx) -> R) -> R {
             Kind::Claude(c) => c.model.as_deref(),
             Kind::Shell => None,
         }),
+        mcp: session.filter(|s| s.chat.conv.session_id.is_some()).map(|s| s.chat.conv.mcp.as_slice()),
     });
     // Usage is global: take it from any awake chat tab that has it (the shown one first); a
     // sleeping tab's figures are only the last resort (they stopped updating).
@@ -6649,6 +6650,7 @@ fn spot_prepare(app: &mut App, target: &str) -> Task<Message> {
         "assets" => Some(sidebar::Panel::Assets),
         "side-quest" => Some(sidebar::Panel::Btw),
         "notes" => Some(sidebar::Panel::Notes),
+        "mcp" => Some(sidebar::Panel::Mcp),
         // The sidebar on whichever tab it shows.
         "sidebar-tabs" | "usage" if !app.sidebar.open => Some(app.sidebar.panel),
         _ => None,
@@ -6692,7 +6694,7 @@ fn spot_rect(app: &App, target: &str) -> Option<iced::Rectangle> {
     let header = app.workspace().is_some() && app.store.header_shown;
     let top = if header { HEADER_H + 1.0 } else { 0.0 };
     match target {
-        "assets" | "side-quest" | "notes" if app.sidebar.open => r(win.width - side, 0.0, side, win.height - STATUS_H),
+        "assets" | "side-quest" | "notes" | "mcp" if app.sidebar.open => r(win.width - side, 0.0, side, win.height - STATUS_H),
         "sidebar-tabs" if app.sidebar.open => r(win.width - side, 0.0, side, TAB_ROW_HEIGHT + 1.0),
         "usage" if app.sidebar.open => {
             let h = app.sidebar.usage_height();
@@ -7140,6 +7142,8 @@ fn palette_entries(app: &App) -> (Vec<picker::Entry>, Vec<Message>) {
         ("View", "Show / hide the workspace panel", "Ctrl+Shift+E", Message::TogglePanel),
         ("View", "Show / hide the sidebar", "Ctrl+Alt+B", Message::Sidebar(sidebar::Msg::Toggle)),
         ("View", "Side quest", "Ctrl+Shift+B", Message::Sidebar(sidebar::Msg::ToggleBtw)),
+        ("View", "Sidebar: MCP servers", "", Message::Sidebar(sidebar::Msg::Show(sidebar::Panel::Mcp))),
+        ("View", "Sidebar: choose and order tabs…", "", Message::Sidebar(sidebar::Msg::Customize)),
         ("View", "Zoom in", "Ctrl+=", Message::Zoom(1)),
         ("View", "Zoom out", "Ctrl+-", Message::Zoom(-1)),
         ("View", "Reset zoom", "Ctrl+0", Message::ZoomReset),

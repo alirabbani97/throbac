@@ -5,6 +5,19 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.9.0 (2026-12-15)
+
+### New
+- **MCP tab in the sidebar** <!-- show: mcp -->
+  - The shown Claude tab's MCP servers, as its session started with them.
+  - Each with its status and how many tools it gives Claude.
+  - The tab's count is the servers that need a look (not connected).
+- **Choose and order the sidebar's tabs** <!-- show: sidebar-tabs -->
+  1. Click ⋯ at the right of the sidebar's tab row.
+  2. Click a tab's name to show or hide it; ← → move it.
+  3. Usage (under the tabs) can be turned off there too.
+  - Kept between runs. The command palette has it as "Sidebar: choose and order tabs…".
+
 ## 2.8.0 (2026-12-15)
 
 ### Changed
