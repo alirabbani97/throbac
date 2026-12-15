@@ -1,0 +1,16 @@
+name: Feature idea
+description: Something throbac could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The task or the problem, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How throbac could help. Sketches and screenshots welcome.

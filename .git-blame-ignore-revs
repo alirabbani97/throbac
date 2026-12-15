@@ -1,0 +1,4 @@
+# Formatting-only commits, hidden from `git blame` (GitHub reads this file;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs).
+# rustfmt across the code
+7579c58c2db117deb3e8e16100812be6d4617b0d

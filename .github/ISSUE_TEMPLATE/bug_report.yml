@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in throbac doesn't work as it should.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: throbac version
+      description: Settings → About.
+      placeholder: "2.11.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Ubuntu (X11)
+        - Ubuntu (Wayland)
+        - Other Linux
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to show it
+      placeholder: |
+        1. Open a workspace
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >
+        The end of throbac.log, if it says anything (Settings → About → Open log). Check it for
+        anything private first: paths, project names, prompts.
+      render: text

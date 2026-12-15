@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # One publish at a time; a newer push waits rather than cutting an upload short.
 concurrency:
@@ -37,6 +37,9 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    # The version's tag and the rolling release in this repo.
+    permissions:
+      contents: write
     timeout-minutes: 60
     env:
       # The C runtime linked in, so the exe runs without the Visual C++ redistributable.
