@@ -114,6 +114,8 @@ pub struct Settings {
     error: Option<String>,
     /// What "auto" picks for "Open in editor" (looked up on PATH when the page opens).
     auto_editor: Option<Editor>,
+    /// Workspace profiles: the workspace the table picks for (None: the first).
+    profile_for: Option<u64>,
 }
 
 /// The app's current values, read-only.
@@ -263,6 +265,8 @@ pub enum Msg {
     ResetAliases,
     // Profiles
     WsProfile(u64, termcode_core::workspace::Profile),
+    /// The workspace the profiles table is for.
+    ProfileFor(u64),
 }
 
 /// What the app must do.
@@ -379,7 +383,7 @@ impl std::fmt::Display for Secs {
 
 impl Settings {
     pub fn new(view: View, paths: Paths) -> Settings {
-        let mut s = Settings { view: View::Main, paths, source: text_editor::Content::new(), try_input: String::new(), save_menu: false, error: None, auto_editor: auto_editor() };
+        let mut s = Settings { view: View::Main, paths, source: text_editor::Content::new(), try_input: String::new(), save_menu: false, error: None, auto_editor: auto_editor(), profile_for: None };
         s.show(view);
         s
     }
@@ -420,6 +424,7 @@ impl Settings {
             Msg::ZoomAuto => return Effect::ZoomAuto,
             Msg::Test => return Effect::TestSound,
             Msg::WsProfile(ws, pr) => return Effect::WsProfile(ws, pr),
+            Msg::ProfileFor(ws) => self.profile_for = Some(ws),
             Msg::Update => return Effect::Update,
             Msg::Restart => return Effect::Restart,
             Msg::CheckNow => return Effect::CheckNow,
@@ -525,7 +530,7 @@ impl Settings {
             View::Alerts => (tilde(&self.paths.config, "config.toml"), alerts(ctx)),
             View::Limits => (tilde(&self.paths.config, "config.toml"), limits(ctx)),
             View::Memory => (tilde(&self.paths.config, "config.toml"), memory_guard(ctx)),
-            View::Profiles => (String::new(), profiles(ctx)),
+            View::Profiles => (String::new(), profiles(ctx, self.profile_for)),
             View::StatusLine => (format!("{} · built-in ccstatusline", tilde(&self.paths.statusline, "statusline.toml")), section(View::StatusLine, container(status_view(ctx)).padding([12, 0]).into())),
             View::Aliases => (format!("{} · reloads on save", tilde(&self.paths.aliases, "aliases.toml")), section(View::Aliases, container(self.aliases_view(ctx)).padding([12, 0]).into())),
             View::About => (String::new(), about(ctx)),
@@ -924,39 +929,42 @@ fn alerts<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
 }
 
 /// Workspace profiles:
-/// 1. each workspace with a picker for its profile;
-/// 2. the four, each with its icon and what it sets;
+/// 1. the workspaces as chips (each with its profile's icon): click one to pick for it;
+/// 2. the profiles table for that workspace: click a profile's name to give it that profile;
 /// 3. how profiles work, and sound per workspace.
-fn profiles<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
-    use termcode_core::workspace::Profile;
-    let rows: Vec<Element<'a, Msg>> = ctx
+fn profiles<'a>(ctx: &Ctx<'_>, chosen: Option<u64>) -> Element<'a, Msg> {
+    let target = chosen.filter(|id| ctx.workspaces.iter().any(|w| w.0 == *id)).or_else(|| ctx.workspaces.first().map(|w| w.0));
+    let chips: Vec<Element<'a, Msg>> = ctx
         .workspaces
         .iter()
         .map(|(id, name, colour, pr)| {
-            let id = *id;
-            let name = text(name.clone()).size(13).font(bold()).color(colour.unwrap_or(p().strong)).wrapping(text::Wrapping::None);
-            let name = container(name).width(170).clip(true);
-            row![name, crate::modal::profile_picker(*pr, move |x| Msg::WsProfile(id, x))].spacing(16).align_y(Alignment::Center).into()
+            let on = Some(*id) == target;
+            let words = text(name.clone()).size(12.5).font(if on { bold() } else { UI_FONT }).color(colour.unwrap_or(p().strong)).wrapping(text::Wrapping::None);
+            let inner = row![icon_of(*pr, 12.0), words].spacing(6).align_y(Alignment::Center);
+            button(inner)
+                .padding([5, 10])
+                .on_press(Msg::ProfileFor(*id))
+                .style(move |_, st| button::Style {
+                    background: Some(Background::Color(if on { p().element } else if st == button::Status::Hovered { p().hover } else { Color::TRANSPARENT })),
+                    text_color: p().text,
+                    border: edge(if on { p().strong } else { p().border_hi }),
+                    ..button::Style::default()
+                })
+                .into()
         })
         .collect();
-    let picks: Element<'a, Msg> = if rows.is_empty() {
-        text("No workspaces yet.").size(12).color(p().dim).into()
-    } else {
-        column(rows).spacing(8).into()
-    };
+    let picked = target.and_then(|id| ctx.workspaces.iter().find(|w| w.0 == id)).map_or(termcode_core::workspace::Profile::Standard, |w| w.3);
+    let table = crate::modal::profile_table(picked, crate::profile::Globals::of(ctx.config), move |x| target.map(|id| Msg::WsProfile(id, x)));
+    let chips: Element<'a, Msg> = if chips.is_empty() { text("No workspaces yet.").size(12).color(p().dim).into() } else { row(chips).spacing(6).wrap().vertical_spacing(6).into() };
     let yours = column![
         text("Your workspaces").size(14).font(bold()).color(p().strong),
+        row![text("•").size(12).color(p().dim), text("Pick a workspace, then click a profile's name to give it that profile").size(12).color(p().muted)].spacing(7),
         row![text("•").size(12).color(p().dim), text("A pick applies at once").size(12).color(p().muted)].spacing(7),
-        container(picks).padding(Padding { top: 8.0, ..Padding::ZERO }),
+        container(chips).padding(Padding { top: 10.0, ..Padding::ZERO }),
+        container(table).padding(Padding { top: 14.0, ..Padding::ZERO }),
     ]
     .spacing(3);
     let yours = column![container(yours).padding([14, 0]), hrule()];
-    // Each: its icon and name, who it is for and what it sets (the same text as the profile dialog's).
-    let each = Profile::ALL.map(|pr| {
-        let head = row![icon_of(pr, 14.0), text(pr.title()).size(13).font(bold()).color(p().strong)].spacing(7).align_y(Alignment::Center);
-        column![head, crate::modal::profile_blurb(pr, false)].spacing(4).into()
-    });
-    let list = column![container(column(each).spacing(14)).padding([14, 0]), hrule()];
     let what = setting_row(
         "How profiles work",
         vec![
@@ -978,7 +986,7 @@ fn profiles<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         Space::new().into(),
         None,
     );
-    section(View::Profiles, column![yours, list, what, sound].into())
+    section(View::Profiles, column![yours, what, sound].into())
 }
 
 /// A profile's icon in its colour.
@@ -1284,20 +1292,18 @@ fn nav_item<'a>(v: View, on: bool) -> Element<'a, Msg> {
         .into()
 }
 
-/// A setting: its title and short bullets on the left, its controls on the right (at most 340
-/// wide), a rule below; `extra` goes under the bullets.
+/// A setting as one block (user, 2026-12-10: you couldn't tell which control was whose): its
+/// title, its short bullets, `extra`, then its controls right under them; a rule below.
 fn setting_row<'a>(title: &'a str, bullets: Vec<String>, controls: Element<'a, Msg>, extra: Option<Element<'a, Msg>>) -> Element<'a, Msg> {
-    let mut left = column![text(title).size(14).font(bold()).color(p().strong)].spacing(3);
+    let mut block = column![text(title).size(14).font(bold()).color(p().strong)].spacing(3);
     for b in bullets {
-        left = left.push(row![text("•").size(12).color(p().dim), text(b).size(12).line_height(1.45).color(p().muted)].spacing(7));
+        block = block.push(row![text("•").size(12).color(p().dim), text(b).size(12).line_height(1.45).color(p().muted)].spacing(7));
     }
     if let Some(x) = extra {
-        left = left.push(container(x).padding(Padding { top: 6.0, ..Padding::ZERO }));
+        block = block.push(container(x).padding(Padding { top: 6.0, ..Padding::ZERO }));
     }
-    let r = row![container(left).width(Length::Fill), container(controls).max_width(340)]
-        .spacing(24)
-        .align_y(Alignment::Start);
-    column![container(r).padding([14, 0]), hrule()].into()
+    block = block.push(container(controls).padding(Padding { top: 8.0, ..Padding::ZERO }));
+    column![container(block).padding([14, 0]), hrule()].into()
 }
 
 fn bold() -> Font {

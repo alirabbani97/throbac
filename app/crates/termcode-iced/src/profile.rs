@@ -209,10 +209,113 @@ pub fn scrollback(p: Profile) -> Option<usize> {
     (p == Profile::Heavy).then_some(HEAVY_SCROLLBACK)
 }
 
+/// A few words on what a profile is for, shown above its column in the profiles table.
+pub fn tags(p: Profile) -> &'static [&'static str] {
+    match p {
+        Profile::Standard => &["Everyday coding"],
+        Profile::Heavy => &["Local LLMs", "Image & video"],
+        Profile::Research => &["Reading", "Exploring"],
+        Profile::Tasking => &["Unattended jobs", "Automations"],
+    }
+}
+
+/// Settings' own values, which Standard (and some cells of the others) follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Globals {
+    /// Idle sleep in minutes (0 never).
+    pub sleep: u32,
+    pub auto_continue: bool,
+    pub keep_awake: bool,
+    pub muted: bool,
+}
+
+impl Globals {
+    /// The values in Settings now.
+    pub fn of(c: &termcode_chat::settings::Settings) -> Globals {
+        Globals { sleep: c.sleep_minutes(), auto_continue: c.auto_continue, keep_awake: c.keep_awake, muted: c.sounds.mute }
+    }
+}
+
+/// A cell of the profiles table: its words, and whether they come from Settings.
+pub type Cell = (String, bool);
+
+/// The profiles table: one row per setting a profile changes, with its value under each profile
+/// (in `Profile::ALL` order). Worked out from the same functions the app runs on, so the table
+/// can't drift from what a profile does.
+pub fn table(g: Globals) -> Vec<(&'static str, [Cell; 4])> {
+    let yes = |on: bool| if on { "Yes" } else { "No" }.to_owned();
+    let per = |f: &dyn Fn(Profile) -> Cell| Profile::ALL.map(f);
+    vec![
+        (
+            "Idle Claude tabs sleep",
+            per(&|p| {
+                let m = sleep_minutes(p, g.sleep);
+                (if m == 0 { "Never".to_owned() } else { format!("After {m} min") }, p.is_standard())
+            }),
+        ),
+        ("Auto-continue after limits", per(&|p| (yes(auto_continue_default(p, g.auto_continue)), p.is_standard()))),
+        (
+            "Keeps the PC awake",
+            per(&|p| match p {
+                Profile::Heavy | Profile::Tasking => ("While a tab runs".to_owned(), false),
+                _ => (yes(g.keep_awake), true),
+            }),
+        ),
+        ("Per-tab memory limit", per(&|p| (yes(tab_limited(p, false)), false))),
+        ("Low memory", per(&|p| (if ram_alert(p) { "Sound and notification" } else { "Notice" }.to_owned(), false))),
+        (
+            "Sounds",
+            per(&|p| match p {
+                Profile::Research => ("Off".to_owned(), false),
+                Profile::Tasking => (if g.muted { "Muted, or Always on" } else { "On, or Always on" }.to_owned(), true),
+                _ => (if g.muted { "Muted" } else { "On" }.to_owned(), true),
+            }),
+        ),
+        (
+            "Shell history",
+            per(&|p| (format!("{} lines", thousands(scrollback(p).unwrap_or(termcode_core::SCROLLBACK))), false)),
+        ),
+    ]
+}
+
+/// 10000 → "10,000".
+fn thousands(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use Profile::*;
+
+    #[test]
+    fn table_follows_the_rules() {
+        let g = Globals { sleep: 0, auto_continue: true, keep_awake: false, muted: false };
+        let t = table(g);
+        let row = |name: &str| t.iter().find(|r| r.0 == name).unwrap().1.clone();
+        let words = |name: &str| row(name).map(|c| c.0);
+        assert_eq!(words("Idle Claude tabs sleep"), ["Never", "After 5 min", "After 10 min", "Never"]);
+        assert!(row("Idle Claude tabs sleep")[0].1 && !row("Idle Claude tabs sleep")[1].1, "only Standard follows Settings");
+        assert_eq!(words("Auto-continue after limits"), ["Yes", "No", "No", "Yes"]);
+        assert_eq!(words("Keeps the PC awake"), ["No", "While a tab runs", "No", "While a tab runs"]);
+        assert_eq!(words("Per-tab memory limit"), ["Yes", "No", "Yes", "Yes"]);
+        assert_eq!(words("Sounds")[2], "Off");
+        assert_eq!(words("Shell history"), ["10,000 lines", "2,000 lines", "10,000 lines", "10,000 lines"]);
+        let muted = table(Globals { muted: true, sleep: 15, ..g });
+        assert_eq!(muted[0].1[0].0, "After 15 min");
+        assert_eq!(muted.iter().find(|r| r.0 == "Sounds").unwrap().1[0].0, "Muted");
+        for p in Profile::ALL {
+            assert!(!tags(p).is_empty());
+        }
+    }
 
     #[test]
     fn idle_sleep() {

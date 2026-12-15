@@ -5,6 +5,21 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.7.0 (2026-12-15)
+
+### New
+- **Workspace profiles as a table** <!-- show: settings-profiles -->
+  - One column per profile, with what it's for above its name.
+  - One row per setting it changes: idle sleep, auto-continue, keeping the PC awake, the memory
+    limit, low-memory alerts, sounds and shell history.
+  - Grey values follow Settings.
+  - Settings → Workspace profiles: pick a workspace, then click a profile's name.
+  - The profile dialog (a workspace's icon or header tag) shows the same table.
+
+### Changed
+- **Settings: each setting's controls sit right under its words** <!-- show: settings-alerts -->
+  - They used to float on the right, away from the setting they belong to.
+
 ## 2.6.0 (2026-12-15)
 
 ### New

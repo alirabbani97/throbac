@@ -101,6 +101,58 @@ pub fn profile_blurb<'a, M: 'a>(profile: workspace::Profile, with_icon: bool) ->
     column![who, column(rows).spacing(2).padding(Padding { left: 4.0, ..Padding::ZERO })].spacing(4).into()
 }
 
+/// The width of the profiles table's first column (the settings' names).
+const FEATURE_W: f32 = 150.0;
+
+/// The profiles table (Settings → Workspace profiles, the profile dialog): a column per profile
+/// with what it's for above its header, a row per setting it changes (`profile::table`), and the
+/// picked one's summary below. `on` gives what clicking a header sends (None: not clickable).
+pub fn profile_table<'a, M: Clone + 'a>(picked: workspace::Profile, globals: crate::profile::Globals, on: impl Fn(workspace::Profile) -> Option<M>) -> Element<'a, M> {
+    use workspace::Profile;
+    let semibold = Font { weight: Weight::Semibold, ..UI_FONT };
+    let heads = Profile::ALL.map(|x| {
+        let is = x == picked;
+        let tags = text(crate::profile::tags(x).join(" · ")).size(11).color(p().dim).center().width(Length::Fill);
+        let label = row![
+            crate::icons::icon(crate::profile_icon(x), 12.0, if is { p().on_fill } else { crate::profile_colour(x) }),
+            text(x.title()).size(12.5).font(if is { semibold } else { UI_FONT }).wrapping(text::Wrapping::None),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let head = button(container(label).center_x(Length::Fill)).padding([6, 8]).width(Length::Fill).on_press_maybe(on(x)).style(move |_, status| {
+            let (bg, fg) = match (is, status) {
+                (true, _) => (p().fill, p().on_fill),
+                (false, button::Status::Hovered) => (p().hover, p().strong),
+                _ => (p().element, p().text),
+            };
+            button::Style { background: Some(Background::Color(bg)), text_color: fg, border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..button::Style::default() }
+        });
+        column![container(tags).height(30).align_y(Alignment::End), head].spacing(4).width(Length::Fill).into()
+    });
+    let mut table = column![row![Space::new().width(FEATURE_W)].extend(heads).spacing(6)].spacing(0);
+    for (name, cells) in crate::profile::table(globals) {
+        let cells = Profile::ALL.into_iter().zip(cells).map(|(x, (words, follows))| {
+            let colour = if follows { p().dim } else if x == picked { p().strong } else { p().text };
+            container(text(words).size(12).line_height(1.35).color(colour).center().width(Length::Fill))
+                .padding([7, 4])
+                .width(Length::Fill)
+                .style(move |_| if x == picked { fill(p().element) } else { container::Style::default() })
+                .into()
+        });
+        let line = row![container(text(name).size(12).color(p().muted)).width(FEATURE_W).padding([7, 0])].extend(cells).spacing(6).align_y(Alignment::Center);
+        table = table.push(line).push(container(Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border)));
+    }
+    let who = row![
+        crate::icons::icon(crate::profile_icon(picked), 13.0, crate::profile_colour(picked)),
+        text(format!("{}: {}", picked.title(), crate::profile::who(picked))).size(12.5).font(semibold).color(p().text),
+    ]
+    .spacing(7)
+    .align_y(Alignment::Center);
+    let notes = ["Grey values follow Settings", "A workspace's own switches (its header or ⋯ menu) still win"]
+        .map(|n| row![text("•").size(12).color(p().dim), text(n).size(12).color(p().muted)].spacing(7).into());
+    column![table, column![who, column(notes).spacing(2)].spacing(6)].spacing(14).into()
+}
+
 /// §5 small modal, 520 wide: a 24/600 title band with × over a bottom border, the body, then the
 /// buttons right-aligned. Clicks on the scrim cancel; clicks on the box don't.
 pub fn small<'a>(title: String, body: Element<'a, Message>, buttons: Vec<Element<'a, Message>>) -> Element<'a, Message> {

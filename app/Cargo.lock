@@ -7361,7 +7361,7 @@ dependencies = [
 
 [[package]]
 name = "termcode"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "gpui-component",
  "gpui-pre",
@@ -7372,7 +7372,7 @@ dependencies = [
 
 [[package]]
 name = "termcode-chat"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "libc",
  "pulldown-cmark",
@@ -7383,7 +7383,7 @@ dependencies = [
 
 [[package]]
 name = "termcode-core"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -7394,7 +7394,7 @@ dependencies = [
 
 [[package]]
 name = "termcode-iced"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "arboard",
  "base64",

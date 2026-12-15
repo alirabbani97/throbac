@@ -6627,10 +6627,21 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
 
 const PALETTE_ID: &str = "palette";
 
+/// The Settings section a What's new demo opens ("settings-…").
+fn settings_target(target: &str) -> Option<settings::View> {
+    match target {
+        "settings-general" => Some(settings::View::Main),
+        "settings-alerts" => Some(settings::View::Alerts),
+        "settings-profiles" => Some(settings::View::Profiles),
+        "settings-about" => Some(settings::View::About),
+        _ => None,
+    }
+}
+
 /// A What's new demo's part of the window, brought on screen.
 fn spot_prepare(app: &mut App, target: &str) -> Task<Message> {
     // Settings and Resources cover the window: closed for a demo of anything else.
-    if !matches!(target, "settings-general" | "settings-about" | "resources") {
+    if settings_target(target).is_none() && target != "resources" {
         app.settings = None;
         app.resources_open = false;
     }
@@ -6645,12 +6656,7 @@ fn spot_prepare(app: &mut App, target: &str) -> Task<Message> {
         return update(app, Message::Sidebar(sidebar::Msg::Show(p)));
     }
     // Settings' sections and Resources: opened on the part the change is about.
-    let page = match target {
-        "settings-general" => Some(settings::View::Main),
-        "settings-about" => Some(settings::View::About),
-        _ => None,
-    };
-    if let Some(v) = page
+    if let Some(v) = settings_target(target)
         && app.settings.as_ref().map(|s| s.view) != Some(v)
     {
         app.resources_open = false;
@@ -6700,7 +6706,7 @@ fn spot_rect(app: &App, target: &str) -> Option<iced::Rectangle> {
         // The row under the chat's input: the hint, and the mic at its right.
         "chat-mic" if chat && app.config.voice => r(left, win.height - STATUS_H - 40.0, centre, 40.0),
         // The Settings window (40 px inside the window, at most 1040 × 720), and Resources (90%).
-        "settings-general" | "settings-about" if app.settings.is_some() => {
+        _ if settings_target(target).is_some() && app.settings.is_some() => {
             let (w, h) = ((win.width - 80.0).min(1040.0), (win.height - 80.0).min(720.0));
             r((win.width - w) / 2.0, (win.height - h) / 2.0, w, h)
         }
@@ -7560,8 +7566,8 @@ fn profile_step(p: workspace::Profile, d: isize) -> workspace::Profile {
     all[(i + d).clamp(0, all.len() as isize - 1) as usize]
 }
 
-/// The profile dialog (the workspace menu's Profile…, the header's tag): the four as a segmented
-/// row, the picked one's summary and what it sets below; nothing changes until Apply.
+/// The profile dialog (the workspace menu's Profile…, the header's tag): the profiles table, a
+/// header click picks one (← → too); nothing changes until Apply.
 fn profile_dialog(app: &App, ws: u64, picked: workspace::Profile) -> Element<'_, Message> {
     let Some(w) = app.store.get(ws) else { return Space::new().into() };
     let for_line = row![
@@ -7571,10 +7577,10 @@ fn profile_dialog(app: &App, ws: u64, picked: workspace::Profile) -> Element<'_,
     ]
     .spacing(5)
     .align_y(Alignment::Center);
-    let segments = modal::profile_picker(picked, Message::ProfileChoose);
-    let body = column![for_line, segments, modal::profile_blurb(picked, true)].spacing(14);
+    let table = modal::profile_table(picked, profile::Globals::of(&app.config), |x| Some(Message::ProfileChoose(x)));
+    let body = column![for_line, table].spacing(14);
     let buttons = vec![modal::action("Cancel", Message::Cancel, modal::Kind::Plain), modal::action("Apply", Message::ProfileApply, modal::Kind::Primary)];
-    modal::small("Workspace profile".into(), body.into(), buttons)
+    modal::sized(780.0, "Workspace profile".into(), body.into(), buttons)
 }
 
 /// A workspace's sounds as they come out (`profile::sound`), with a few words on why: the sound

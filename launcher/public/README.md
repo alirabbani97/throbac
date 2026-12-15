@@ -71,7 +71,7 @@ throbac needs **Claude Code**, installed separately: it doesn't come with throba
 - **New Claude tabs** start in the permission mode you pick in Settings (Manual, Accept edits, Plan or Auto), or the one you last picked in a tab. Idle tabs can **sleep** after a set time to free memory (off by default; the next message wakes them).
 - **Quitting asks first** when tabs are busy, listing what is running and what is idle; every tab resumes next time.
 - **Colour-coded workspaces**, and badges when a background workspace is waiting on you.
-- **Workspace profiles**, each with its own coloured icon: Standard, Heavy (local LLMs, image and video work), Research and Tasking (long unattended jobs). A profile sets how a workspace sleeps, alerts, auto-continues and keeps the PC awake. Pick one from its icon, its header, its menu, or Settings → Workspace profiles.
+- **Workspace profiles**, each with its own coloured icon: Standard, Heavy (local LLMs, image and video work), Research and Tasking (long unattended jobs). A profile sets how a workspace sleeps, alerts, auto-continues and keeps the PC awake. A side-by-side table shows what each one sets; pick one from its icon, its header, its menu, or Settings → Workspace profiles.
 - **Resource monitor**: CPU, RAM, GPU and VRAM per workspace, in a compact footer on its card. A Resources view shows every process each tab started, with *End process*, and the throbac app's own use apart from the workspaces.
 - Folder, repo and git branch in each tab's header.
 

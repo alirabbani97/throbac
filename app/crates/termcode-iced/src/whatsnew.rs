@@ -493,6 +493,8 @@ mod tests {
         assert_eq!(
             demos,
             [
+                ("settings-profiles", "Workspace profiles as a table"),
+                ("settings-alerts", "Settings: each setting's controls sit right under its words"),
                 ("settings-about", "throbac is open source"),
                 ("chat-input", "Send now for a message sent while Claude works"),
                 ("chat-input", "Live token count while Claude works"),
