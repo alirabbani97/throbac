@@ -6599,7 +6599,7 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
     let list: Element<'_, Message> = if shown.is_empty() {
         container(text("No workspace matches").size(12).color(p().dim)).padding(iced::Padding { top: 6.0, left: 14.0, ..Default::default() }).into()
     } else {
-        column(shown.into_iter().map(|w| workspace_row(app, w))).into()
+        column(shown.into_iter().map(|w| workspace_row(app, w))).spacing(6).into()
     };
     // Footer: top border, pad 6 8, danger hover.
     let footer = button(text("Terminate all sessions…").size(12))
@@ -6648,6 +6648,7 @@ fn spot_prepare(app: &mut App, target: &str) -> Task<Message> {
     let panel = match target {
         "assets" => Some(sidebar::Panel::Assets),
         "side-quest" => Some(sidebar::Panel::Btw),
+        "notes" => Some(sidebar::Panel::Notes),
         // The sidebar on whichever tab it shows.
         "sidebar-tabs" | "usage" if !app.sidebar.open => Some(app.sidebar.panel),
         _ => None,
@@ -6691,7 +6692,7 @@ fn spot_rect(app: &App, target: &str) -> Option<iced::Rectangle> {
     let header = app.workspace().is_some() && app.store.header_shown;
     let top = if header { HEADER_H + 1.0 } else { 0.0 };
     match target {
-        "assets" | "side-quest" if app.sidebar.open => r(win.width - side, 0.0, side, win.height - STATUS_H),
+        "assets" | "side-quest" | "notes" if app.sidebar.open => r(win.width - side, 0.0, side, win.height - STATUS_H),
         "sidebar-tabs" if app.sidebar.open => r(win.width - side, 0.0, side, TAB_ROW_HEIGHT + 1.0),
         "usage" if app.sidebar.open => {
             let h = app.sidebar.usage_height();
@@ -7836,6 +7837,10 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
     let (pad_l, pad_r) = (12.0 + (2.0 - edge_w) - shape().inset, 12.0 - shape().inset);
     let padded = |e: Element<'a, Message>| container(e).padding(iced::Padding { left: pad_l, right: pad_r, ..Default::default() });
     let mut body = column![padded(row![head, plus, dots].spacing(4).align_y(Alignment::Start).into())].spacing(2);
+    // Three clear parts (user, 2026-12-10): the head, the tab list, the footer, with room between.
+    if open && !w.tabs.is_empty() {
+        body = body.push(Space::new().height(4));
+    }
     if open {
         // The row's width for name and folder: edge, padding, icon and its gap (less a mark's, below).
         let room = app.panel_w - 2.0 - 24.0 - 12.0;
@@ -7886,7 +7891,7 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
             // below, else below). The edges are always there, empty, so nothing moves.
             let landing = tab_landing(app, t.id);
             let edge = move |on: bool| container(Space::new()).width(Length::Fill).height(LANDING_W).style(move |_| if on { fill(p().mark) } else { container::Style::default() });
-            let content = container(line.push(dot).push(label)).padding(iced::Padding { top: 3.0 - LANDING_W, bottom: 3.0 - LANDING_W, left: pad_l, right: pad_r }).width(Length::Fill);
+            let content = container(line.push(dot).push(label)).padding(iced::Padding { top: 4.5 - LANDING_W, bottom: 4.5 - LANDING_W, left: pad_l, right: pad_r }).width(Length::Fill);
             let hover = app.hover_row == Some(t.id);
             // A container, not a button: a press starts a drag, the click (RowClick) comes on a
             // release without moving.
@@ -7917,11 +7922,11 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
         let t = app.resources.as_ref().and_then(|u| u.workspaces.get(&w.id)).copied();
         let ram = app.ram;
         let label = if stopped > 0 { format!("{running} of {} running", w.tabs.len()) } else { format!("{running} running") };
-        let foot = iced::widget::responsive(move |size| resources::footer(label.clone(), t, ram, size.width)).width(Length::Fill).height(18);
+        let foot = iced::widget::responsive(move |size| resources::footer(label.clone(), t, ram, size.width)).width(Length::Fill).height(16);
         let rule = container(Space::new()).width(Length::Fill).height(1).style(|_| fill(Color { a: 0.6, ..p().border_hi }));
         let id = w.id;
-        let foot = mouse_area(column![rule, foot].spacing(5)).on_press(Message::FootPress(id));
-        body = body.push(padded(container(foot).padding(iced::Padding { top: 5.0, ..Default::default() }).into()));
+        let foot = mouse_area(column![rule, foot].spacing(4)).on_press(Message::FootPress(id));
+        body = body.push(padded(container(foot).padding(iced::Padding { top: 8.0, ..Default::default() }).into()));
     }
     // throbac: a 2px edge marks the current row, which runs the panel's width. The Claude
     // themes: the row is a pill inset from the panel's sides (current, or hovered), no edge; the
@@ -7944,7 +7949,7 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
         (false, _) => background(),
     };
     let edge = container(Space::new()).width(edge_w).height(Length::Fill).style(move |_| fill(edge_colour()));
-    let content = container(body).padding(iced::Padding { top: 7.0, bottom: 8.0, ..Default::default() }).width(Length::Fill);
+    let content = container(body).padding(iced::Padding { top: 10.0, bottom: 6.0, ..Default::default() }).width(Length::Fill);
     let item = container(row![edge, content].height(Length::Shrink))
         .width(Length::Fill)
         .clip(true)
@@ -9037,7 +9042,7 @@ fn open_panel(app: &mut App, a: termcode_chat::open::Action) -> Task<Message> {
     }
 }
 
-/// "+ New note": an empty note for the shown tab (or, with none, the current workspace),
+/// Notes' "+" (New note): an empty note for the shown tab (or, with none, the current workspace),
 /// opened to write in.
 fn new_note(app: &mut App) -> Task<Message> {
     use termcode_chat::sidebar::{self, Entry, Note, Origin};

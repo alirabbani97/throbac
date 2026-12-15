@@ -493,6 +493,8 @@ mod tests {
         assert_eq!(
             demos,
             [
+                ("workspace-panel", "Workspace cards read as three parts"),
+                ("notes", "Notes: \"+\" makes a note"),
                 ("settings-profiles", "Workspace profiles as a table"),
                 ("settings-alerts", "Settings: each setting's controls sit right under its words"),
                 ("settings-about", "throbac is open source"),

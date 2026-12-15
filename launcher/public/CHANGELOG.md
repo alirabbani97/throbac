@@ -5,6 +5,16 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.8.0 (2026-12-15)
+
+### Changed
+- **Workspace cards read as three parts** <!-- show: workspace-panel -->
+  - More room around a workspace's name and its tab list.
+  - A tighter footer, lower down, under its line.
+  - A little space between workspaces.
+- **Notes: "+" makes a note** <!-- show: notes -->
+  - It sits left of the search, so the search box has more room.
+
 ## 2.7.0 (2026-12-15)
 
 ### New

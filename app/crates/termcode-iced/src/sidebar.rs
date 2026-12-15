@@ -349,7 +349,7 @@ pub enum Effect {
     DragAssets(Vec<Asset>),
     /// Add these to the shown chat's input, as a drop there would.
     AddToChat(Vec<Asset>),
-    /// "+ New note": make one for the current tab and open it in the markdown panel.
+    /// "+" (New note): make one for the current tab and open it in the markdown panel.
     NewNote,
     /// Open note `i` of `Ctx::notes` in the markdown panel.
     OpenNote(usize),
@@ -980,14 +980,16 @@ fn image_file(p: &Path) -> bool {
         out
     }
 
-    /// "+ New note", search and the switch, then the notes: title, tab · time. Click opens one in
-    /// the markdown panel; hover: × (asks first).
+    /// "+" (a new note, left of the search: user, 2026-12-10), search and the switch, then the
+    /// notes: title, tab · time. Click opens one in the markdown panel; hover: × (asks first).
     fn notes_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
-        let new = button(label("+ New note").size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }))
-            .padding([2, 8])
+        let new = button(container(label("+").size(16).font(Font { weight: Weight::Semibold, ..UI_FONT })).center(Length::Fill))
+            .padding(0)
+            .width(28)
+            .height(28)
             .on_press(Msg::NewNote)
-            .style(|_, st| button::Style { border: Border { radius: shape().control.into(), ..Border::default() }, ..flat(p().element, st) });
-        let head = filter_head("notes", &self.notes_search, Msg::NoteSearch, self.notes_scope, Msg::NoteScope, Some(new.into()));
+            .style(|_, st| button::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..flat(p().element, st) });
+        let head = filter_head("notes", &self.notes_search, Msg::NoteSearch, self.notes_scope, Msg::NoteScope, Some(tip(new, "New note (saves as you type)")));
         let rows: Vec<Element<'a, Msg>> = self
             .notes(ctx)
             .into_iter()
@@ -1019,7 +1021,7 @@ fn image_file(p: &Path) -> bool {
             "No notes match."
         } else {
             match self.notes_scope {
-                Scope::Tab => "No notes in this tab. + New note writes one; it saves as you type.",
+                Scope::Tab => "No notes in this tab. + (left of the search) writes one; it saves as you type.",
                 Scope::Workspace => "No notes in this workspace.",
                 Scope::All => "No notes yet.",
             }
@@ -1303,10 +1305,12 @@ fn filter_head<'a>(what: &str, value: &str, on_input: fn(String) -> Msg, scope: 
         .padding(Padding { top: 0.0, right: 3.0, bottom: 0.0, left: 8.0 })
         .width(Length::Fill)
         .style(|_| bordered(p().input, p().border_hi, shape().control));
-    let mut r = row![field].spacing(6).align_y(Alignment::Center);
+    // `extra` (Notes' "+") goes first, left of the search.
+    let mut r = row![].spacing(6).align_y(Alignment::Center);
     if let Some(e) = extra {
         r = r.push(e);
     }
+    let r = r.push(field);
     container(r).padding(Padding { top: 8.0, right: 12.0, bottom: 4.0, left: 14.0 }).into()
 }
 
