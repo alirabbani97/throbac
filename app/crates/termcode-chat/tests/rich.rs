@@ -16,10 +16,7 @@ fn replay(cols: usize) -> (Conversation, Doc) {
             c.apply(&ev);
         }
     };
-    feed(
-        &mut c,
-        &claude::user_message("Fix the split-header panic in the decoder", None),
-    );
+    feed(&mut c, &claude::user_message("Fix the split-header panic in the decoder", None));
     for line in RICH.lines() {
         feed(&mut c, line);
         let v: Value = serde_json::from_str(line).unwrap();
@@ -27,9 +24,7 @@ fn replay(cols: usize) -> (Conversation, Doc) {
             let id = v["request_id"].as_str().unwrap();
             let input = &v["request"]["input"];
             let reply = match v["request"]["tool_name"].as_str().unwrap() {
-                "Bash" if input["command"].as_str().unwrap().starts_with("rm") => {
-                    claude::deny(id, "keep the target folder")
-                }
+                "Bash" if input["command"].as_str().unwrap().starts_with("rm") => claude::deny(id, "keep the target folder"),
                 "AskUserQuestion" => {
                     let mut answered = input.clone();
                     answered["answers"] = json!({
@@ -129,9 +124,6 @@ fn every_width_lays_out() {
     for cols in [20, 48, 60, 80, 108] {
         let (c, d) = replay(cols);
         let rows = everything(&c, &d, cols);
-        assert!(
-            rows.len() > 100 && (0..d.len()).all(|l| d.row(l).unwrap().cells.len() <= cols),
-            "{cols}"
-        );
+        assert!(rows.len() > 100 && (0..d.len()).all(|l| d.row(l).unwrap().cells.len() <= cols), "{cols}");
     }
 }

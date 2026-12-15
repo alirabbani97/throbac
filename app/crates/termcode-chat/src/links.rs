@@ -15,9 +15,8 @@ const DELIMS: &str = "()[]{}<>\"'`|";
 const TRAILING: &str = ".,;:!?";
 /// Bare `name.ext` counts as a path only for these extensions (too many false hits otherwise).
 const EXTS: &[&str] = &[
-    "rs", "toml", "md", "json", "jsonl", "lock", "txt", "log", "yaml", "yml", "ts", "tsx", "js",
-    "jsx", "mjs", "py", "go", "sh", "html", "css", "c", "h", "cpp", "hpp", "java", "kt", "swift",
-    "rb", "php", "sql", "png", "jpg", "svg", "ini", "cfg", "conf",
+    "rs", "toml", "md", "json", "jsonl", "lock", "txt", "log", "yaml", "yml", "ts", "tsx", "js", "jsx", "mjs", "py", "go", "sh", "html",
+    "css", "c", "h", "cpp", "hpp", "java", "kt", "swift", "rb", "php", "sql", "png", "jpg", "svg", "ini", "cfg", "conf",
 ];
 
 pub fn find(text: &str) -> Vec<Found> {
@@ -39,12 +38,7 @@ pub fn find(text: &str) -> Vec<Found> {
         }
         let token: String = chars[start..end].iter().collect();
         if let Some((kind, target)) = classify(&token) {
-            out.push(Found {
-                start,
-                end,
-                kind,
-                target,
-            });
+            out.push(Found { start, end, kind, target });
         }
     }
     out
@@ -59,11 +53,7 @@ fn classify(token: &str) -> Option<(LinkKind, String)> {
     if !is_path(path) {
         return None;
     }
-    Some(if line {
-        (LinkKind::FileLine, token.to_owned())
-    } else {
-        (LinkKind::Path, path.to_owned())
-    })
+    Some(if line { (LinkKind::FileLine, token.to_owned()) } else { (LinkKind::Path, path.to_owned()) })
 }
 
 fn split_line(token: &str) -> (&str, bool) {
@@ -83,12 +73,7 @@ fn split_line(token: &str) -> (&str, bool) {
 
 fn has_ext(name: &str, any: bool) -> bool {
     match name.rsplit_once('.') {
-        Some((stem, ext))
-            if !stem.is_empty()
-                && !ext.is_empty()
-                && ext.len() <= 6
-                && ext.bytes().all(|b| b.is_ascii_alphanumeric()) =>
-        {
+        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() && ext.len() <= 6 && ext.bytes().all(|b| b.is_ascii_alphanumeric()) => {
             any || EXTS.contains(&ext.to_ascii_lowercase().as_str())
         }
         _ => false,
@@ -103,14 +88,9 @@ fn is_path(p: &str) -> bool {
         return true;
     }
     if let Some(rest) = p.strip_prefix('/') {
-        return rest
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_alphanumeric() || c == '.' || c == '_');
+        return rest.chars().next().is_some_and(|c| c.is_alphanumeric() || c == '.' || c == '_');
     }
-    let plain = p
-        .chars()
-        .all(|c| c.is_alphanumeric() || "/._-+@".contains(c));
+    let plain = p.chars().all(|c| c.is_alphanumeric() || "/._-+@".contains(c));
     if !plain {
         return false;
     }
@@ -132,9 +112,7 @@ mod tests {
     #[test]
     fn urls_paths_and_lines() {
         assert_eq!(
-            targets(
-                "see https://example.com/a?b=1. and src/codec.rs:88, also (~/code/ferry/) or Cargo.toml"
-            ),
+            targets("see https://example.com/a?b=1. and src/codec.rs:88, also (~/code/ferry/) or Cargo.toml"),
             [
                 (LinkKind::Url, "https://example.com/a?b=1".into()),
                 (LinkKind::FileLine, "src/codec.rs:88".into()),
@@ -142,25 +120,12 @@ mod tests {
                 (LinkKind::Path, "Cargo.toml".into()),
             ]
         );
-        assert_eq!(
-            targets("/etc/hosts:3:7"),
-            [(LinkKind::FileLine, "/etc/hosts:3:7".into())]
-        );
+        assert_eq!(targets("/etc/hosts:3:7"), [(LinkKind::FileLine, "/etc/hosts:3:7".into())]);
     }
 
     #[test]
     fn not_links() {
-        for s in [
-            "and/or",
-            "1/2",
-            "e.g.",
-            "v1.2",
-            "// comment",
-            "a, b",
-            "foo.bar",
-            "x:1",
-            "https://",
-        ] {
+        for s in ["and/or", "1/2", "e.g.", "v1.2", "// comment", "a, b", "foo.bar", "x:1", "https://"] {
             assert!(find(s).is_empty(), "{s}");
         }
     }

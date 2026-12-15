@@ -77,7 +77,11 @@ impl<M> canvas::Program<M> for Draw {
         let sz = |w: f32, h: f32| Size::new(w * k, h * k);
         let c = self.color;
         // Lines 1.4 units wide, at least a pixel.
-        let line = Stroke::default().with_color(c).with_width((1.4 * k).max(1.0)).with_line_cap(canvas::LineCap::Round).with_line_join(canvas::LineJoin::Round);
+        let line = Stroke::default()
+            .with_color(c)
+            .with_width((1.4 * k).max(1.0))
+            .with_line_cap(canvas::LineCap::Round)
+            .with_line_join(canvas::LineJoin::Round);
         let rect = |f: &mut Frame, x, y, w, h, r: f32| f.stroke(&Path::rounded_rectangle(pt(x, y), sz(w, h), (r * k).into()), line);
         let solid = |f: &mut Frame, x, y, w, h, r: f32| f.fill(&Path::rounded_rectangle(pt(x, y), sz(w, h), (r * k).into()), c);
         let seg = |f: &mut Frame, a: (f32, f32), b: (f32, f32)| f.stroke(&Path::line(pt(a.0, a.1), pt(b.0, b.1)), line);
@@ -167,12 +171,22 @@ impl<M> canvas::Program<M> for Draw {
                 seg(f, (11.5, 4.5), (4.5, 11.5));
             }
             Icon::Expand => {
-                for (a, b, c) in [((2.0, 6.0), (2.0, 2.0), (6.0, 2.0)), ((10.0, 2.0), (14.0, 2.0), (14.0, 6.0)), ((14.0, 10.0), (14.0, 14.0), (10.0, 14.0)), ((6.0, 14.0), (2.0, 14.0), (2.0, 10.0))] {
+                for (a, b, c) in [
+                    ((2.0, 6.0), (2.0, 2.0), (6.0, 2.0)),
+                    ((10.0, 2.0), (14.0, 2.0), (14.0, 6.0)),
+                    ((14.0, 10.0), (14.0, 14.0), (10.0, 14.0)),
+                    ((6.0, 14.0), (2.0, 14.0), (2.0, 10.0)),
+                ] {
                     poly(f, &[a, b, c], false);
                 }
             }
             Icon::Dock => {
-                for (a, b, c) in [((2.0, 6.0), (6.0, 6.0), (6.0, 2.0)), ((10.0, 2.0), (10.0, 6.0), (14.0, 6.0)), ((14.0, 10.0), (10.0, 10.0), (10.0, 14.0)), ((6.0, 14.0), (6.0, 10.0), (2.0, 10.0))] {
+                for (a, b, c) in [
+                    ((2.0, 6.0), (6.0, 6.0), (6.0, 2.0)),
+                    ((10.0, 2.0), (10.0, 6.0), (14.0, 6.0)),
+                    ((14.0, 10.0), (10.0, 10.0), (10.0, 14.0)),
+                    ((6.0, 14.0), (6.0, 10.0), (2.0, 10.0)),
+                ] {
                     poly(f, &[a, b, c], false);
                 }
             }
@@ -210,7 +224,12 @@ impl<M> canvas::Program<M> for Draw {
                 poly(f, &cone, true);
                 let wave = |f: &mut Frame, r: f32| {
                     let arc = Path::new(|b| {
-                        b.arc(canvas::path::Arc { center: pt(8.2, 8.0), radius: r * k, start_angle: iced::Radians(-0.85), end_angle: iced::Radians(0.85) });
+                        b.arc(canvas::path::Arc {
+                            center: pt(8.2, 8.0),
+                            radius: r * k,
+                            start_angle: iced::Radians(-0.85),
+                            end_angle: iced::Radians(0.85),
+                        });
                     });
                     f.stroke(&arc, line);
                 };

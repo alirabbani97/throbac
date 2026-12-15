@@ -232,7 +232,8 @@ fn read_installed(app: &mut App) -> Task<Message> {
         let path = termcode_core::platform::claude_path();
         let mut cmd = termcode_core::platform::command("claude");
         cmd.arg("--version");
-        let version = run(cmd, VERSION_WAIT).ok().filter(|o| o.status.success()).and_then(|o| cu::version_of(&String::from_utf8_lossy(&o.stdout)));
+        let version =
+            run(cmd, VERSION_WAIT).ok().filter(|o| o.status.success()).and_then(|o| cu::version_of(&String::from_utf8_lossy(&o.stdout)));
         Some(Message::Cc(Msg::Installed(version, path, read)))
     })
 }
@@ -320,7 +321,12 @@ fn auto(app: &mut App) -> Task<Message> {
     let checked = app.guard.version == installed;
     // The first tab's handshake came (or it is gone, asleep after a failed start, or no
     // longer behind): the others may go.
-    if app.cc.probe.is_some_and(|p| checked || !app.running(p) || app.tabs.iter().any(|t| t.id == p && matches!(&t.body, Body::Chat(s) if s.asleep)) || !outdated(app, p) && !app.switching.contains(&p)) {
+    if app.cc.probe.is_some_and(|p| {
+        checked
+            || !app.running(p)
+            || app.tabs.iter().any(|t| t.id == p && matches!(&t.body, Body::Chat(s) if s.asleep))
+            || !outdated(app, p) && !app.switching.contains(&p)
+    }) {
         app.cc.probe = None;
     }
     let mut tasks = Vec::new();
@@ -441,7 +447,14 @@ fn run_update(app: &mut App) -> Task<Message> {
     }
     app.cc.updating = true;
     crate::log::info!("claude", "running claude update");
-    app.toasts.set(UPDATE_TOAST, "Updating Claude Code…", "Claude Code's own updater (claude update) runs in the background.", false, None, None);
+    app.toasts.set(
+        UPDATE_TOAST,
+        "Updating Claude Code…",
+        "Claude Code's own updater (claude update) runs in the background.",
+        false,
+        None,
+        None,
+    );
     off_thread(|| {
         let mut cmd = termcode_core::platform::command("claude");
         cmd.arg("update");
@@ -481,7 +494,14 @@ pub fn update(app: &mut App, m: Msg) -> Task<Message> {
             if app.cc.missing {
                 crate::log::warn!("claude", "Claude Code isn't installed: no claude found");
                 let (title, body, cmd) = missing_steps();
-                app.toasts.set(MISSING, title, body, true, Some(cmd.to_owned()), Some(("Check again".to_owned(), Message::Cc(Msg::CheckNow))));
+                app.toasts.set(
+                    MISSING,
+                    title,
+                    body,
+                    true,
+                    Some(cmd.to_owned()),
+                    Some(("Check again".to_owned(), Message::Cc(Msg::CheckNow))),
+                );
             } else {
                 app.toasts.remove(MISSING);
             }
@@ -563,7 +583,11 @@ pub fn update(app: &mut App, m: Msg) -> Task<Message> {
                         app.cc.next_installed = Instant::now();
                     }
                     let read = read_installed(app);
-                    let toast = app.toasts.push("Claude Code is updated", "Open Claude tabs keep the old version until they restart: those show a green ↑ on Chat | Native.", false);
+                    let toast = app.toasts.push(
+                        "Claude Code is updated",
+                        "Open Claude tabs keep the old version until they restart: those show a green ↑ on Chat | Native.",
+                        false,
+                    );
                     Task::batch([read, toast])
                 }
                 Err(why) => {
@@ -598,18 +622,22 @@ pub fn busy_list<'a>(app: &'a App, tabs: &[u64]) -> Element<'a, Message> {
         let name = row![
             text(ws).size(12.5).color(p().dim).wrapping(text::Wrapping::None),
             text("·").size(12.5).color(p().dim),
-            text(app.title(id)).size(12.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong).wrapping(text::Wrapping::None),
+            text(app.title(id))
+                .size(12.5)
+                .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                .color(p().strong)
+                .wrapping(text::Wrapping::None),
         ]
         .spacing(6);
         let line = column![name, text(why).size(12).color(p().warn)].spacing(2);
-        list = list.push(
-            button(line).width(Length::Fill).padding([5, 10]).on_press(Message::Cc(Msg::ShowTab(id))).style(|_, status| button::Style {
+        list = list.push(button(line).width(Length::Fill).padding([5, 10]).on_press(Message::Cc(Msg::ShowTab(id))).style(|_, status| {
+            button::Style {
                 background: (status == button::Status::Hovered).then_some(iced::Background::Color(p().hover)),
                 text_color: p().text,
                 border: Border { radius: shape().control.into(), ..Border::default() },
                 ..button::Style::default()
-            }),
-        );
+            }
+        }));
     }
     container(scrollable(list).height(Length::Shrink)).max_height(260.0).into()
 }
@@ -644,14 +672,16 @@ pub fn dot<'a>(app: &App, id: u64) -> Option<Element<'a, Message>> {
     if !outdated(app, id) {
         return None;
     }
-    let face = button(text("↑").size(12).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().ok)).padding([1, 6]).on_press(Message::Cc(Msg::Restart(id))).style(|_, status| button::Style {
-        background: (status == button::Status::Hovered).then_some(iced::Background::Color(p().hover)),
-        border: Border { color: p().ok, width: 1.0, radius: shape().control.into() },
-        ..button::Style::default()
+    let face = button(text("↑").size(12).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().ok))
+        .padding([1, 6])
+        .on_press(Message::Cc(Msg::Restart(id)))
+        .style(|_, status| button::Style {
+            background: (status == button::Status::Hovered).then_some(iced::Background::Color(p().hover)),
+            border: Border { color: p().ok, width: 1.0, radius: shape().control.into() },
+            ..button::Style::default()
+        });
+    let tip = container(text(dot_tip(app, id)).size(11.5).color(p().strong).wrapping(text::Wrapping::None)).padding([3, 8]).style(|_| {
+        container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..crate::fill(p().element) }
     });
-    let tip = container(text(dot_tip(app, id)).size(11.5).color(p().strong).wrapping(text::Wrapping::None))
-        .padding([3, 8])
-        .style(|_| container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..crate::fill(p().element) });
     Some(container(iced::widget::tooltip(face, tip, iced::widget::tooltip::Position::Bottom)).align_y(Alignment::Center).into())
 }
-

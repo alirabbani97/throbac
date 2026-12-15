@@ -57,22 +57,10 @@ pub fn info(dir: &Path, n: usize) -> Option<Info> {
     let commits = if n == 0 {
         Vec::new()
     } else {
-        git(
-            &root,
-            &["log", &format!("-n{n}"), "--format=%h%x1f%s%x1f%ct"],
-        )
-        .map(|out| parse_log(&out, now()))
-        .unwrap_or_default()
+        git(&root, &["log", &format!("-n{n}"), "--format=%h%x1f%s%x1f%ct"]).map(|out| parse_log(&out, now())).unwrap_or_default()
     };
     let changed = git(&root, &["status", "--porcelain"]).map(|out| out.lines().count());
-    Some(Info {
-        root,
-        name,
-        remote,
-        head,
-        commits,
-        changed,
-    })
+    Some(Info { root, name, remote, head, commits, changed })
 }
 
 /// Only the branch (cheap: no `git` call); `None` outside a repo.
@@ -113,16 +101,9 @@ fn head(gitdir: &Path) -> Option<Head> {
 /// The name and "owner/name" from `[remote "origin"] url`, else the root folder's name. A
 /// worktree's config lives in the main git dir (`commondir`).
 fn origin(gitdir: &Path, root: &Path) -> (String, Option<String>) {
-    let common = std::fs::read_to_string(gitdir.join("commondir"))
-        .map(|c| gitdir.join(c.trim()))
-        .unwrap_or_else(|_| gitdir.to_path_buf());
-    let url = std::fs::read_to_string(common.join("config"))
-        .ok()
-        .and_then(|c| origin_url(&c));
-    let folder = || {
-        root.file_name()
-            .map_or("repo".into(), |f| f.to_string_lossy().into_owned())
-    };
+    let common = std::fs::read_to_string(gitdir.join("commondir")).map(|c| gitdir.join(c.trim())).unwrap_or_else(|_| gitdir.to_path_buf());
+    let url = std::fs::read_to_string(common.join("config")).ok().and_then(|c| origin_url(&c));
+    let folder = || root.file_name().map_or("repo".into(), |f| f.to_string_lossy().into_owned());
     match url.as_deref().map(slug) {
         Some((name, owner)) if !name.is_empty() => {
             let remote = owner.map(|o| format!("{o}/{name}"));
@@ -156,10 +137,7 @@ fn slug(url: &str) -> (String, Option<String>) {
     let mut parts = path.rsplit(['/', ':']);
     let name = parts.next().unwrap_or_default().to_owned();
     let has_host = url.contains("://") || (url.contains(':') && !url.starts_with('/'));
-    let owner = parts
-        .next()
-        .filter(|o| has_host && !o.is_empty() && !o.contains('@') && !o.contains('.'))
-        .map(str::to_owned);
+    let owner = parts.next().filter(|o| has_host && !o.is_empty() && !o.contains('@') && !o.contains('.')).map(str::to_owned);
     (name, owner)
 }
 
@@ -168,11 +146,7 @@ fn parse_log(out: &str, now: u64) -> Vec<Commit> {
         .filter_map(|l| {
             let mut f = l.split('\x1f');
             let (sha, subject, t) = (f.next()?, f.next()?, f.next()?);
-            Some(Commit {
-                sha: sha.to_owned(),
-                subject: subject.to_owned(),
-                age: age(now.saturating_sub(t.trim().parse().ok()?)),
-            })
+            Some(Commit { sha: sha.to_owned(), subject: subject.to_owned(), age: age(now.saturating_sub(t.trim().parse().ok()?)) })
         })
         .collect()
 }
@@ -192,9 +166,7 @@ pub fn age(secs: u64) -> String {
 }
 
 fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// `git -C root <args>`'s stdout, or `None` if it fails, is missing or takes over TIMEOUT.
@@ -240,10 +212,7 @@ mod tests {
     struct Temp(PathBuf);
     impl Temp {
         fn new(tag: &str) -> Temp {
-            let p = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-                "../../target/test-tmp/gitinfo-{tag}-{}",
-                std::process::id()
-            ));
+            let p = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/test-tmp/gitinfo-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&p);
             std::fs::create_dir_all(&p).unwrap();
             Temp(p)
@@ -292,17 +261,11 @@ mod tests {
         std::fs::write(r.join("a.txt"), "3").unwrap();
         std::fs::write(r.join("new.txt"), "x").unwrap();
         std::fs::create_dir(r.join("sub")).unwrap();
-        run(
-            r,
-            &["remote", "add", "origin", "git@github.com:acme/ferry.git"],
-        );
+        run(r, &["remote", "add", "origin", "git@github.com:acme/ferry.git"]);
 
         let i = info(&r.join("sub"), 5).unwrap();
         assert_eq!(i.root, termcode_core::platform::canonicalize(r).unwrap());
-        assert_eq!(
-            (i.name.as_str(), i.remote.as_deref()),
-            ("ferry", Some("acme/ferry"))
-        );
+        assert_eq!((i.name.as_str(), i.remote.as_deref()), ("ferry", Some("acme/ferry")));
         let subjects: Vec<&str> = i.commits.iter().map(|c| c.subject.as_str()).collect();
         assert_eq!(subjects, ["Second", "First"]);
         assert_eq!(i.commits[0].age, "now");
@@ -322,35 +285,14 @@ mod tests {
             assert_eq!(branch(Path::new("/")), None);
         }
         assert_eq!(info(Path::new("/nonexistent/throbac"), 5), None);
-        assert_eq!(
-            slug("https://github.com/acme/ferry"),
-            ("ferry".into(), Some("acme".into()))
-        );
+        assert_eq!(slug("https://github.com/acme/ferry"), ("ferry".into(), Some("acme".into())));
         assert_eq!(slug("/srv/git/ferry.git"), ("ferry".into(), None));
         assert_eq!(slug("git@host:ferry.git"), ("ferry".into(), None));
-        assert_eq!(
-            origin_url(
-                "[core]\n\turl = x\n[remote \"origin\"]\n\tfetch = y\n\turl = \"a/b.git\"\n"
-            ),
-            Some("a/b.git".into())
-        );
+        assert_eq!(origin_url("[core]\n\turl = x\n[remote \"origin\"]\n\tfetch = y\n\turl = \"a/b.git\"\n"), Some("a/b.git".into()));
         assert_eq!(
             parse_log("abc1234\x1fFix: x\x1f1000\nbad\n", 1000 + 7200),
-            [Commit {
-                sha: "abc1234".into(),
-                subject: "Fix: x".into(),
-                age: "2h".into()
-            }]
+            [Commit { sha: "abc1234".into(), subject: "Fix: x".into(), age: "2h".into() }]
         );
-        assert_eq!(
-            [
-                age(59),
-                age(90 * 60),
-                age(3 * 86400),
-                age(20 * 86400),
-                age(400 * 86400)
-            ],
-            ["now", "1h", "3d", "2w", "1y"]
-        );
+        assert_eq!([age(59), age(90 * 60), age(3 * 86400), age(20 * 86400), age(400 * 86400)], ["now", "1h", "3d", "2w", "1y"]);
     }
 }

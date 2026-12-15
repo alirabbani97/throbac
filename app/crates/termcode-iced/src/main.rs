@@ -4,8 +4,6 @@
 // A Windows release build opens no console window beside its own.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod terminal;
-mod theme;
 mod alert;
 mod annotate;
 mod autocontinue;
@@ -13,31 +11,33 @@ mod busy;
 mod card;
 mod chat;
 mod claude_update;
+mod crash;
 mod droppos;
+mod filetree;
 mod find;
 mod goto;
 mod guide;
 mod icons;
 mod images;
 mod log;
+mod mcp;
+mod memguard;
 mod menu;
 mod modal;
 mod panels;
+mod profile;
+mod relay;
+mod resources;
 mod rewind;
 mod sessions;
 mod settings;
 mod sidebar;
+mod terminal;
+mod theme;
 mod toast;
-mod whatsnew;
-mod relay;
-mod memguard;
-mod profile;
-mod crash;
-mod resources;
 mod update;
 mod voice;
-mod filetree;
-mod mcp;
+mod whatsnew;
 
 use std::cell::{Cell, RefCell};
 #[cfg(unix)]
@@ -879,7 +879,6 @@ pub enum Message {
     SystemTheme(iced::theme::Mode),
 }
 
-
 /// The command a shell (`pid`) runs in the foreground, by name ("" when unknown); None when it
 /// sits at its prompt. Linux only (it reads /proc); elsewhere always None.
 fn shell_job(pid: u32) -> Option<String> {
@@ -1136,7 +1135,16 @@ impl App {
             Some(Body::Chat(s)) if s.card.is_some() || s.chat.conv.status == Status::Waiting => Live::NeedsYou,
             Some(Body::Chat(s)) if s.chat.conv.status == Status::Working => Live::Working,
             Some(Body::Term(_)) if self.native_needs.contains_key(&tab) => Live::NeedsYou,
-            Some(Body::Term(_)) if self.store.workspaces.iter().flat_map(|w| &w.tabs).any(|t| t.id == tab && matches!(t.kind, Kind::Claude(_)) && t.title.starts_with(['\u{25D0}', '\u{25D1}'])) => Live::Working,
+            Some(Body::Term(_))
+                if self
+                    .store
+                    .workspaces
+                    .iter()
+                    .flat_map(|w| &w.tabs)
+                    .any(|t| t.id == tab && matches!(t.kind, Kind::Claude(_)) && t.title.starts_with(['\u{25D0}', '\u{25D1}'])) =>
+            {
+                Live::Working
+            }
             _ => Live::Quiet,
         }
     }
@@ -1149,7 +1157,9 @@ impl App {
     /// Checks the install's source folder for newer commits, off the UI thread (one at a time;
     /// none while updating). The next automatic check is a full interval later.
     fn check_updates(&mut self) -> Task<Message> {
-        let Some(i) = update::installed().filter(|_| !self.upd_checking && !matches!(self.upd, Upd::Running | Upd::Ready)) else { return Task::none() };
+        let Some(i) = update::installed().filter(|_| !self.upd_checking && !matches!(self.upd, Upd::Running | Upd::Ready)) else {
+            return Task::none();
+        };
         self.upd_checking = true;
         self.upd_wait = UPDATE_EVERY;
         off_thread(move || Some(Message::UpdateChecked(update::check(i))))
@@ -1162,7 +1172,9 @@ impl App {
         if !self.tabs.iter().any(|t| t.id == id && matches!(t.body, Body::Term(_))) {
             return;
         }
-        let Some(Kind::Claude(c)) = self.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == id).map(|t| &t.kind) else { return };
+        let Some(Kind::Claude(c)) = self.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == id).map(|t| &t.kind) else {
+            return;
+        };
         let path = relay::dir().map(|d| d.join(format!("{}.json", c.session_id)));
         let changed = path.and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
         if changed.is_some() && self.native_status.get(&c.session_id).map(|(at, _)| *at) != changed {
@@ -1203,9 +1215,15 @@ impl App {
         if self.usage_probe.is_some() || chat_has || !claude_tab || (fresh && !force) || (line_has && !force) {
             return;
         }
-        let launch = workspace::Launch { program: Some("claude".into()), args: vec!["--no-session-persistence".into()], cwd: modal::home(), ..Default::default() };
+        let launch = workspace::Launch {
+            program: Some("claude".into()),
+            args: vec!["--no-session-persistence".into()],
+            cwd: modal::home(),
+            ..Default::default()
+        };
         let out = self.chat_out.clone();
-        self.usage_probe = machine::Chat::start(&launch, move |o| drop(out.unbounded_send((USAGE_PROBE, o)))).ok().map(|c| (c, std::time::Instant::now()));
+        self.usage_probe =
+            machine::Chat::start(&launch, move |o| drop(out.unbounded_send((USAGE_PROBE, o)))).ok().map(|c| (c, std::time::Instant::now()));
     }
 
     /// Re-reads the plan's display name when Claude Code's global config changed (it stores it
@@ -1264,7 +1282,11 @@ impl App {
             // A sleeping or ended Claude does nothing.
             Body::Chat(s) if s.asleep || s.chat.exited.is_some() => busy::Facts::Nothing,
             Body::Chat(s) => {
-                let (commands, others) = s.chat.conv.background().fold((0, 0), |(c, o), task| if busy::is_command(task.kind.as_deref()) { (c + 1, o) } else { (c, o + 1) });
+                let (commands, others) = s
+                    .chat
+                    .conv
+                    .background()
+                    .fold((0, 0), |(c, o), task| if busy::is_command(task.kind.as_deref()) { (c + 1, o) } else { (c, o + 1) });
                 busy::Facts::Chat {
                     working: s.chat.conv.status == Status::Working,
                     waiting: s.card.is_some() || s.chat.conv.status == Status::Waiting,
@@ -1273,7 +1295,10 @@ impl App {
                 }
             }
             Body::Term(term) => match stored.map(|t| &t.kind) {
-                Some(Kind::Claude(_)) => busy::Facts::Native { needs_you: self.native_needs.contains_key(&tab), title: busy::Title::of(stored.map_or("", |t| t.title.as_str())) },
+                Some(Kind::Claude(_)) => busy::Facts::Native {
+                    needs_you: self.native_needs.contains_key(&tab),
+                    title: busy::Title::of(stored.map_or("", |t| t.title.as_str())),
+                },
                 Some(Kind::Shell) => busy::Facts::Shell { job: term.pid().and_then(shell_job) },
                 None => busy::Facts::Nothing,
             },
@@ -1376,7 +1401,13 @@ impl App {
                 let _ = out.unbounded_send((id, o));
             }) {
                 Ok(chat) => {
-                    log::info!("tabs", "tab {id} started: Claude in the chat view, pid {}, {}{}", chat.pid(), if resumable { "resumed" } else { "new session" }, if at.is_some() { " at a rewind point" } else { "" });
+                    log::info!(
+                        "tabs",
+                        "tab {id} started: Claude in the chat view, pid {}, {}{}",
+                        chat.pid(),
+                        if resumable { "resumed" } else { "new session" },
+                        if at.is_some() { " at a rewind point" } else { "" }
+                    );
                     let mut session = chat::Session::new(chat);
                     // Paths under the tab's folder show relative, as in Claude Code.
                     session.doc.borrow_mut().set_cwd(&tab.cwd.to_string_lossy());
@@ -1407,7 +1438,14 @@ impl App {
                         }
                     }
                     let body = Body::Chat(Box::new(session));
-                    self.tabs.push(Tab { id, body, frac: Cell::new(0.0), sel: RefCell::default(), flags, started: std::time::Instant::now() });
+                    self.tabs.push(Tab {
+                        id,
+                        body,
+                        frac: Cell::new(0.0),
+                        sel: RefCell::default(),
+                        flags,
+                        started: std::time::Instant::now(),
+                    });
                     return Ok(());
                 }
                 // Machine mode didn't start: the same session in the native view instead.
@@ -1461,7 +1499,14 @@ impl App {
         if matches!(tab.kind, Kind::Claude(_)) {
             self.cc.spawned_native(id);
         }
-        self.tabs.push(Tab { id, body: Body::Term(term), frac: Cell::new(0.0), sel: RefCell::default(), flags, started: std::time::Instant::now() });
+        self.tabs.push(Tab {
+            id,
+            body: Body::Term(term),
+            frac: Cell::new(0.0),
+            sel: RefCell::default(),
+            flags,
+            started: std::time::Instant::now(),
+        });
         Ok(())
     }
 
@@ -1543,7 +1588,8 @@ impl App {
             }
             // The body: the reply's first line as plain text, trimmed to about 120 chars.
             let line = reply.and_then(|r| r.lines().map(termcode_chat::plain_line).find(|l| !l.is_empty()));
-            let body = line.map_or_else(String::new, |l| if l.chars().count() > 120 { l.chars().take(119).chain(['…']).collect() } else { l });
+            let body =
+                line.map_or_else(String::new, |l| if l.chars().count() > 120 { l.chars().take(119).chain(['…']).collect() } else { l });
             if alerts.settings.desktop {
                 alert::notify(&format!("Claude finished in {}", self.title(id)), &body);
             }
@@ -1613,7 +1659,12 @@ impl App {
     /// second; the hold starts or ends only when that changes (a system with no way to hold it
     /// isn't asked again each time).
     fn sync_awake(&mut self) {
-        let open = self.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).map(|w| (w.profile, w.tabs.iter().any(|t| self.awake_tab(t.id))));
+        let open = self
+            .store
+            .workspaces
+            .iter()
+            .filter(|w| w.state == workspace::State::Open)
+            .map(|w| (w.profile, w.tabs.iter().any(|t| self.awake_tab(t.id))));
         let want = profile::keep_awake(self.config.keep_awake, open);
         if want != self.awake_want {
             self.awake_want = want;
@@ -1629,7 +1680,8 @@ impl App {
 
     /// Tab `id`'s alerts: Settings' sounds as its workspace's sound button and profile change them.
     fn alerts_for(&self, id: u64) -> profile::Alerts {
-        let (p, choice) = self.store.workspace_of(id).map_or((workspace::Profile::Standard, workspace::Sound::Follow), |w| (w.profile, w.sound));
+        let (p, choice) =
+            self.store.workspace_of(id).map_or((workspace::Profile::Standard, workspace::Sound::Follow), |w| (w.profile, w.sound));
         profile::alerts(p, choice, &self.sounds)
     }
 
@@ -1693,8 +1745,12 @@ impl App {
     /// running, also a sound (where one of them plays sounds: its sound button, then Settings'
     /// Mute) and a desktop notification (as Settings allow), not only the notice.
     fn ram_alert(&self, title: &str, body: &str) {
-        let heavy: Vec<&workspace::Workspace> =
-            self.store.workspaces.iter().filter(|w| w.state == workspace::State::Open && profile::ram_alert(w.profile) && w.tabs.iter().any(|t| self.awake_tab(t.id))).collect();
+        let heavy: Vec<&workspace::Workspace> = self
+            .store
+            .workspaces
+            .iter()
+            .filter(|w| w.state == workspace::State::Open && profile::ram_alert(w.profile) && w.tabs.iter().any(|t| self.awake_tab(t.id)))
+            .collect();
         if heavy.is_empty() {
             return;
         }
@@ -1779,7 +1835,10 @@ impl App {
                 tabs.extend(overdue.into_iter().filter(|t| !tabs.contains(t)).collect::<Vec<_>>());
                 self.wake = Some(Wake { tabs, from, to: now, until: now + autocontinue::WAKE_GRACE });
                 if self.sounds.desktop {
-                    alert::notify("throbac: tabs waiting for the usage limit", "The PC slept past their reset. They continue in a minute unless you say not to.");
+                    alert::notify(
+                        "throbac: tabs waiting for the usage limit",
+                        "The PC slept past their reset. They continue in a minute unless you say not to.",
+                    );
                 }
             }
         }
@@ -1846,7 +1905,11 @@ impl App {
         if let Some(w) = self.waits.get(id) {
             return Some(chat::LimitStrip { line: autocontinue::line(w, on, clock), on, off: w.off });
         }
-        self.limit_unknown.contains_key(&id).then(|| chat::LimitStrip { line: "Usage limit reached · throbac can't tell when it resets, so this tab won't continue by itself".to_owned(), on: false, off: false })
+        self.limit_unknown.contains_key(&id).then(|| chat::LimitStrip {
+            line: "Usage limit reached · throbac can't tell when it resets, so this tab won't continue by itself".to_owned(),
+            on: false,
+            off: false,
+        })
     }
 
     /// Stops the alert when `done` says so.
@@ -1880,7 +1943,8 @@ impl App {
     /// Remembers a chat tab's permission mode for its next start.
     fn sync_mode(&mut self, id: u64) {
         let Some(mode) = self.chat_mut(id).and_then(|s| s.chat.conv.permission_mode.clone()) else { return };
-        if let Some(workspace::Tab { kind: Kind::Claude(c), .. }) = self.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id)
+        if let Some(workspace::Tab { kind: Kind::Claude(c), .. }) =
+            self.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id)
             && c.permission_mode.as_ref() != Some(&mode)
         {
             c.permission_mode = Some(mode);
@@ -1972,7 +2036,9 @@ impl App {
 
     /// Points a Claude tab at session `sid` (a rewind's new session, or back to the old one).
     fn set_session(&mut self, id: u64, sid: &str) {
-        if let Some(workspace::Tab { kind: Kind::Claude(c), .. }) = self.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id) {
+        if let Some(workspace::Tab { kind: Kind::Claude(c), .. }) =
+            self.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id)
+        {
             c.session_id = sid.to_owned();
             self.save();
         }
@@ -2071,7 +2137,10 @@ impl App {
         crash::mark_again();
         log::error!("update", "could not restart into {}: {e}", i.binary().display());
         let how = if cfg!(windows) { "the Start menu" } else { "the app grid" };
-        let steps = format!("1. Quit throbac (your tabs are saved).\n2. Start it again from {how}.\n\nOr press Enter in a tab to resume it here.\n({}: {e})", i.binary().display());
+        let steps = format!(
+            "1. Quit throbac (your tabs are saved).\n2. Start it again from {how}.\n\nOr press Enter in a tab to resume it here.\n({}: {e})",
+            i.binary().display()
+        );
         self.toasts.push("Could not restart: restart by hand", steps, true)
     }
 
@@ -2171,7 +2240,12 @@ impl App {
     /// start (Remote Control, a command the Chat view can't run). A stopped tab starts now. None
     /// when it can't: not a Claude tab in the Chat view, or already changing view.
     fn native_with(&mut self, id: u64, extras: workspace::Extras) -> Option<Task<Message>> {
-        let chat_view = self.store.workspaces.iter().flat_map(|w| &w.tabs).any(|t| t.id == id && matches!(&t.kind, Kind::Claude(c) if c.view == workspace::View::Chat));
+        let chat_view = self
+            .store
+            .workspaces
+            .iter()
+            .flat_map(|w| &w.tabs)
+            .any(|t| t.id == id && matches!(&t.kind, Kind::Claude(c) if c.view == workspace::View::Chat));
         if !chat_view || self.switching.contains(&id) {
             return None;
         }
@@ -2195,15 +2269,24 @@ impl App {
         };
         let name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(fallback);
         match self.native_with(id, workspace::Extras { remote_control: Some(name), command: None }) {
-            Some(task) => Task::batch([task, self.toasts.push("Remote control is on", "In the Native view. Switching back to Chat (Ctrl+Shift+M) turns it off.", false)]),
-            None => self.toasts.push("Remote control works from the Chat view", "This tab is changing view or already in the Native view: type /rc there.", false),
+            Some(task) => Task::batch([
+                task,
+                self.toasts.push("Remote control is on", "In the Native view. Switching back to Chat (Ctrl+Shift+M) turns it off.", false),
+            ]),
+            None => self.toasts.push(
+                "Remote control works from the Chat view",
+                "This tab is changing view or already in the Native view: type /rc there.",
+                false,
+            ),
         }
     }
 
     /// Opens the pop-up: a new screen-mode `claude` in tab `tab`'s folder with `cmd` already run
     /// (a positional prompt runs a slash command as if typed). Same environment as the tabs'.
     fn open_popup(&mut self, tab: u64, cmd: String) -> Task<Message> {
-        let Some(cwd) = self.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == tab).map(|t| t.cwd.clone()) else { return Task::none() };
+        let Some(cwd) = self.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == tab).map(|t| t.cwd.clone()) else {
+            return Task::none();
+        };
         let launch = workspace::Launch { program: Some("claude".to_owned()), args: Vec::new(), cwd, ..Default::default() }
             .with(&workspace::Extras { remote_control: None, command: Some(cmd.clone()) });
         self.open_popup_with(tab, cmd, "Claude Code in {folder}: a new session of its own; the chat is untouched.".to_owned(), launch)
@@ -2325,7 +2408,11 @@ impl App {
                 self.later.push(when_gone(pid, Message::Restart(id)));
             }
         }
-        self.toasts.push("Checking Claude Code again", "Claude tabs held in the Native view start in the Chat view; their handshake is checked.", false)
+        self.toasts.push(
+            "Checking Claude Code again",
+            "Claude tabs held in the Native view start in the Chat view; their handshake is checked.",
+            false,
+        )
     }
 
     /// Every 15 s: the PC's memory. Nearly out, a warning naming the biggest program (found off the
@@ -2433,11 +2520,14 @@ impl App {
             sp.down = down;
             return iced::widget::operation::focus(terminal::SPLIT_ID);
         }
-        let Some(cwd) = self.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == id).map(|t| t.cwd.clone()) else { return Task::none() };
+        let Some(cwd) = self.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == id).map(|t| t.cwd.clone()) else {
+            return Task::none();
+        };
         let flags = Arc::new(Flags::default());
         let (tx, f) = (self.notices.clone(), flags.clone());
         let nid = SPLIT_IDS + id;
-        let launch = workspace::Launch { cwd: cwd.clone(), scrollback: profile::scrollback(self.store.profile_of(id)), ..Default::default() };
+        let launch =
+            workspace::Launch { cwd: cwd.clone(), scrollback: profile::scrollback(self.store.profile_of(id)), ..Default::default() };
         let size = termcode_core::Size { cols: 80, rows: 24, cell_width: 8, cell_height: 17 };
         match Terminal::launch(size, &launch, move |n| {
             if n == Notice::Wakeup && f.queued.swap(true, Ordering::AcqRel) {
@@ -2688,20 +2778,27 @@ fn boot() -> (App, Task<Message>) {
         && app.store.open_folder(&dir).is_none()
     {
         log::warn!("workspace", "{} is not a folder", dir.display());
-        let toast = app.toasts.push("Not a folder", format!("{} is not a folder; your saved workspaces are open instead.", dir.display()), true);
+        let toast =
+            app.toasts.push("Not a folder", format!("{} is not a folder; your saved workspaces are open instead.", dir.display()), true);
         app.later.push(toast);
     }
     // Did the last run close unexpectedly? Asked before any tab starts (crash.rs).
-    app.crash = memguard::config_dir().and_then(|d| crash::begin(&d, app.mem.started)).map(|(unclean, leftovers)| crash::Prompt { unclean, leftovers });
+    app.crash = memguard::config_dir()
+        .and_then(|d| crash::begin(&d, app.mem.started))
+        .map(|(unclean, leftovers)| crash::Prompt { unclean, leftovers });
     if let Some(c) = &app.crash {
         let u = &c.unclean;
         let run = u.marker.as_ref().map_or(String::new(), |m| format!(" (pid {}, throbac {})", m.pid, m.version));
         let why = if u.rebooted { "the PC restarted" } else { "it crashed or was killed" };
-        log::warn!("crash", "the last run{run} closed unexpectedly: {why}{}; {} of its processes still run", u.panic.as_ref().map_or(String::new(), |p| format!("; it stopped on: {p}")), c.leftovers.len());
+        log::warn!(
+            "crash",
+            "the last run{run} closed unexpectedly: {why}{}; {} of its processes still run",
+            u.panic.as_ref().map_or(String::new(), |p| format!("; it stopped on: {p}")),
+            c.leftovers.len()
+        );
     }
     // Restore every open workspace; with none open, start one on the current folder.
-    let mut open: Vec<u64> =
-        app.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).map(|w| w.id).collect();
+    let mut open: Vec<u64> = app.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).map(|w| w.id).collect();
     if open.is_empty() {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         // Windows: a double-clicked throbac.exe starts in the folder it was unzipped to; the
@@ -2737,10 +2834,22 @@ fn boot() -> (App, Task<Message>) {
     if !fresh && seen.as_deref() != Some(whatsnew::VERSION) && whatsnew::WhatsNew::since(seen.as_deref().unwrap_or("")).is_some() {
         app.update_from = seen.clone();
         let body = format!("See what changed{}.", seen.as_deref().map_or(String::new(), |s| format!(" since {s}")));
-        app.toasts.set("whatsnew", format!("throbac {} is here", whatsnew::VERSION), body, false, None, Some(("What's new".into(), Message::WhatsNewOpen)));
+        app.toasts.set(
+            "whatsnew",
+            format!("throbac {} is here", whatsnew::VERSION),
+            body,
+            false,
+            None,
+            Some(("What's new".into(), Message::WhatsNewOpen)),
+        );
     }
     app.save();
-    log::info!("app", "started: {} tabs running in {} open workspaces", app.tabs.len(), app.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).count());
+    log::info!(
+        "app",
+        "started: {} tabs running in {} open workspaces",
+        app.tabs.len(),
+        app.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).count()
+    );
     let warn = match warning {
         Some(w) => {
             log::error!("workspace", "workspaces could not be loaded: {w}");
@@ -2763,7 +2872,18 @@ fn boot() -> (App, Task<Message>) {
     let check = app.check_updates();
     // The image store's clean-up, a minute in (off the UI thread; images.rs).
     let sweep = toast::after(std::time::Duration::from_secs(60), Message::ImagesSweep);
-    (app, Task::batch([sweep, iced::system::theme().map(Message::SystemTheme), Task::stream(rx.map(|(id, n)| Message::Notice(id, n))), chat, warn, check, name_tabs(&unnamed_tabs)]))
+    (
+        app,
+        Task::batch([
+            sweep,
+            iced::system::theme().map(Message::SystemTheme),
+            Task::stream(rx.map(|(id, n)| Message::Notice(id, n))),
+            chat,
+            warn,
+            check,
+            name_tabs(&unnamed_tabs),
+        ]),
+    )
 }
 
 /// `gitinfo::info` for a folder, off the UI thread (it runs git and can take seconds).
@@ -2881,7 +3001,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 return app.toasts.push("The log is empty", "Nothing has been logged yet.", false);
             }
             let n = text.lines().count();
-            return Task::batch([iced::clipboard::write(text), app.toasts.push("Log copied", format!("Its last {n} lines. Paste them into a message."), false)]);
+            return Task::batch([
+                iced::clipboard::write(text),
+                app.toasts.push("Log copied", format!("Its last {n} lines. Paste them into a message."), false),
+            ]);
         }
         Message::ImagesStats(st) => app.images.stats = Some(st),
         Message::ImagesSweep => {
@@ -2896,7 +3019,13 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.images.busy = false;
             app.images.cleanup = settings::Cleanup::Idle;
             match r {
-                Ok((0, _)) => return app.toasts.push("Nothing to clean up", format!("No unused image is older than {} days.", images::KEEP_DAYS), false),
+                Ok((0, _)) => {
+                    return app.toasts.push(
+                        "Nothing to clean up",
+                        format!("No unused image is older than {} days.", images::KEEP_DAYS),
+                        false,
+                    );
+                }
                 Ok((count, bytes)) => app.images.cleanup = settings::Cleanup::Ask { count, bytes },
                 Err(e) => {
                     log::warn!("images", "couldn't check the image store: {e}");
@@ -2915,7 +3044,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     if !by_hand {
                         return stats;
                     }
-                    app.toasts.push(format!("Removed {n} unused image{}", if n == 1 { "" } else { "s" }), format!("{} freed.", images::size_words(bytes)), false)
+                    app.toasts.push(
+                        format!("Removed {n} unused image{}", if n == 1 { "" } else { "s" }),
+                        format!("{} freed.", images::size_words(bytes)),
+                        false,
+                    )
                 }
                 Err(e) => {
                     log::warn!("images", "image store clean-up ({how}) stopped, nothing removed: {e}");
@@ -2943,7 +3076,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         // A pin's text, once its Chat tab has been laid out (still the shown tab).
         Message::PinFind(id, text) => {
             if app.shown == Some(id) && app.chat_mut(id).is_some_and(|s| s.doc.borrow().cols() > 0) && !find_pin(app, &text) {
-                return app.toasts.push("The pinned text isn't in this tab now", "It may have scrolled out of its history, or a resumed chat shows only its latest turns.", false);
+                return app.toasts.push(
+                    "The pinned text isn't in this tab now",
+                    "It may have scrolled out of its history, or a resumed chat shows only its latest turns.",
+                    false,
+                );
             }
         }
         Message::MessageAct(item, act) => return message_act(app, item, act),
@@ -2954,7 +3091,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             return toast::after(chat::FLASH + std::time::Duration::from_millis(50), Message::Relayout);
         }
         // A right-click on a selection in the pop-up: copied (the menu would open under it).
-        Message::SelectionMenu(text) if app.popup.is_some() => return Task::batch([iced::clipboard::write(text), app.toasts.push("Copied", "", false)]),
+        Message::SelectionMenu(text) if app.popup.is_some() => {
+            return Task::batch([iced::clipboard::write(text), app.toasts.push("Copied", "", false)]);
+        }
         Message::SelectionMenu(text) => {
             let entries = vec![
                 menu::Entry::item("Copy", "Ctrl+Shift+C", Some(Message::CopyText(text.clone()))),
@@ -3033,11 +3172,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             let heard = Task::batch([heard, app.auto_continue(), claude_update::tick(app), crash::tick(app)]);
             app.upd_wait = app.upd_wait.saturating_sub(1);
-            let check = if app.upd_wait == 0 {
-                app.check_updates()
-            } else {
-                Task::none()
-            };
+            let check = if app.upd_wait == 0 { app.check_updates() } else { Task::none() };
             return Task::batch([app.refresh_here(), check, heard, memory]);
         }
         Message::AlertTick(generation) => {
@@ -3125,7 +3260,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     }
                     // Kept in memory; saved with the next structural change. A shell's folder
                     // follows it (bash sets the title at each prompt).
-                    let live = app.tabs.iter().find(|t| t.id == id).and_then(Tab::term).and_then(Terminal::pid).and_then(workspace::proc_cwd);
+                    let live =
+                        app.tabs.iter().find(|t| t.id == id).and_then(Tab::term).and_then(Terminal::pid).and_then(workspace::proc_cwd);
                     if let Some(t) = app.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id) {
                         t.title = title;
                         if let (Kind::Shell, Some(cwd)) = (&t.kind, live) {
@@ -3147,10 +3283,18 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     }
                     app.stop(|t| t == id);
                     if clean {
-                        return app.toasts.push(format!("Claude ended in {}", app.title(id)), "• The tab stays open\n• Press Enter in it to resume the session", false);
+                        return app.toasts.push(
+                            format!("Claude ended in {}", app.title(id)),
+                            "• The tab stays open\n• Press Enter in it to resume the session",
+                            false,
+                        );
                     }
                     let why = status.map_or("It closed its terminal".to_owned(), |s| s.to_string());
-                    return app.toasts.push(format!("{} stopped", app.title(id)), format!("{why}. Press Enter in the tab to restart."), true);
+                    return app.toasts.push(
+                        format!("{} stopped", app.title(id)),
+                        format!("{why}. Press Enter in the tab to restart."),
+                        true,
+                    );
                 }
                 Notice::Exit => {}
             }
@@ -3201,7 +3345,12 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.palette = None;
             app.new_ws = None;
             // "This folder": the shown tab's (a shell's live folder when known), else the workspace's.
-            let here = app.here.as_ref().filter(|h| Some(h.tab) == app.shown).map(|h| h.cwd.clone()).or_else(|| app.workspace().map(|w| w.root.clone()));
+            let here = app
+                .here
+                .as_ref()
+                .filter(|h| Some(h.tab) == app.shown)
+                .map(|h| h.cwd.clone())
+                .or_else(|| app.workspace().map(|w| w.root.clone()));
             let (p, e) = sessions::Picker::new(mode, here);
             app.sessions = Some(p);
             return sessions_effect(app, e);
@@ -3462,7 +3611,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.guard = termcode_chat::guard::State::default();
                     let checked = app.guard_handshake(id);
                     if app.guard.chat_ok() {
-                        return Task::batch([checked, app.toasts.push("Claude Code checked", "The Chat view works with this version.", false)]);
+                        return Task::batch([
+                            checked,
+                            app.toasts.push("Claude Code checked", "The Chat view works with this version.", false),
+                        ]);
                     }
                     return checked;
                 }
@@ -3488,7 +3640,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 s.take_input();
                 let open = update(app, Message::SessionsOpen(sessions::Mode::Single));
                 app.resume_into = fresh.then_some(id);
-                return if query.is_empty() { open } else { Task::batch([open, update(app, Message::Sessions(sessions::Msg::Search(query.to_owned())))]) };
+                return if query.is_empty() {
+                    open
+                } else {
+                    Task::batch([open, update(app, Message::Sessions(sessions::Msg::Search(query.to_owned())))])
+                };
             }
             // Claude Code's screen-only commands: machine mode would send them to the model.
             // `/mcp reconnect all` and the like act on this session: machine mode runs them.
@@ -3584,7 +3740,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             push_assets(app, id, images);
             // Remembered for the tab's next start, as the picker does.
             if (model.is_some() || effort.is_some())
-                && let Some(workspace::Tab { kind: Kind::Claude(c), .. }) = app.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id)
+                && let Some(workspace::Tab { kind: Kind::Claude(c), .. }) =
+                    app.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id)
             {
                 if let Some(m) = model {
                     c.model = (m != "default").then_some(m);
@@ -3605,7 +3762,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             let extras = workspace::Extras { remote_control: None, command: Some(line.clone()) };
             return match app.native_with(id, extras) {
                 Some(task) => task,
-                None => app.toasts.push(format!("Couldn't run {line}"), "The tab isn't in the Chat view now (or is changing view): type it in the Native view.", false),
+                None => app.toasts.push(
+                    format!("Couldn't run {line}"),
+                    "The tab isn't in the Chat view now (or is changing view): type it in the Native view.",
+                    false,
+                ),
             };
         }
         Message::PopupClose => {
@@ -3670,7 +3831,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::Picker(id, pick) => {
             // The release of the press that just closed it (on the model chip) doesn't reopen it.
-            if matches!(pick, chat::Pick::Open) && app.picker_closed_at.take().is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(400)) {
+            if matches!(pick, chat::Pick::Open)
+                && app.picker_closed_at.take().is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(400))
+            {
                 return Task::none();
             }
             if matches!(pick, chat::Pick::Apply)
@@ -3690,7 +3853,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 // Remembered for the tab's next start. shortcut: saved before Claude confirms;
                 // a refusal only shows a toast. Save on the confirmation if that ever matters.
                 Ok(Some((model, effort))) => {
-                    if let Some(workspace::Tab { kind: Kind::Claude(c), .. }) = app.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id) {
+                    if let Some(workspace::Tab { kind: Kind::Claude(c), .. }) =
+                        app.store.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == id)
+                    {
                         c.model = (model != "default").then_some(model);
                         c.effort = effort;
                     }
@@ -3753,7 +3918,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::ChatSpace(id) => {
             if voice::space(app, id) {
-                return update(app, Message::ChatEdit(id, iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Insert(' '))));
+                return update(
+                    app,
+                    Message::ChatEdit(id, iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Insert(' '))),
+                );
             }
         }
         Message::SpaceRepeat => return voice::space_held(app),
@@ -3782,7 +3950,13 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             let busy = matches!(s.chat.conv.status, Status::Working | Status::Waiting);
             // The input has focus most of the time, so a menu, the Guide and the panel's steps
             // come before interrupting; an Esc that did none of it is half of Esc Esc.
-            let does = rewind::esc_does(writing, app.overlay.is_some() || app.profile_dialog.is_some() || app.guide || app.drag.is_some() || app.find.is_some(), app.md.as_ref().is_some_and(panels::MdPanel::asking), app.peek.is_some(), busy);
+            let does = rewind::esc_does(
+                writing,
+                app.overlay.is_some() || app.profile_dialog.is_some() || app.guide || app.drag.is_some() || app.find.is_some(),
+                app.md.as_ref().is_some_and(panels::MdPanel::asking),
+                app.peek.is_some(),
+                busy,
+            );
             let released = std::mem::replace(&mut app.esc_up, false);
             let (open, at) = rewind::esc_esc(app.esc_at.take(), id, std::time::Instant::now(), does, empty, released);
             app.esc_at = at;
@@ -3928,12 +4102,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 _ => (false, None),
             };
             if exited {
-                log::info!("tabs", "tab {id}: Claude (chat view) exited, {}", out_code.map_or("killed by a signal".to_owned(), |c| format!("exit code {c}")));
+                log::info!(
+                    "tabs",
+                    "tab {id}: Claude (chat view) exited, {}",
+                    out_code.map_or("killed by a signal".to_owned(), |c| format!("exit code {c}"))
+                );
             }
             let was_busy = matches!(s.chat.conv.status, Status::Working | Status::Waiting);
             let new_card = s.apply(out);
             let wrote = s.written_files();
-            let links: Vec<termcode_chat::sidebar::Asset> = s.new_links().into_iter().map(|(u, from)| termcode_chat::sidebar::Asset::link(u, from)).collect();
+            let links: Vec<termcode_chat::sidebar::Asset> =
+                s.new_links().into_iter().map(|(u, from)| termcode_chat::sidebar::Asset::link(u, from)).collect();
             let finished = was_busy && matches!(s.chat.conv.status, Status::Idle | Status::Error);
             let card_title = s.card.as_ref().filter(|_| new_card).map(|c| {
                 let event = match c.kind {
@@ -3992,7 +4171,13 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 let alerting = app.needs_you(id, what, event);
                 app.later.push(alerting);
             }
-            let cwd = app.row().iter().chain(app.store.workspaces.iter().flat_map(|w| &w.tabs)).find(|t| t.id == id).map(|t| t.cwd.clone()).unwrap_or_default();
+            let cwd = app
+                .row()
+                .iter()
+                .chain(app.store.workspaces.iter().flat_map(|w| &w.tabs))
+                .find(|t| t.id == id)
+                .map(|t| t.cwd.clone())
+                .unwrap_or_default();
             add_assets(app, id, wrote.into_iter().map(|(p, from)| (cwd.join(p), from)).collect(), &cwd);
             push_assets(app, id, links);
             // A finished turn: media and documents it made or named, found off the UI thread.
@@ -4067,12 +4252,20 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.save();
                     app.restart(id);
                     let stop = if why.ends_with(['.', '!', '?']) { " " } else { ". " };
-                    let body = if why.is_empty() { "Opened the native view instead.".to_owned() } else { format!("{why}{stop}Opened the native view instead.") };
+                    let body = if why.is_empty() {
+                        "Opened the native view instead.".to_owned()
+                    } else {
+                        format!("{why}{stop}Opened the native view instead.")
+                    };
                     return app.toasts.push("Chat view could not start", body, true);
                 }
                 // A clean exit (/exit): the tab stays, stopped, as with any other end.
                 if clean {
-                    return app.toasts.push(format!("Claude ended in {title}"), "• The tab stays open\n• Press Enter in it to resume the session", false);
+                    return app.toasts.push(
+                        format!("Claude ended in {title}"),
+                        "• The tab stays open\n• Press Enter in it to resume the session",
+                        false,
+                    );
                 }
                 // Otherwise the tab stays, stopped; Enter resumes it. stderr's last line says why.
                 let body = if why.is_empty() { "Press Enter in the tab to resume.".to_owned() } else { why };
@@ -4143,7 +4336,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::TreeRefresh => app.tree.refresh(),
         Message::TreeOpen(path) => {
-            let a = if termcode_chat::open::viewable(&path) { termcode_chat::open::Action::View(path) } else { termcode_chat::open::Action::Reveal(path) };
+            let a = if termcode_chat::open::viewable(&path) {
+                termcode_chat::open::Action::View(path)
+            } else {
+                termcode_chat::open::Action::Reveal(path)
+            };
             return open_action(app, a);
         }
         Message::WsPress(ws) => app.drag = Some(Drag { carry: Carry::Workspace(ws), from: menu::pointer(), at: None }),
@@ -4238,11 +4435,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     let name = format!("Workspace: {}", w.name);
                     app.toasts.push(name, "", false)
                 }
-                _ => app.toasts.push(
-                    "No other open workspace",
-                    "Closed workspaces are skipped. Reopen one from the workspace panel.",
-                    false,
-                ),
+                _ => {
+                    app.toasts.push("No other open workspace", "Closed workspaces are skipped. Reopen one from the workspace panel.", false)
+                }
             };
         }
         Message::ToastTick => return app.toasts.tick(),
@@ -4326,7 +4521,14 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::RestartWhenIdle => {
             app.confirm = None;
             app.restart_wait = true;
-            app.toasts.set("restart", "Waiting for Claude to finish…", "throbac restarts when no tab is busy. × cancels.", false, None, None);
+            app.toasts.set(
+                "restart",
+                "Waiting for Claude to finish…",
+                "throbac restarts when no tab is busy. × cancels.",
+                false,
+                None,
+                None,
+            );
         }
         Message::CheckUpdates => return app.check_updates(),
         Message::CheckAll => {
@@ -4357,7 +4559,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Annotate(annotate::Msg::Send) => {
             let Some(a) = app.annot.as_ref().filter(|a| !a.sending) else { return Task::none() };
             let Some(tab) = annotate::target(a.tab, app.shown, &claude_tabs(app)) else {
-                return app.toasts.push("Open a Claude tab first", "The image goes into a Claude tab's message (Chat or Native view).", false);
+                return app.toasts.push(
+                    "Open a Claude tab first",
+                    "The image goes into a Claude tab's message (Chat or Native view).",
+                    false,
+                );
             };
             let Some(a) = app.annot.as_mut() else { return Task::none() };
             a.sending = true;
@@ -4416,7 +4622,14 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.annot = None;
                 show_tab(app, tab);
                 let (title, body) = if marks {
-                    ("Marked-up copy attached", format!("Image #{} and the original, Image #{}, are on your message with a line per mark. Enter sends it.", k + 1, k + 2))
+                    (
+                        "Marked-up copy attached",
+                        format!(
+                            "Image #{} and the original, Image #{}, are on your message with a line per mark. Enter sends it.",
+                            k + 1,
+                            k + 2
+                        ),
+                    )
                 } else {
                     ("Image attached", format!("It's Image #{} on your message. Enter sends it.", k + 1))
                 };
@@ -4428,7 +4641,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             let Some(term) = app.tabs.iter().find(|t| t.id == tab).and_then(Tab::term) else {
                 return app.toasts.push("That Claude tab is gone", "Open it again, then Send.", false);
             };
-            let (paths, text) = annotate::native_pastes(marked.as_ref().map(|m| m.path.as_path()), &original.path, &lines, term.bracketed_paste());
+            let (paths, text) =
+                annotate::native_pastes(marked.as_ref().map(|m| m.path.as_path()), &original.path, &lines, term.bracketed_paste());
             term.paste(&paths);
             app.annot = None;
             show_tab(app, tab);
@@ -4450,7 +4664,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::MemoryLow(m, big) => {
             let left = format!("{} of {} left.", resources::bytes(m.free), resources::bytes(m.limit));
             let who = big.map(|(name, mem)| format!(" {name} is using {}.", resources::bytes(mem))).unwrap_or_default();
-            let body = format!("{left}{who} Close something before programs start failing (Windows says \"the paging file is too small\"). Tabs set to sleep when idle now do so after 2 minutes.");
+            let body = format!(
+                "{left}{who} Close something before programs start failing (Windows says \"the paging file is too small\"). Tabs set to sleep when idle now do so after 2 minutes."
+            );
             app.ram_alert("Your PC is nearly out of memory", &body);
             app.toasts.set(MEMORY_TOAST, "Your PC is nearly out of memory", body, true, None, None);
             return app.toasts.tick();
@@ -4479,10 +4695,14 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.upd = Upd::Current;
                 }
                 Ok(n) => {
-                    log::info!("update", "a throbac update is available{}", match &n {
-                        update::Newer::Commits(c) => format!(" ({} new commits)", c.len()),
-                        _ => String::new(),
-                    });
+                    log::info!(
+                        "update",
+                        "a throbac update is available{}",
+                        match &n {
+                            update::Newer::Commits(c) => format!(" ({} new commits)", c.len()),
+                            _ => String::new(),
+                        }
+                    );
                     app.upd = Upd::Available(n);
                 }
                 Err(e) => {
@@ -4500,12 +4720,16 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             let mut entries = vec![Entry::item("Installed", i.short(), None)];
             match &app.upd {
                 Upd::Available(update::Newer::Commits(c)) => {
-                    entries.extend(c.iter().take(12).map(|c| Entry::item(termcode_chat::sidebar::label(&c.subject, 56), c.hash.clone(), None)));
+                    entries.extend(
+                        c.iter().take(12).map(|c| Entry::item(termcode_chat::sidebar::label(&c.subject, 56), c.hash.clone(), None)),
+                    );
                     if c.len() > 12 {
                         entries.push(Entry::item(format!("and {} more", c.len() - 12), "", None));
                     }
                 }
-                Upd::Available(_) if i.source().is_some() => entries.push(Entry::item("The installed version isn't in this folder's history", "", None)),
+                Upd::Available(_) if i.source().is_some() => {
+                    entries.push(Entry::item("The installed version isn't in this folder's history", "", None))
+                }
                 Upd::Available(_) => entries.push(Entry::item("A newer build is out", "", None)),
                 _ => return Task::none(),
             }
@@ -4521,8 +4745,19 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 return Task::none();
             }
             app.upd = Upd::Running;
-            log::info!("update", "updating throbac ({})", if i.source().is_some() { "building from the source folder" } else { "downloading" });
-            app.toasts.set("update", "Updating throbac…", if i.source().is_some() { "Starting the install script" } else { "Downloading" }, false, None, None);
+            log::info!(
+                "update",
+                "updating throbac ({})",
+                if i.source().is_some() { "building from the source folder" } else { "downloading" }
+            );
+            app.toasts.set(
+                "update",
+                "Updating throbac…",
+                if i.source().is_some() { "Starting the install script" } else { "Downloading" },
+                false,
+                None,
+                None,
+            );
             let (tx, rx) = mpsc::unbounded();
             update::run(i, move |p| drop(tx.unbounded_send(p)));
             return Task::stream(rx.map(Message::UpdateProgress));
@@ -4686,7 +4921,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.splits.retain(|t, _| !ids.contains(t));
             app.overlay = None;
             let name = app.store.get(ws).map(|w| w.name.clone()).unwrap_or_default();
-            return app.toasts.push(format!("Stopped {n} {} in {name}", plural(n, "session")), "Tabs stay; Enter in a tab resumes it.", false);
+            return app.toasts.push(
+                format!("Stopped {n} {} in {name}", plural(n, "session")),
+                "Tabs stay; Enter in a tab resumes it.",
+                false,
+            );
         }
         Message::CloseWorkspace(ws) => {
             app.save();
@@ -4725,11 +4964,23 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             return update(app, Message::Md(panels::MdMsg::Cancel));
         }
         // Esc docks a widened markdown panel.
-        Message::Escape if app.md.as_ref().is_some_and(|p| p.place == panels::Place::Wide) && !app.dialog_open() && app.overlay.is_none() && app.palette.is_none() => {
+        Message::Escape
+            if app.md.as_ref().is_some_and(|p| p.place == panels::Place::Wide)
+                && !app.dialog_open()
+                && app.overlay.is_none()
+                && app.palette.is_none() =>
+        {
             app.esc_at = None;
             return update(app, Message::Md(panels::MdMsg::Place(panels::Place::Docked)));
         }
-        Message::Escape if app.peek.is_some() && app.confirm.is_none() && app.profile_dialog.is_none() && app.new_ws.is_none() && app.settings.is_none() && app.palette.is_none() => {
+        Message::Escape
+            if app.peek.is_some()
+                && app.confirm.is_none()
+                && app.profile_dialog.is_none()
+                && app.new_ws.is_none()
+                && app.settings.is_none()
+                && app.palette.is_none() =>
+        {
             app.esc_at = None;
             app.peek = None;
         }
@@ -4776,7 +5027,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if !app.dialog_open()
                 && app.settings.is_none()
                 && !app.guide
-                && app.shown.and_then(|id| app.chat_mut(id)).and_then(|s| s.card.as_ref()).is_some_and(|c| c.writing == Some(card::Write::Other)) =>
+                && app
+                    .shown
+                    .and_then(|id| app.chat_mut(id))
+                    .and_then(|s| s.card.as_ref())
+                    .is_some_and(|c| c.writing == Some(card::Write::Other)) =>
         {
             if let Some(c) = app.shown.and_then(|id| app.chat_mut(id)).and_then(|s| s.card.as_mut()) {
                 c.draft.clear();
@@ -4790,7 +5045,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 voice::finish(app, "Esc");
                 return Task::none();
             }
-            let open = app.confirm.is_some() || app.new_ws.is_some() || app.profile_dialog.is_some() || app.overlay.is_some() || app.renaming.is_some() || app.palette.is_some() || app.settings.is_some() || app.guide || app.drag.is_some() || app.sessions.is_some() || app.resources_open;
+            let open = app.confirm.is_some()
+                || app.new_ws.is_some()
+                || app.profile_dialog.is_some()
+                || app.overlay.is_some()
+                || app.renaming.is_some()
+                || app.palette.is_some()
+                || app.settings.is_some()
+                || app.guide
+                || app.drag.is_some()
+                || app.sessions.is_some()
+                || app.resources_open;
             if open {
                 app.esc_at = None;
                 return update(app, Message::Cancel);
@@ -4803,7 +5068,14 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             return update(app, Message::CardKey(card::Key::Esc));
         }
         // Esc in the chat input comes as Cancel: "Not now", unless a dialog over it takes it.
-        Message::Cancel if app.wake.is_some() && app.settings.is_none() && app.confirm.is_none() && app.profile_dialog.is_none() && app.overlay.is_none() && app.palette.is_none() => {
+        Message::Cancel
+            if app.wake.is_some()
+                && app.settings.is_none()
+                && app.confirm.is_none()
+                && app.profile_dialog.is_none()
+                && app.overlay.is_none()
+                && app.palette.is_none() =>
+        {
             return update(app, Message::WakeAnswer(false));
         }
         Message::Cancel if app.palette.is_some() || app.sessions.is_some() => {
@@ -5171,10 +5443,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Opened(id, size) => {
             app.width = size.width * app.zoom;
             app.height = size.height * app.zoom;
-            return Task::batch([
-                window::scale_factor(id).map(Message::OsScale),
-                window::monitor_size(id).map(Message::Monitor),
-            ]);
+            return Task::batch([window::scale_factor(id).map(Message::OsScale), window::monitor_size(id).map(Message::Monitor)]);
         }
         Message::OsScale(s) => {
             app.os_scale = s;
@@ -5286,14 +5555,19 @@ fn subscription(app: &App) -> Subscription<Message> {
     // The sessions picker's keys (↑ ↓ Enter Ctrl+Enter Esc), whatever has focus, as the palette.
     let picker_keys = if app.sessions.is_some() {
         iced::event::listen_with(|event, _, _| match event {
-            Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modified_key, modifiers, .. }) => sessions::on_key(&typed(&key, &modified_key), modifiers).map(Message::Sessions),
+            Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modified_key, modifiers, .. }) => {
+                sessions::on_key(&typed(&key, &modified_key), modifiers).map(Message::Sessions)
+            }
             _ => None,
         })
     } else {
         Subscription::none()
     };
     // A press while the shown tab's model picker is open: outside the picker, it closes.
-    let picker_open = app.shown.and_then(|id| app.tabs.iter().find(|t| t.id == id)).is_some_and(|t| matches!(&t.body, Body::Chat(s) if s.picker.is_some()));
+    let picker_open = app
+        .shown
+        .and_then(|id| app.tabs.iter().find(|t| t.id == id))
+        .is_some_and(|t| matches!(&t.body, Body::Chat(s) if s.picker.is_some()));
     let picker_press = if picker_open {
         iced::event::listen_with(|event, _, _| match event {
             Event::Mouse(iced::mouse::Event::ButtonPressed(_)) => Some(Message::PickerPress),
@@ -5305,7 +5579,9 @@ fn subscription(app: &App) -> Subscription<Message> {
     // The rewind's ↑ ↓ Enter (its Esc is Message::Escape): nothing has focus while it's open.
     let rewind_keys = if app.rewind.is_some() {
         iced::event::listen_with(|event, _, _| match event {
-            Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modified_key, modifiers, .. }) => rewind::on_key(&typed(&key, &modified_key), modifiers).map(Message::Rewind),
+            Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modified_key, modifiers, .. }) => {
+                rewind::on_key(&typed(&key, &modified_key), modifiers).map(Message::Rewind)
+            }
             _ => None,
         })
     } else {
@@ -5324,7 +5600,9 @@ fn subscription(app: &App) -> Subscription<Message> {
     // The annotator's tool keys, when no note field took them.
     let annot_keys = if app.annot.is_some() {
         iced::event::listen_with(|event, status, _| match event {
-            Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modified_key, modifiers, .. }) if status == iced::event::Status::Ignored => {
+            Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modified_key, modifiers, .. })
+                if status == iced::event::Status::Ignored =>
+            {
                 annotate::on_key(&typed(&key, &modified_key), modifiers).map(Message::Annotate)
             }
             _ => None,
@@ -5335,7 +5613,9 @@ fn subscription(app: &App) -> Subscription<Message> {
     // Holding Space in a chat input talks (voice.rs): its key repeat and its release.
     let space = if app.config.voice {
         iced::event::listen_with(|event, _, _| match event {
-            Event::Keyboard(iced::keyboard::Event::KeyPressed { key: Key::Named(Named::Space), repeat: true, .. }) => Some(Message::SpaceRepeat),
+            Event::Keyboard(iced::keyboard::Event::KeyPressed { key: Key::Named(Named::Space), repeat: true, .. }) => {
+                Some(Message::SpaceRepeat)
+            }
             Event::Keyboard(iced::keyboard::Event::KeyReleased { key: Key::Named(Named::Space), .. }) => Some(Message::SpaceUp),
             _ => None,
         })
@@ -5373,7 +5653,9 @@ fn subscription(app: &App) -> Subscription<Message> {
         window::close_requests().map(|_| Message::QuitAsk),
         if app.alert.is_some() {
             iced::event::listen_with(|event, _, _| match event {
-                Event::Keyboard(iced::keyboard::Event::KeyPressed { .. }) | Event::Mouse(iced::mouse::Event::ButtonPressed(_)) => Some(Message::UserInput),
+                Event::Keyboard(iced::keyboard::Event::KeyPressed { .. }) | Event::Mouse(iced::mouse::Event::ButtonPressed(_)) => {
+                    Some(Message::UserInput)
+                }
                 _ => None,
             })
         } else {
@@ -5497,9 +5779,15 @@ fn view(app: &App) -> Element<'_, Message> {
         });
         let pad = (app.win().width * 0.04).clamp(16.0, 56.0);
         layers = layers.push(
-            mouse_area(container(iced::widget::opaque(card)).padding(iced::Padding { top: pad * 0.6, right: pad, bottom: pad * 0.6, left: pad }).width(Length::Fill).height(Length::Fill).style(|_| fill(p().scrim)))
-                .on_press(Message::Md(panels::MdMsg::Place(panels::Place::Docked)))
-                .interaction(iced::mouse::Interaction::Idle),
+            mouse_area(
+                container(iced::widget::opaque(card))
+                    .padding(iced::Padding { top: pad * 0.6, right: pad, bottom: pad * 0.6, left: pad })
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(|_| fill(p().scrim)),
+            )
+            .on_press(Message::Md(panels::MdMsg::Place(panels::Place::Docked)))
+            .interaction(iced::mouse::Interaction::Idle),
         );
     }
     if let Some(d) = app.md.as_ref().and_then(|p| p.dialog(Message::Md)) {
@@ -5531,11 +5819,21 @@ fn view(app: &App) -> Element<'_, Message> {
             Carry::Assets(a) if a.len() > 1 => format!("{} assets", a.len()),
             Carry::Assets(a) => a.first().map(sidebar::asset_label).unwrap_or_default(),
             Carry::Workspace(ws) => app.store.get(*ws).map(|w| w.name.clone()).unwrap_or_default(),
-            Carry::Tab(tab, _) => app.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == *tab).map(|t| tab_name(t, &modal::home())).unwrap_or_default(),
+            Carry::Tab(tab, _) => app
+                .store
+                .workspaces
+                .iter()
+                .flat_map(|w| &w.tabs)
+                .find(|t| t.id == *tab)
+                .map(|t| tab_name(t, &modal::home()))
+                .unwrap_or_default(),
         };
         let label = container(text(termcode_chat::sidebar::label(&dragged, 40)).size(12).color(p().strong).wrapping(text::Wrapping::None))
             .padding([3, 8])
-            .style(|_| container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..fill(p().element) });
+            .style(|_| container::Style {
+                border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+                ..fill(p().element)
+            });
         layers = layers.push(column![Space::new().height(at.y + 14.0), row![Space::new().width(at.x + 12.0), label]]);
     }
     if let Some(a) = &app.annot {
@@ -5564,7 +5862,8 @@ fn view(app: &App) -> Element<'_, Message> {
         let tip = container(label.color(Color { a, ..p().on_fill }))
             .padding([6, 14])
             .style(move |_| rounded(Color { a, ..p().fill }, shape().control));
-        layers = layers.push(container(tip).width(Length::Fill).align_x(Alignment::Center).padding(iced::Padding { top: 60.0, ..Default::default() }));
+        layers = layers
+            .push(container(tip).width(Length::Fill).align_x(Alignment::Center).padding(iced::Padding { top: 60.0, ..Default::default() }));
     }
     layers.into()
 }
@@ -5577,7 +5876,14 @@ fn popup_view<'a>(app: &'a App, pp: &'a Popup) -> Element<'a, Message> {
         text_color: if status == button::Status::Hovered { p().strong } else { p().dim },
         ..button::Style::default()
     });
-    let folder = app.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == pp.tab).map(|t| short_path(&t.cwd, &modal::home())).unwrap_or_default();
+    let folder = app
+        .store
+        .workspaces
+        .iter()
+        .flat_map(|w| &w.tabs)
+        .find(|t| t.id == pp.tab)
+        .map(|t| short_path(&t.cwd, &modal::home()))
+        .unwrap_or_default();
     let title = text(pp.cmd.clone()).size(17).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong);
     let note = text(pp.note.replace("{folder}", &folder)).size(12).color(p().dim);
     let head = row![column![title, note].spacing(2), Space::new().width(Length::Fill), close_x]
@@ -5624,7 +5930,6 @@ fn centre_width(app: &App) -> f32 {
     width
 }
 
-
 /// The tab row's right end: Update while there is one,
 /// Commands (the palette), View ▾, Settings, ?. With its width, for the tab titles' budget.
 fn row_end(app: &App) -> (Element<'_, Message>, f32) {
@@ -5641,23 +5946,37 @@ fn row_end(app: &App) -> (Element<'_, Message>, f32) {
         Upd::Unchecked | Upd::Current | Upd::Failed(_) => None,
     };
     // Claude Code's own update: "Claude Code 2.1.335 available" (its menu runs claude update).
-    let cc = app.cc.available().map(|v| if app.cc.updating { "Updating Claude Code…".to_owned() } else { format!("Claude Code {v} available") });
+    let cc =
+        app.cc.available().map(|v| if app.cc.updating { "Updating Claude Code…".to_owned() } else { format!("Claude Code {v} available") });
     if let Some(label) = cc {
         w += est(&label) + 6.0;
         let on = (!app.cc.updating).then_some(Message::Cc(claude_update::Msg::Menu));
-        let b = button(text(label).size(12).wrapping(text::Wrapping::None)).padding([3, 8]).on_press_maybe(on).style(|_, status| button::Style {
-            border: Border { color: if status == button::Status::Hovered { p().hover_edge } else { p().ok }, width: 1.0, radius: shape().control.into() },
-            text_color: p().strong,
-            ..flat(p().panel, status)
+        let b = button(text(label).size(12).wrapping(text::Wrapping::None)).padding([3, 8]).on_press_maybe(on).style(|_, status| {
+            button::Style {
+                border: Border {
+                    color: if status == button::Status::Hovered { p().hover_edge } else { p().ok },
+                    width: 1.0,
+                    radius: shape().control.into(),
+                },
+                text_color: p().strong,
+                ..flat(p().panel, status)
+            }
         });
         items = items.push(b);
     }
     if let Some((label, on)) = upd {
-        let b = button(text(label).size(12).font(Font { weight: Weight::Bold, ..UI_FONT }).wrapping(text::Wrapping::None)).padding([3, 8]).on_press_maybe(on).style(|_, status| button::Style {
-            border: Border { color: if status == button::Status::Hovered { p().hover_edge } else { p().border_hi }, width: 1.0, radius: shape().control.into() },
-            text_color: p().strong,
-            ..flat(p().panel, status)
-        });
+        let b = button(text(label).size(12).font(Font { weight: Weight::Bold, ..UI_FONT }).wrapping(text::Wrapping::None))
+            .padding([3, 8])
+            .on_press_maybe(on)
+            .style(|_, status| button::Style {
+                border: Border {
+                    color: if status == button::Status::Hovered { p().hover_edge } else { p().border_hi },
+                    width: 1.0,
+                    radius: shape().control.into(),
+                },
+                text_color: p().strong,
+                ..flat(p().panel, status)
+            });
         items = items.push(b);
         w += est(label) + 6.0;
     }
@@ -5667,7 +5986,12 @@ fn row_end(app: &App) -> (Element<'_, Message>, f32) {
     let buttons: &[(&'static str, Message)] = if centre < 400.0 {
         &[("⋯", Message::MoreMenu)]
     } else {
-        &[("Commands", Message::PaletteOpen), ("View ▾", Message::ViewMenu), ("Settings", Message::OpenSettings(settings::View::Main)), ("?", Message::Guide)]
+        &[
+            ("Commands", Message::PaletteOpen),
+            ("View ▾", Message::ViewMenu),
+            ("Settings", Message::OpenSettings(settings::View::Main)),
+            ("?", Message::Guide),
+        ]
     };
     for (label, on) in buttons {
         let b = ib(label, on.clone());
@@ -5675,7 +5999,14 @@ fn row_end(app: &App) -> (Element<'_, Message>, f32) {
         items = items.push(if matches!(on, Message::PaletteOpen) { path_tip(b, "Search commands  Ctrl+Shift+P".into()) } else { b.into() });
         w += est(label) + 2.0;
     }
-    (container(items).padding(iced::Padding { left: 6.0, right: 8.0, ..Default::default() }).height(Length::Fill).align_y(Alignment::Center).into(), w)
+    (
+        container(items)
+            .padding(iced::Padding { left: 6.0, right: 8.0, ..Default::default() })
+            .height(Length::Fill)
+            .align_y(Alignment::Center)
+            .into(),
+        w,
+    )
 }
 
 /// View ▾, with the actions the app has. ✔ marks what is on.
@@ -5698,12 +6029,20 @@ fn view_menu(app: &App) -> Vec<menu::Entry> {
     // The sidebar's tabs, as the sidebar names them.
     entries.extend(sidebar::Panel::ALL.into_iter().map(|p| {
         let keys = if p == sidebar::Panel::Btw { "Ctrl+Shift+B" } else { "" };
-        Entry::item(format!("   {}", p.label()), on(app.sidebar.open && app.sidebar.panel == p, keys), Some(Message::Sidebar(sidebar::Msg::Show(p))))
+        Entry::item(
+            format!("   {}", p.label()),
+            on(app.sidebar.open && app.sidebar.panel == p, keys),
+            Some(Message::Sidebar(sidebar::Msg::Show(p))),
+        )
     }));
     entries.extend([
         Entry::Sep,
         Entry::item("Chat view", on(claude.is_some_and(|(_, v)| v == workspace::View::Chat), ""), view(workspace::View::Chat)),
-        Entry::item("Native view", on(claude.is_some_and(|(_, v)| v == workspace::View::Native), "Ctrl+Shift+M"), view(workspace::View::Native)),
+        Entry::item(
+            "Native view",
+            on(claude.is_some_and(|(_, v)| v == workspace::View::Native), "Ctrl+Shift+M"),
+            view(workspace::View::Native),
+        ),
         Entry::item(
             "Restart all Claude tabs on new version",
             "",
@@ -5737,10 +6076,7 @@ fn screen(app: &App) -> Element<'_, Message> {
     let (end, _) = row_end(app);
     let strip = iced::widget::responsive(move |size| tab_strip(app, size.width)).width(Length::Fill).height(Length::Fill);
     let tab_row = row![strip, end];
-    let tab_row = container(tab_row.height(Length::Fill))
-        .width(Length::Fill)
-        .height(TAB_ROW_HEIGHT)
-        .style(|_| fill(p().panel));
+    let tab_row = container(tab_row.height(Length::Fill)).width(Length::Fill).height(TAB_ROW_HEIGHT).style(|_| fill(p().panel));
     let line = container(Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border));
     let mut head = column![];
     if let Some(h) = ws_header(app) {
@@ -5767,13 +6103,40 @@ fn screen(app: &App) -> Element<'_, Message> {
         Body::Term(term) => {
             let found = found.map(|f| (f.term.as_slice(), f.cur));
             let claude = app.store.workspaces.iter().flat_map(|w| &w.tabs).any(|t| t.id == tab.id && matches!(t.kind, Kind::Claude(_)));
-            let view = TermView { term, frac: &tab.frac, sel: &tab.sel, scale, timing: app.timing.as_ref(), keys, window_focused: app.window_focused, found, modal: false, claude, focus_id: terminal::TERM_ID };
-            iced::widget::Stack::new().push(view).push(find::bar(app.find.as_ref().filter(|f| f.tab == tab.id))).push(goto::bar(app, tab.id)).into()
+            let view = TermView {
+                term,
+                frac: &tab.frac,
+                sel: &tab.sel,
+                scale,
+                timing: app.timing.as_ref(),
+                keys,
+                window_focused: app.window_focused,
+                found,
+                modal: false,
+                claude,
+                focus_id: terminal::TERM_ID,
+            };
+            iced::widget::Stack::new()
+                .push(view)
+                .push(find::bar(app.find.as_ref().filter(|f| f.tab == tab.id)))
+                .push(goto::bar(app, tab.id))
+                .into()
         }
         Body::Chat(session) => {
-            let picked = (app.sidebar.open && app.sidebar.panel == sidebar::Panel::Steps).then(|| session.shown_steps().map(|v| v.turn)).flatten();
-            let source = chat::Source::Chat { doc: &session.doc, conv: &session.chat.conv, marks: bookmarked(app, tab.id, session), found: found.map(|f| (f.chat.as_slice(), f.cur)), picked, side: false };
-            let view = iced::widget::Stack::new().push(chat::ChatView { pane: &session.pane, source, scale, keys }).push(find::bar(found)).push(goto::bar(app, tab.id));
+            let picked =
+                (app.sidebar.open && app.sidebar.panel == sidebar::Panel::Steps).then(|| session.shown_steps().map(|v| v.turn)).flatten();
+            let source = chat::Source::Chat {
+                doc: &session.doc,
+                conv: &session.chat.conv,
+                marks: bookmarked(app, tab.id, session),
+                found: found.map(|f| (f.chat.as_slice(), f.cur)),
+                picked,
+                side: false,
+            };
+            let view = iced::widget::Stack::new()
+                .push(chat::ChatView { pane: &session.pane, source, scale, keys })
+                .push(find::bar(found))
+                .push(goto::bar(app, tab.id));
             column![view, chat::dock(tab.id, session, scale, app.limit_strip(tab.id), voice::mic(app, tab.id))].into()
         }
     };
@@ -5785,12 +6148,27 @@ fn screen(app: &App) -> Element<'_, Message> {
 /// head with its folder, a button to turn it and ×. The tab's own view keeps 3/5.
 fn with_split<'a>(app: &'a App, id: u64, main: Element<'a, Message>, scale: f32, keys: bool) -> Element<'a, Message> {
     let Some(sp) = app.splits.get(&id) else { return main };
-    let view = TermView { term: &sp.term, frac: &sp.frac, sel: &sp.sel, scale, timing: None, keys, window_focused: app.window_focused, found: None, modal: false, claude: false, focus_id: terminal::SPLIT_ID };
+    let view = TermView {
+        term: &sp.term,
+        frac: &sp.frac,
+        sel: &sp.sel,
+        scale,
+        timing: None,
+        keys,
+        window_focused: app.window_focused,
+        found: None,
+        modal: false,
+        claude: false,
+        focus_id: terminal::SPLIT_ID,
+    };
     let small = |label: &'static str, m: Message| {
-        button(text(label).size(11.5).font(UI_FONT).shaping(text::Shaping::Advanced))
-            .padding([1, 7])
-            .on_press(m)
-            .style(|_, status| button::Style { text_color: if status == button::Status::Hovered { p().strong } else { p().dim }, border: Border { radius: shape().control.into(), ..Border::default() }, ..flat(p().panel, status) })
+        button(text(label).size(11.5).font(UI_FONT).shaping(text::Shaping::Advanced)).padding([1, 7]).on_press(m).style(|_, status| {
+            button::Style {
+                text_color: if status == button::Status::Hovered { p().strong } else { p().dim },
+                border: Border { radius: shape().control.into(), ..Border::default() },
+                ..flat(p().panel, status)
+            }
+        })
     };
     let folder = short_path(&sp.cwd, &modal::home());
     let head = row![
@@ -5804,11 +6182,25 @@ fn with_split<'a>(app: &'a App, id: u64, main: Element<'a, Message>, scale: f32,
     .align_y(Alignment::Center);
     let head = container(head).padding([3, 10]).width(Length::Fill).style(|_| fill(p().panel));
     let rule = |w: Length, h: Length| container(Space::new()).width(w).height(h).style(|_| fill(p().border));
-    let pane = column![head, rule(Length::Fill, Length::Fixed(1.0)), container(view).padding([4, 6]).width(Length::Fill).height(Length::Fill).style(|_| fill(p().bg))];
+    let pane = column![
+        head,
+        rule(Length::Fill, Length::Fixed(1.0)),
+        container(view).padding([4, 6]).width(Length::Fill).height(Length::Fill).style(|_| fill(p().bg))
+    ];
     if sp.down {
-        column![container(main).height(Length::FillPortion(3)), rule(Length::Fill, Length::Fixed(1.0)), container(pane).height(Length::FillPortion(2))].into()
+        column![
+            container(main).height(Length::FillPortion(3)),
+            rule(Length::Fill, Length::Fixed(1.0)),
+            container(pane).height(Length::FillPortion(2))
+        ]
+        .into()
     } else {
-        row![container(main).width(Length::FillPortion(3)), rule(Length::Fixed(1.0), Length::Fill), container(pane).width(Length::FillPortion(2))].into()
+        row![
+            container(main).width(Length::FillPortion(3)),
+            rule(Length::Fixed(1.0), Length::Fill),
+            container(pane).width(Length::FillPortion(2))
+        ]
+        .into()
     }
 }
 
@@ -5821,7 +6213,17 @@ fn refocus_main(app: &App) -> Task<Message> {
 /// The chat views take keys (copy, Esc) unless a dialog or menu has them.
 fn view_keys(app: &App) -> bool {
     app.annot.is_none()
-        && app.confirm.is_none() && app.profile_dialog.is_none() && app.renaming.is_none() && app.overlay.is_none() && app.new_ws.is_none() && app.settings.is_none() && !app.guide && app.sessions.is_none() && app.rewind.is_none() && app.popup.is_none() && !app.md.as_ref().is_some_and(panels::MdPanel::asking)
+        && app.confirm.is_none()
+        && app.profile_dialog.is_none()
+        && app.renaming.is_none()
+        && app.overlay.is_none()
+        && app.new_ws.is_none()
+        && app.settings.is_none()
+        && !app.guide
+        && app.sessions.is_none()
+        && app.rewind.is_none()
+        && app.popup.is_none()
+        && !app.md.as_ref().is_some_and(panels::MdPanel::asking)
 }
 
 /// The Steps tab's body: the turn picked in the shown chat tab, drawn by the chat's own view at
@@ -5874,7 +6276,8 @@ fn with_side<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messag
                 // responsive takes the whole area, so the right alignment goes in here.
                 container(container(p.view(&panels_ctx(app), Message::Peek)).width(w).height(Length::Fill)).align_right(Length::Fill).into()
             });
-            let layer = container(peek).width(Length::Fill).height(Length::Fill).padding(iced::Padding { top: 68.0, ..iced::Padding::ZERO });
+            let layer =
+                container(peek).width(Length::Fill).height(Length::Fill).padding(iced::Padding { top: 68.0, ..iced::Padding::ZERO });
             iced::widget::stack![main, layer].into()
         }
         None => main,
@@ -5885,7 +6288,9 @@ fn with_side<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messag
     match app.md.as_ref().filter(|p| p.place == panels::Place::Docked) {
         // The markdown panel docks at 46% between the main area and the sidebar (wide, it's
         // a layer over the window; minimized, a chip in the status line).
-        Some(p) => row![main, container(p.view(&panels_ctx(app), Message::Md)).width(Length::FillPortion(46)).height(Length::Fill), side].into(),
+        Some(p) => {
+            row![main, container(p.view(&panels_ctx(app), Message::Md)).width(Length::FillPortion(46)).height(Length::Fill), side].into()
+        }
         None => row![main.width(Length::Fill), side].into(),
     }
 }
@@ -5919,7 +6324,10 @@ fn want_thumbs(app: &mut App) -> Task<Message> {
                 let info = sidebar::AssetInfo {
                     bytes: meta.as_ref().map(|m| m.len()),
                     dims: if image { images::dims(&path) } else { None },
-                    modified: meta.and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()),
+                    modified: meta
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs()),
                 };
                 (k, if image { images::thumb(&path) } else { None }, info)
             })
@@ -6038,7 +6446,14 @@ fn save_file(title: &str, first: &Path, filter: (&str, &str)) -> Result<Option<P
 fn zenity_save_args(title: &str, first: &Path, filter: (&str, &str)) -> Vec<std::ffi::OsString> {
     let mut name = std::ffi::OsString::from("--filename=");
     name.push(first.as_os_str());
-    vec!["--file-selection".into(), "--save".into(), "--confirm-overwrite".into(), format!("--title={title}").into(), name, format!("--file-filter={} | {}", filter.0, filter.1).into()]
+    vec![
+        "--file-selection".into(),
+        "--save".into(),
+        "--confirm-overwrite".into(),
+        format!("--title={title}").into(),
+        name,
+        format!("--file-filter={} | {}", filter.0, filter.1).into(),
+    ]
 }
 
 /// Runs `f` on its own thread; its message (if any) comes back to update.
@@ -6076,13 +6491,17 @@ fn side_ctx<R>(app: &App, f: impl FnOnce(&sidebar::Ctx) -> R) -> R {
         Body::Term(_) => None,
     });
     // The side quest's model menu: this tab's list, else any chat tab's.
-    let list = |s: &chat::Session| s.chat.models.iter().filter(|m| m.value != "default").map(|m| (m.id.clone(), m.name.clone())).collect::<Vec<_>>();
+    let list = |s: &chat::Session| {
+        s.chat.models.iter().filter(|m| m.value != "default").map(|m| (m.id.clone(), m.name.clone())).collect::<Vec<_>>()
+    };
     let models: Vec<(String, String)> = session.map(|s| list(s)).filter(|l| !l.is_empty()).unwrap_or_else(|| {
-        app.tabs.iter().find_map(|t| match &t.body {
-            Body::Chat(s) => Some(list(s)).filter(|l| !l.is_empty()),
-            Body::Term(_) => None,
-        })
-        .unwrap_or_default()
+        app.tabs
+            .iter()
+            .find_map(|t| match &t.body {
+                Body::Chat(s) => Some(list(s)).filter(|l| !l.is_empty()),
+                Body::Term(_) => None,
+            })
+            .unwrap_or_default()
     });
     let info = tab.map(|t| sidebar::TabInfo {
         title: &t.title,
@@ -6107,10 +6526,15 @@ fn side_ctx<R>(app: &App, f: impl FnOnce(&sidebar::Ctx) -> R) -> R {
         })
     });
     let chat = chat.or_else(|| {
-        app.native_usage.is_none().then(|| app.tabs.iter().find_map(|t| match &t.body {
-            Body::Chat(s) if s.chat.usage.is_some() => Some(&s.chat),
-            _ => None,
-        })).flatten()
+        app.native_usage
+            .is_none()
+            .then(|| {
+                app.tabs.iter().find_map(|t| match &t.body {
+                    Body::Chat(s) if s.chat.usage.is_some() => Some(&s.chat),
+                    _ => None,
+                })
+            })
+            .flatten()
     });
     // A Native tab's own status line carries the limits too (Claude Code's `rate_limits`): the
     // shown tab's, else the newest any Native tab has written.
@@ -6118,12 +6542,17 @@ fn side_ctx<R>(app: &App, f: impl FnOnce(&sidebar::Ctx) -> R) -> R {
         Kind::Claude(c) => app.native_status.get(&c.session_id).and_then(|(at, n)| Some((*at, n.limits.clone()?))),
         Kind::Shell => None,
     });
-    let line = shown_line.or_else(|| app.native_status.values().filter_map(|(at, n)| Some((*at, n.limits.clone()?))).max_by_key(|(at, _)| *at));
+    let line =
+        shown_line.or_else(|| app.native_status.values().filter_map(|(at, n)| Some((*at, n.limits.clone()?))).max_by_key(|(at, _)| *at));
     let line_at = line.as_ref().and_then(|(at, _)| at.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
     // An awake Chat tab's answer first; on a Native tab, or with nothing else, the status line.
     let awake_has = app.tabs.iter().any(|t| matches!(&t.body, Body::Chat(s) if !s.asleep && s.chat.usage.is_some()));
     let from_line = line.is_some() && (session.is_none() || !awake_has);
-    let usage = if from_line { line.map(|(_, u)| u) } else { chat.and_then(|c| c.usage.as_ref()).or(app.native_usage.as_ref().map(|(u, _)| u)).map(usage::Usage::parse) };
+    let usage = if from_line {
+        line.map(|(_, u)| u)
+    } else {
+        chat.and_then(|c| c.usage.as_ref()).or(app.native_usage.as_ref().map(|(u, _)| u)).map(usage::Usage::parse)
+    };
     let usage = usage.map(|mut u| {
         if let Some(name) = &app.plan_display {
             u.plan = Some(name.clone());
@@ -6138,7 +6567,14 @@ fn side_ctx<R>(app: &App, f: impl FnOnce(&sidebar::Ctx) -> R) -> R {
     let context = session.and_then(|s| s.chat.context.as_ref()).map(usage::Context::parse).or_else(|| {
         let n = native?;
         let (used, max) = n.ctx?;
-        Some(usage::Context { used: Some(used), max: Some(max), raw_max: Some(max), percent: Some(used as f64 * 100.0 / max.max(1) as f64), model: n.model.clone(), ..Default::default() })
+        Some(usage::Context {
+            used: Some(used),
+            max: Some(max),
+            raw_max: Some(max),
+            percent: Some(used as f64 * 100.0 / max.max(1) as f64),
+            model: n.model.clone(),
+            ..Default::default()
+        })
     });
     let none: &[serde_json::Value] = &[];
     let sid = |t: &workspace::Tab| match &t.kind {
@@ -6263,7 +6699,8 @@ fn pin_tab(app: &App, i: usize) -> Option<(termcode_chat::sidebar::Pin, Option<(
     let p = app.store.pins.get(i).and_then(Pin::from_value)?;
     let at = |f: &dyn Fn(&workspace::Tab) -> bool| app.store.workspaces.iter().find_map(|w| Some((w.id, w.tabs.iter().position(f)?)));
     let sid = p.origin.session_id.as_deref();
-    let found = at(&|t| matches!(&t.kind, Kind::Claude(c) if Some(c.session_id.as_str()) == sid)).or_else(|| at(&|t| Some(t.id) == p.origin.tab_id));
+    let found = at(&|t| matches!(&t.kind, Kind::Claude(c) if Some(c.session_id.as_str()) == sid))
+        .or_else(|| at(&|t| Some(t.id) == p.origin.tab_id));
     Some((p, found))
 }
 
@@ -6333,7 +6770,11 @@ fn find_text(app: &mut App, text: &str) -> Task<Message> {
     if find_pin(app, text) {
         return Task::none();
     }
-    app.toasts.push("The pinned text isn't in this tab now", "It may have scrolled out of its history, or a resumed chat shows only its latest turns.", false)
+    app.toasts.push(
+        "The pinned text isn't in this tab now",
+        "It may have scrolled out of its history, or a resumed chat shows only its latest turns.",
+        false,
+    )
 }
 
 /// The note's button: reopen the pin's closed workspace (showing its tab), or resume its
@@ -6348,7 +6789,9 @@ fn reopen_pin(app: &mut App, i: usize) -> Task<Message> {
         return update(app, Message::ShowWorkspace(ws));
     }
     // claude --resume runs where the session ran: the pin's tab folder, else its workspace's root.
-    let folder = found.and_then(|(ws, ti)| Some(app.store.get(ws)?.tabs.get(ti)?.cwd.clone())).or_else(|| app.store.get(p.origin.workspace).map(|w| w.root.clone()));
+    let folder = found
+        .and_then(|(ws, ti)| Some(app.store.get(ws)?.tabs.get(ti)?.cwd.clone()))
+        .or_else(|| app.store.get(p.origin.workspace).map(|w| w.root.clone()));
     match p.origin.session_id {
         Some(sid) => app.resume_session(sid, if p.tab.is_empty() { p.text } else { p.tab }, folder),
         None => Task::none(),
@@ -6378,7 +6821,9 @@ fn jump(app: &mut App, session_id: &str, target: termcode_chat::sidebar::Target,
     };
     let item = match target {
         Target::Index(i) => (i < s.chat.conv.items.len()).then_some(i),
-        Target::Uuid(u) => s.chat.conv.items.iter().position(|it| matches!(it, termcode_core::conversation::Item::User { uuid: Some(x), .. } if *x == u)),
+        Target::Uuid(u) => {
+            s.chat.conv.items.iter().position(|it| matches!(it, termcode_core::conversation::Item::User { uuid: Some(x), .. } if *x == u))
+        }
     };
     match item {
         Some(i) => {
@@ -6424,7 +6869,9 @@ fn branch_menu(cwd: &std::path::Path, info: Option<&gitinfo::Info>) -> Vec<menu:
     if info.commits.is_empty() {
         entries.push(menu::Entry::item("No commits yet", "", None));
     }
-    entries.extend(info.commits.iter().map(|c| menu::Entry::item(format!("{}  {}", c.sha, c.subject), c.age.clone(), Some(Message::Copy(c.sha.clone(), c.subject.clone())))));
+    entries.extend(info.commits.iter().map(|c| {
+        menu::Entry::item(format!("{}  {}", c.sha, c.subject), c.age.clone(), Some(Message::Copy(c.sha.clone(), c.subject.clone())))
+    }));
     entries
 }
 
@@ -6479,7 +6926,14 @@ fn status_line(app: &App) -> Element<'_, Message> {
         segs = statusline::segments(&app.statusline, &st);
     }
     let rgb = |c: termcode_chat::Rgb| theme::chat(theme::Slot::Fg, c);
-    let mono = |t: String, c: Color| text(t).font(Font { weight: Weight::Medium, ..FONT }).size(12).color(c).shaping(text::Shaping::Advanced).wrapping(text::Wrapping::None);
+    let mono = |t: String, c: Color| {
+        text(t)
+            .font(Font { weight: Weight::Medium, ..FONT })
+            .size(12)
+            .color(c)
+            .shaping(text::Shaping::Advanced)
+            .wrapping(text::Wrapping::None)
+    };
     let mut line = row![].height(Length::Fill).align_y(Alignment::Center);
     for (i, seg) in segs.into_iter().enumerate() {
         if i > 0 {
@@ -6509,23 +6963,36 @@ fn status_line(app: &App) -> Element<'_, Message> {
     if let Some(md) = app.md.as_ref().filter(|p| p.place == panels::Place::Min) {
         let name = ellipsize(&md.name(), 32);
         let dirty = if md.doc.dirty() { " ●" } else { "" };
-        let chip = button(row![icons::icon(icons::Icon::Page, 12.0, p().muted), text(format!("{name}{dirty}")).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).wrapping(text::Wrapping::None)].spacing(5).align_y(Alignment::Center))
-            .padding([2, 8])
-            .on_press(Message::Md(panels::MdMsg::Place(panels::Place::Docked)))
-            .style(|_, st| button::Style {
-                background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
-                text_color: p().strong,
-                border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
-                ..button::Style::default()
-            });
-        line = line.push(Space::new().width(Length::Fill)).push(container(path_tip(chip, md.doc.path.display().to_string())).padding([0, 8]));
+        let chip = button(
+            row![
+                icons::icon(icons::Icon::Page, 12.0, p().muted),
+                text(format!("{name}{dirty}")).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).wrapping(text::Wrapping::None)
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
+        )
+        .padding([2, 8])
+        .on_press(Message::Md(panels::MdMsg::Place(panels::Place::Docked)))
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
+            text_color: p().strong,
+            border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+            ..button::Style::default()
+        });
+        line =
+            line.push(Space::new().width(Length::Fill)).push(container(path_tip(chip, md.doc.path.display().to_string())).padding([0, 8]));
     }
     // Safe mode (crash.rs): a quiet note at the right end while it lasts.
     if let Some(note) = crash::indicator(app) {
         if app.md.as_ref().is_none_or(|p| p.place != panels::Place::Min) {
             line = line.push(Space::new().width(Length::Fill));
         }
-        line = line.push(container(text(note).size(11.5).font(Font { weight: Weight::Medium, ..UI_FONT }).color(p().muted).wrapping(text::Wrapping::None)).padding([0, 10]));
+        line = line.push(
+            container(
+                text(note).size(11.5).font(Font { weight: Weight::Medium, ..UI_FONT }).color(p().muted).wrapping(text::Wrapping::None),
+            )
+            .padding([0, 10]),
+        );
     }
     let rule = container(Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border));
     column![rule, container(line).height(STATUS_H - 1.0).width(Length::Fill).clip(true).style(|_| fill(p().panel))].into()
@@ -6541,22 +7008,26 @@ fn tab_header<'a>(app: &'a App, t: &'a workspace::Tab) -> Element<'a, Message> {
     let semibold = Font { weight: Weight::Semibold, ..UI_FONT };
     let seg = move |label: &'static str, v: workspace::View| {
         let on = view == v;
-        button(text(label).size(11.5).font(semibold)).padding([2, 10]).on_press(Message::SetView(t.id, v)).style(move |_, status| button::Style {
-            background: on.then_some(Background::Color(p().fill)),
-            text_color: if on {
-                p().on_fill
-            } else if status == button::Status::Hovered {
-                p().strong
-            } else {
-                p().muted
-            },
-            border: Border { radius: shape().control.into(), ..Border::default() },
-            shadow: Default::default(),
-            snap: true,
+        button(text(label).size(11.5).font(semibold)).padding([2, 10]).on_press(Message::SetView(t.id, v)).style(move |_, status| {
+            button::Style {
+                background: on.then_some(Background::Color(p().fill)),
+                text_color: if on {
+                    p().on_fill
+                } else if status == button::Status::Hovered {
+                    p().strong
+                } else {
+                    p().muted
+                },
+                border: Border { radius: shape().control.into(), ..Border::default() },
+                shadow: Default::default(),
+                snap: true,
+            }
         })
     };
-    let toggle = container(row![seg("Chat", workspace::View::Chat), seg("Native", workspace::View::Native)])
-        .style(|_| container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..Default::default() });
+    let toggle = container(row![seg("Chat", workspace::View::Chat), seg("Native", workspace::View::Native)]).style(|_| container::Style {
+        border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+        ..Default::default()
+    });
     // A green ↑ before it while the tab runs an older Claude Code than the installed one.
     let toggle: Element<'a, Message> = match claude_update::dot(app, t.id) {
         Some(dot) => row![dot, toggle].spacing(6).align_y(Alignment::Center).into(),
@@ -6570,7 +7041,10 @@ fn tab_header<'a>(app: &'a App, t: &'a workspace::Tab) -> Element<'a, Message> {
     let name_room = ((width * 0.55) / 8.0).max(8.0) as usize;
     let name = if name.chars().count() > name_room { name.chars().take(name_room - 1).chain(['…']).collect() } else { name };
     let name_w = name.chars().count() as f32 * 8.0 + 12.0;
-    let title = path_tip(text(name).size(13).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().strong).wrapping(text::Wrapping::None), t.cwd.display().to_string());
+    let title = path_tip(
+        text(name).size(13).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().strong).wrapping(text::Wrapping::None),
+        t.cwd.display().to_string(),
+    );
     let meta_text = |s: String| text(s).font(FONT).size(12).color(p().dim).wrapping(text::Wrapping::None).shaping(text::Shaping::Advanced);
     // The folder gives way first: it loses its start ("…/tools/throbac") so "· repo · ⎇ branch"
     // always fits. Estimated: Mono 12 is 7.2 px a char, the title UI 13/700 about 8.
@@ -6593,17 +7067,18 @@ fn tab_header<'a>(app: &'a App, t: &'a workspace::Tab) -> Element<'a, Message> {
             if let Some(name) = repo {
                 meta = meta.push(meta_text("·".into())).push(meta_text(name));
             }
-            let branch = button(meta_text(branch_label))
-                .padding([1, 6])
-                .on_press(Message::BranchMenu(cwd.clone()))
-                .style(|_, status| {
-                    let hover = status == button::Status::Hovered;
-                    button::Style {
-                        text_color: if hover { p().strong } else { p().dim },
-                        border: Border { color: if hover { p().border_hi } else { Color::TRANSPARENT }, width: 1.0, radius: shape().control.into() },
-                        ..button::Style::default()
-                    }
-                });
+            let branch = button(meta_text(branch_label)).padding([1, 6]).on_press(Message::BranchMenu(cwd.clone())).style(|_, status| {
+                let hover = status == button::Status::Hovered;
+                button::Style {
+                    text_color: if hover { p().strong } else { p().dim },
+                    border: Border {
+                        color: if hover { p().border_hi } else { Color::TRANSPARENT },
+                        width: 1.0,
+                        radius: shape().control.into(),
+                    },
+                    ..button::Style::default()
+                }
+            });
             meta = meta.push(meta_text("·".into())).push(branch);
         }
         Some(Here { head: None, .. }) => meta = meta.push(meta_text(branch_label)),
@@ -6623,10 +7098,10 @@ fn tab_header<'a>(app: &'a App, t: &'a workspace::Tab) -> Element<'a, Message> {
 /// Shown in place of a stopped tab's terminal.
 fn stop_bar(t: &workspace::Tab) -> Element<'_, Message> {
     let how = how(t);
-    let resume = button(text("Resume").size(12))
-        .padding([4, 12])
-        .on_press(Message::Resume(t.id))
-        .style(|_, s| button::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..flat(p().element, s) });
+    let resume = button(text("Resume").size(12)).padding([4, 12]).on_press(Message::Resume(t.id)).style(|_, s| button::Style {
+        border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+        ..flat(p().element, s)
+    });
     let bar = container(
         row![
             text("Stopped").size(14).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().strong),
@@ -6664,14 +7139,18 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
     if !app.panel {
         return row![strip, vline(), main].into();
     }
-    let small = |label: &'static str, size: f32, m: Message| button(text(label).size(size)).padding([0, 6]).on_press(m).style(|_, s| flat(p().panel, s));
+    let small = |label: &'static str, size: f32, m: Message| {
+        button(text(label).size(size)).padding([0, 6]).on_press(m).style(|_, s| flat(p().panel, s))
+    };
     // Its two tabs: Workspaces, and Files (the current workspace's folder).
     let tab = |label: &'static str, on: bool, files: bool| {
         let weight = if on { Weight::Bold } else { Weight::Semibold };
-        button(text(label).size(12.5).font(Font { weight, ..UI_FONT }))
-            .padding([2, 6])
-            .on_press(Message::PanelFiles(files))
-            .style(move |_, s| button::Style { text_color: if on || s == button::Status::Hovered { p().strong } else { p().dim }, ..flat(p().panel, s) })
+        button(text(label).size(12.5).font(Font { weight, ..UI_FONT })).padding([2, 6]).on_press(Message::PanelFiles(files)).style(
+            move |_, s| button::Style {
+                text_color: if on || s == button::Status::Hovered { p().strong } else { p().dim },
+                ..flat(p().panel, s)
+            },
+        )
     };
     let header = row![
         tab("Workspaces", !app.panel_files, false),
@@ -6686,12 +7165,19 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
         let panel = container(column![header, files_view(app)]).width(app.panel_w).height(Length::Fill).style(|_| fill(p().panel));
         return panel_row(app, panel.into(), main);
     }
-    let search = iced::widget::text_input("Search workspaces", &app.ws_query).on_input(Message::WsSearch).size(12).font(FONT).padding(5).style(sidebar::input_style);
+    let search = iced::widget::text_input("Search workspaces", &app.ws_query)
+        .on_input(Message::WsSearch)
+        .size(12)
+        .font(FONT)
+        .padding(5)
+        .style(sidebar::input_style);
     let search = container(search).padding(iced::Padding { top: 0.0, right: 12.0, bottom: 6.0, left: 14.0 });
     let home = modal::home();
     let shown: Vec<_> = app.store.workspaces.iter().filter(|w| ws_matches(w, &app.ws_query, &home)).collect();
     let list: Element<'_, Message> = if shown.is_empty() {
-        container(text("No workspace matches").size(12).color(p().dim)).padding(iced::Padding { top: 6.0, left: 14.0, ..Default::default() }).into()
+        container(text("No workspace matches").size(12).color(p().dim))
+            .padding(iced::Padding { top: 6.0, left: 14.0, ..Default::default() })
+            .into()
     } else {
         column(shown.into_iter().map(|w| workspace_row(app, w))).spacing(6).into()
     };
@@ -6715,12 +7201,14 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
 /// The shown panel, its drag handle and a line, left of `main`.
 fn panel_row<'a>(app: &'a App, panel: Element<'a, Message>, main: Element<'a, Message>) -> Element<'a, Message> {
     let lit = app.hover_handle || app.resizing;
-    let handle = mouse_area(container(Space::new()).width(HANDLE_W).height(Length::Fill).style(move |_| fill(if lit { p().border_hi } else { p().panel })))
-        .on_enter(Message::HandleHover(true))
-        .on_exit(Message::HandleHover(false))
-        .on_press(Message::ResizeStart)
-        .on_double_click(Message::ResizeReset)
-        .interaction(iced::mouse::Interaction::ResizingHorizontally);
+    let handle = mouse_area(
+        container(Space::new()).width(HANDLE_W).height(Length::Fill).style(move |_| fill(if lit { p().border_hi } else { p().panel })),
+    )
+    .on_enter(Message::HandleHover(true))
+    .on_exit(Message::HandleHover(false))
+    .on_press(Message::ResizeStart)
+    .on_double_click(Message::ResizeReset)
+    .interaction(iced::mouse::Interaction::ResizingHorizontally);
     let vline = container(Space::new()).width(1).height(Length::Fill).style(|_| fill(p().border));
     row![panel, handle, vline, main].into()
 }
@@ -6732,17 +7220,31 @@ fn files_view(app: &App) -> Element<'_, Message> {
     };
     let home = modal::home();
     let refresh = button(text("↻").size(13)).padding([0, 6]).on_press(Message::TreeRefresh).style(|_, s| flat(p().panel, s));
-    let top = row![text(short_path(&w.root, &home)).size(11).font(FONT).color(p().dim).wrapping(text::Wrapping::None).width(Length::Fill), path_tip(refresh, "Read the folders again".to_owned())]
-        .align_y(Alignment::Center)
-        .padding(iced::Padding { top: 0.0, right: 6.0, bottom: 6.0, left: 14.0 });
+    let top = row![
+        text(short_path(&w.root, &home)).size(11).font(FONT).color(p().dim).wrapping(text::Wrapping::None).width(Length::Fill),
+        path_tip(refresh, "Read the folders again".to_owned())
+    ]
+    .align_y(Alignment::Center)
+    .padding(iced::Padding { top: 0.0, right: 6.0, bottom: 6.0, left: 14.0 });
     let indent = |depth: usize| 8.0 + depth as f32 * 12.0;
     let rows = app.tree.rows(&w.root).into_iter().map(|r| -> Element<'_, Message> {
         match r {
             filetree::Row::Entry(depth, e, open) => {
                 let glyph = if e.dir { if open { "▾" } else { "▸" } } else { "" };
-                let colour = if e.quiet() { p().dim } else if e.dir { p().text } else { p().muted };
+                let colour = if e.quiet() {
+                    p().dim
+                } else if e.dir {
+                    p().text
+                } else {
+                    p().muted
+                };
                 let name = if e.dir { format!("{}/", e.name) } else { e.name.clone() };
-                let line = row![text(glyph).size(10).color(p().dim).width(10), text(name).size(12).font(FONT).color(colour).wrapping(text::Wrapping::None)].spacing(4).align_y(Alignment::Center);
+                let line = row![
+                    text(glyph).size(10).color(p().dim).width(10),
+                    text(name).size(12).font(FONT).color(colour).wrapping(text::Wrapping::None)
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center);
                 let msg = if e.dir { Message::TreeToggle(e.path.clone()) } else { Message::TreeOpen(e.path.clone()) };
                 let b = button(container(line).padding(iced::Padding { left: indent(depth), ..Default::default() }))
                     .width(Length::Fill)
@@ -6751,7 +7253,9 @@ fn files_view(app: &App) -> Element<'_, Message> {
                     .style(|_, s| button::Style { text_color: p().text, ..flat(p().panel, s) });
                 path_tip(b, e.path.display().to_string())
             }
-            filetree::Row::Note(depth, n) => container(text(n).size(11).color(p().dim)).padding(iced::Padding { top: 2.0, bottom: 2.0, left: indent(depth) + 14.0, right: 0.0 }).into(),
+            filetree::Row::Note(depth, n) => container(text(n).size(11).color(p().dim))
+                .padding(iced::Padding { top: 2.0, bottom: 2.0, left: indent(depth) + 14.0, right: 0.0 })
+                .into(),
         }
     });
     let list = scrollable(column(rows).padding(iced::Padding { right: 6.0, bottom: 8.0, ..Default::default() })).height(Length::Fill);
@@ -7095,7 +7599,9 @@ fn begin_restart(app: &mut App, id: u64, mut run: Run) -> Task<Message> {
     match &run.point.parent {
         Parent::Message(p) => run.at = Some(p.clone()),
         Parent::First => run.fresh = Some((sid, termcode_core::claude::new_uuid())),
-        Parent::Unknown => return app.toasts.push("Can't restore the conversation", "throbac doesn't know which message came before this one.", false),
+        Parent::Unknown => {
+            return app.toasts.push("Can't restore the conversation", "throbac doesn't know which message came before this one.", false);
+        }
     }
     let Some(s) = app.chat_mut(id) else { return Task::none() };
     s.chat.close();
@@ -7157,7 +7663,11 @@ fn rewind_ready(app: &mut App, id: u64) -> Task<Message> {
         None => (None, Parent::First),
     };
     s.rewound(cut, tip, &run.point.text);
-    let body = if run.fresh.is_some() { "A new session in this tab, with your message back in the input." } else { "Claude is back at the message before yours, and it is in the input to send or edit." };
+    let body = if run.fresh.is_some() {
+        "A new session in this tab, with your message back in the input."
+    } else {
+        "Claude is back at the message before yours, and it is in the input to send or edit."
+    };
     let toast = app.toasts.push("Rewound the conversation", body, false);
     if shown && app.popup.is_none() { Task::batch([toast, iced::widget::operation::focus(chat::INPUT_ID)]) } else { toast }
 }
@@ -7208,7 +7718,10 @@ fn session_marks(app: &App) -> Vec<(String, sessions::Mark)> {
         .iter()
         .flat_map(|w| {
             w.tabs.iter().filter_map(move |t| match &t.kind {
-                Kind::Claude(c) => Some((c.session_id.clone(), if w.state == workspace::State::Open { sessions::Mark::Open } else { sessions::Mark::Closed(w.name.clone()) })),
+                Kind::Claude(c) => Some((
+                    c.session_id.clone(),
+                    if w.state == workspace::State::Open { sessions::Mark::Open } else { sessions::Mark::Closed(w.name.clone()) },
+                )),
                 Kind::Shell => None,
             })
         })
@@ -7226,10 +7739,15 @@ fn open_group(app: &mut App, chosen: Vec<sessions::Chosen>) -> Task<Message> {
     } else {
         let titles: Vec<String> = skipped.iter().map(|(_, t, _)| termcode_chat::sidebar::label(t, 40)).collect();
         let n = skipped.len();
-        app.toasts.push(format!("Skipped {n} already open"), format!("{} already a tab: {}", if n == 1 { "It's" } else { "They're" }, titles.join(", ")), false)
+        app.toasts.push(
+            format!("Skipped {n} already open"),
+            format!("{} already a tab: {}", if n == 1 { "It's" } else { "They're" }, titles.join(", ")),
+            false,
+        )
     };
     let Some(root) = fresh.first().map(|c| c.2.clone()) else { return note };
-    let name = app.store.free_name(&root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned()));
+    let name =
+        app.store.free_name(&root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned()));
     let ws = app.store.create(&root, Some(&name));
     // Only the sessions: the new Claude tab create() starts with goes before anything runs.
     if let Some(w) = app.store.get_mut(ws) {
@@ -7375,7 +7893,11 @@ fn palette_view<'a>(app: &App, q: &'a str, cur: usize) -> Element<'a, Message> {
             .padding([6, 12])
             .width(Length::Fill)
             .on_press(Message::PaletteRun(Some(row)))
-            .style(move |_, _| button::Style { background: on.then_some(Background::Color(p().picked)), border: Border { radius: shape().row.into(), ..Border::default() }, ..Default::default() })
+            .style(move |_, _| button::Style {
+                background: on.then_some(Background::Color(p().picked)),
+                border: Border { radius: shape().row.into(), ..Border::default() },
+                ..Default::default()
+            })
             .into()
     }));
     let input = iced::widget::text_input("Type a command", q)
@@ -7401,15 +7923,11 @@ fn palette_view<'a>(app: &App, q: &'a str, cur: usize) -> Element<'a, Message> {
     let head = iced::widget::row![input, close].spacing(4).align_y(Alignment::Center);
     let width = (app.win().width * 0.92).min(640.0);
     let rows = iced::widget::scrollable(rows).height(Length::Shrink).spacing(4);
-    let panel = container(column![head, rows].spacing(6))
-        .padding(8)
-        .width(width)
-        .max_height(500)
-        .style(|_| container::Style {
-            background: Some(Background::Color(p().element)),
-            border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },
-            ..Default::default()
-        });
+    let panel = container(column![head, rows].spacing(6)).padding(8).width(width).max_height(500).style(|_| container::Style {
+        background: Some(Background::Color(p().element)),
+        border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },
+        ..Default::default()
+    });
     // The scrim catches clicks outside the box and closes it; the box itself keeps its clicks.
     let scrim = mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(|_| fill(p().scrim_soft)))
         .on_press(Message::Cancel)
@@ -7454,7 +7972,11 @@ fn quit_dialog(app: &App) -> Element<'_, Message> {
     let n = busy.len();
     let mut lead = Vec::new();
     if n > 0 {
-        lead.push(format!("{n} {} busy: quitting stops {}. A reply in progress is lost and background commands end.", if n == 1 { "tab is" } else { "tabs are" }, if n == 1 { "it" } else { "them" }));
+        lead.push(format!(
+            "{n} {} busy: quitting stops {}. A reply in progress is lost and background commands end.",
+            if n == 1 { "tab is" } else { "tabs are" },
+            if n == 1 { "it" } else { "them" }
+        ));
     }
     if !waits.is_empty() {
         lead.push("Tabs waiting for the usage limit won't continue while throbac is closed.".to_owned());
@@ -7466,17 +7988,23 @@ fn quit_dialog(app: &App) -> Element<'_, Message> {
         let line = row![
             text(ws).size(12.5).color(p().dim).wrapping(text::Wrapping::None),
             text("·").size(12.5).color(p().dim),
-            text(app.title(id)).size(12.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong).wrapping(text::Wrapping::None),
+            text(app.title(id))
+                .size(12.5)
+                .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                .color(p().strong)
+                .wrapping(text::Wrapping::None),
             Space::new().width(Length::Fill),
             text(why).size(12).color(color).wrapping(text::Wrapping::None),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
-        button(line).width(Length::Fill).padding([4, 10]).on_press(Message::Cc(claude_update::Msg::ShowTab(id))).style(|_, status| button::Style {
-            background: (status == button::Status::Hovered).then_some(Background::Color(p().hover)),
-            text_color: p().text,
-            border: Border { radius: shape().control.into(), ..Border::default() },
-            ..button::Style::default()
+        button(line).width(Length::Fill).padding([4, 10]).on_press(Message::Cc(claude_update::Msg::ShowTab(id))).style(|_, status| {
+            button::Style {
+                background: (status == button::Status::Hovered).then_some(Background::Color(p().hover)),
+                text_color: p().text,
+                border: Border { radius: shape().control.into(), ..Border::default() },
+                ..button::Style::default()
+            }
         })
     };
     let mut list = column![].spacing(2);
@@ -7487,13 +8015,17 @@ fn quit_dialog(app: &App) -> Element<'_, Message> {
         }
     }
     if !waits.is_empty() {
-        list = list.push(container(heading(format!("WAITING FOR THE USAGE LIMIT · {}", waits.len()))).padding(iced::Padding { top: 8.0, ..iced::Padding::ZERO }));
+        list = list.push(
+            container(heading(format!("WAITING FOR THE USAGE LIMIT · {}", waits.len())))
+                .padding(iced::Padding { top: 8.0, ..iced::Padding::ZERO }),
+        );
         for &id in &waits {
             list = list.push(entry(id, "won't continue".to_owned(), p().warn));
         }
     }
     if !idle.is_empty() {
-        list = list.push(container(heading(format!("NOT BUSY · {}", idle.len()))).padding(iced::Padding { top: 8.0, ..iced::Padding::ZERO }));
+        list =
+            list.push(container(heading(format!("NOT BUSY · {}", idle.len()))).padding(iced::Padding { top: 8.0, ..iced::Padding::ZERO }));
         for &id in &idle {
             list = list.push(entry(id, "idle".to_owned(), p().dim));
         }
@@ -7505,7 +8037,11 @@ fn quit_dialog(app: &App) -> Element<'_, Message> {
     } else {
         let claude = busy.iter().any(|&id| app.busy_why(id).iter().any(|w| !matches!(w, busy::Why::Command(_))));
         buttons.push(modal::action("Quit now", Message::Confirmed, modal::Kind::Danger));
-        buttons.push(modal::action(if claude { "Quit when Claude finishes" } else { "Quit when it finishes" }, Message::QuitWhenIdle, modal::Kind::Primary));
+        buttons.push(modal::action(
+            if claude { "Quit when Claude finishes" } else { "Quit when it finishes" },
+            Message::QuitWhenIdle,
+            modal::Kind::Primary,
+        ));
     }
     modal::sized_on(560.0, "Quit throbac?".to_owned(), body.into(), buttons, Message::Cancel)
 }
@@ -7522,7 +8058,11 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
         Confirm::Paste => {
             let n = app.paste_ask.as_ref().map_or(0, |(_, t)| t.lines().count());
             let lines = plural(n, "line");
-            (format!("Paste {n} {lines} into the shell?"), format!("This text has {n} {lines}. This shell will run each line as you paste. Paste anyway?"), "Paste")
+            (
+                format!("Paste {n} {lines} into the shell?"),
+                format!("This text has {n} {lines}. This shell will run each line as you paste. Paste anyway?"),
+                "Paste",
+            )
         }
         Confirm::Restart => {
             // Each busy tab by name (any open workspace), with why; a click shows it.
@@ -7563,7 +8103,10 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
             let n = app.tabs_of(ws).iter().filter(|&&t| app.running(t)).count();
             (
                 format!("Terminate all in {name}?"),
-                format!("This stops {n} running {} in {name}, including any Claude turn in progress and any waiting prompt. Tabs stay, and Enter in a tab resumes it.", plural(n, "session")),
+                format!(
+                    "This stops {n} running {} in {name}, including any Claude turn in progress and any waiting prompt. Tabs stay, and Enter in a tab resumes it.",
+                    plural(n, "session")
+                ),
                 "Terminate all",
             )
         }
@@ -7574,12 +8117,18 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
                 mcp::NAME,
                 mcp::FLAG
             );
-            let buttons = vec![modal::action("Cancel", Message::Cancel, modal::Kind::Plain), modal::action("Add to Claude Code", Message::Confirmed, modal::Kind::Primary)];
+            let buttons = vec![
+                modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
+                modal::action("Add to Claude Code", Message::Confirmed, modal::Kind::Primary),
+            ];
             return modal::small("Add throbac's MCP server to Claude Code?".to_owned(), modal::body(body), buttons);
         }
         Confirm::GuardStop(id) => {
             let (title, body) = memguard::stop_question(app, id);
-            let buttons = vec![modal::action("Cancel", Message::Cancel, modal::Kind::Plain), modal::action("Stop it", Message::Confirmed, modal::Kind::Danger)];
+            let buttons = vec![
+                modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
+                modal::action("Stop it", Message::Confirmed, modal::Kind::Danger),
+            ];
             return modal::small(title, modal::body(body), buttons);
         }
         Confirm::CloseTab(id) => {
@@ -7609,10 +8158,8 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
             )
         }
     };
-    let buttons = vec![
-        modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
-        modal::action(action, Message::Confirmed, modal::Kind::Danger),
-    ];
+    let buttons =
+        vec![modal::action("Cancel", Message::Cancel, modal::Kind::Plain), modal::action(action, Message::Confirmed, modal::Kind::Danger)];
     modal::small(title, modal::body(body), buttons)
 }
 
@@ -7683,16 +8230,30 @@ fn ws_menu(w: &workspace::Workspace, f: &WsMenuFacts) -> Vec<menu::Entry> {
     let rename = Entry::item("Rename…", "double-click", Some(Message::RenameStart(w.id)));
     // "None" first, then the palette; the workspace's own colour is marked.
     let swatches = std::iter::once((None, w.colour.is_none(), Message::WorkspaceColour(w.id, None)))
-        .chain(workspace::COLOURS.iter().map(|&c| (ws_colour(Some(c)), w.colour.as_deref() == Some(c), Message::WorkspaceColour(w.id, Some(c)))))
+        .chain(
+            workspace::COLOURS
+                .iter()
+                .map(|&c| (ws_colour(Some(c)), w.colour.as_deref() == Some(c), Message::WorkspaceColour(w.id, Some(c)))),
+        )
         .collect();
     let up = (f.index > 0).then(|| Message::MoveWorkspace(w.id, f.index - 1));
     let down = (f.index + 1 < f.count).then(|| Message::MoveWorkspace(w.id, f.index + 1));
     let bar = Entry::Bar { swatches, buttons: vec![(icons::Icon::Up, up), (icons::Icon::Down, down)] };
-    let pick_profile = Entry::item("Profile…", w.profile.title(), Some(Message::ProfileDialog(w.id))).with_icon(profile_icon(w.profile), profile_colour(w.profile));
+    let pick_profile = Entry::item("Profile…", w.profile.title(), Some(Message::ProfileDialog(w.id)))
+        .with_icon(profile_icon(w.profile), profile_colour(w.profile));
     let pick_sound = Entry::item("Sound…", f.sound, Some(Message::WsSoundMenu(w.id)));
     let open_folder = Entry::item(OPEN_FOLDER, "", Some(Message::OpenFolder(w.root.clone())));
     if w.state == workspace::State::Closed {
-        return vec![bar, Entry::item("Reopen", "resumes everything", Some(Message::ShowWorkspace(w.id))), open_folder, pick_profile, pick_sound, rename, Entry::Sep, delete];
+        return vec![
+            bar,
+            Entry::item("Reopen", "resumes everything", Some(Message::ShowWorkspace(w.id))),
+            open_folder,
+            pick_profile,
+            pick_sound,
+            rename,
+            Entry::Sep,
+            delete,
+        ];
     }
     // Auto-continue here: the same switch as the header's (its own, else its profile's, else
     // Settings'); flipping stores a value only where it differs from the default.
@@ -7733,7 +8294,10 @@ fn profile_dialog(app: &App, ws: u64, picked: workspace::Profile) -> Element<'_,
     .align_y(Alignment::Center);
     let table = modal::profile_table(picked, profile::Globals::of(&app.config), |x| Some(Message::ProfileChoose(x)));
     let body = column![for_line, table].spacing(14);
-    let buttons = vec![modal::action("Cancel", Message::Cancel, modal::Kind::Plain), modal::action("Apply", Message::ProfileApply, modal::Kind::Primary)];
+    let buttons = vec![
+        modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
+        modal::action("Apply", Message::ProfileApply, modal::Kind::Primary),
+    ];
     modal::sized(780.0, "Workspace profile".into(), body.into(), buttons)
 }
 
@@ -7757,7 +8321,9 @@ fn sound_menu(app: &App, w: &workspace::Workspace) -> Vec<menu::Entry> {
     use workspace::Sound;
     let tasking = w.profile == workspace::Profile::Tasking;
     let current = if w.sound == Sound::Always && !tasking { Sound::Follow } else { w.sound };
-    let pick = |s: Sound, label: &str, hint: &str| menu::Entry::item(format!("{}{label}", if current == s { "✔ " } else { "   " }), hint, Some(Message::WsSound(w.id, s)));
+    let pick = |s: Sound, label: &str, hint: &str| {
+        menu::Entry::item(format!("{}{label}", if current == s { "✔ " } else { "   " }), hint, Some(Message::WsSound(w.id, s)))
+    };
     let follow = if w.profile == workspace::Profile::Research {
         "Research: no sounds"
     } else if app.sounds.mute {
@@ -7765,7 +8331,11 @@ fn sound_menu(app: &App, w: &workspace::Workspace) -> Vec<menu::Entry> {
     } else {
         "on in Settings now"
     };
-    let mut entries = vec![menu::Entry::Head(format!("Sound · {}", w.name)), pick(Sound::Follow, "Follow Settings", follow), pick(Sound::Muted, "Muted", "no sounds here")];
+    let mut entries = vec![
+        menu::Entry::Head(format!("Sound · {}", w.name)),
+        pick(Sound::Follow, "Follow Settings", follow),
+        pick(Sound::Muted, "Muted", "no sounds here"),
+    ];
     if tasking {
         entries.push(pick(Sound::Always, "Always on (Tasking)", "even when muted in Settings"));
     }
@@ -7798,7 +8368,11 @@ pub(crate) fn profile_colour(profile: workspace::Profile) -> Color {
 /// A workspace's profile as a small outlined tag (the panel, after its name; the header). `quiet`:
 /// dimmer, for Standard in the header.
 fn profile_tag<'a>(profile: workspace::Profile, quiet: bool) -> container::Container<'a, Message> {
-    let label = text(profile.title()).size(10).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(if quiet { p().dim } else { p().text }).wrapping(text::Wrapping::None);
+    let label = text(profile.title())
+        .size(10)
+        .font(Font { weight: Weight::Semibold, ..UI_FONT })
+        .color(if quiet { p().dim } else { p().text })
+        .wrapping(text::Wrapping::None);
     let label = row![icons::icon(profile_icon(profile), 11.0, profile_colour(profile)), label].spacing(5).align_y(Alignment::Center);
     container(label).padding([2, 8]).style(move |_| container::Style {
         border: Border { color: if quiet { p().border } else { p().border_hi }, width: 1.0, radius: shape().control.into() },
@@ -7814,9 +8388,14 @@ fn ws_header(app: &App) -> Option<Element<'_, Message>> {
     let w = app.workspace().filter(|_| app.store.header_shown)?;
     let semibold = Font { weight: Weight::Semibold, ..UI_FONT };
     let centre = centre_width(app);
-    let name = text(&w.name).size(12.5).font(Font { weight: Weight::Bold, ..UI_FONT }).color(ws_colour(w.colour.as_deref()).unwrap_or(p().strong)).wrapping(text::Wrapping::None);
+    let name = text(&w.name)
+        .size(12.5)
+        .font(Font { weight: Weight::Bold, ..UI_FONT })
+        .color(ws_colour(w.colour.as_deref()).unwrap_or(p().strong))
+        .wrapping(text::Wrapping::None);
     let standard = w.profile.is_standard();
-    let tag = button(profile_tag(w.profile, standard)).padding(0).on_press(Message::ProfileDialog(w.id)).style(|_, _| button::Style::default());
+    let tag =
+        button(profile_tag(w.profile, standard)).padding(0).on_press(Message::ProfileDialog(w.id)).style(|_, _| button::Style::default());
     let tag = path_tip(tag, format!("Profile: {}. Click to change it.", w.profile.title()));
     let mut left = row![name, tag].spacing(12).align_y(Alignment::Center);
     // Running: started and awake (a sleeping or ended Chat tab, or a stopped one, doesn't count).
@@ -7847,7 +8426,11 @@ fn ws_header(app: &App) -> Option<Element<'_, Message>> {
     let (auto, from) = profile::auto_continue_from(w.profile, w.auto_continue, app.config.auto_continue);
     let from = from.words();
     let flip = profile::auto_continue_flip(w.profile, w.auto_continue, app.config.auto_continue);
-    let auto_label = if centre < 400.0 { format!("↻ {}", if auto { "on" } else { "off" }) } else { format!("↻ Auto-continue: {}", if auto { "on" } else { "off" }) };
+    let auto_label = if centre < 400.0 {
+        format!("↻ {}", if auto { "on" } else { "off" })
+    } else {
+        format!("↻ Auto-continue: {}", if auto { "on" } else { "off" })
+    };
     let auto_button = button(text(auto_label).size(11).font(semibold).wrapping(text::Wrapping::None))
         .padding([2, 8])
         .on_press(Message::WsAutoContinue(w.id, flip))
@@ -7862,7 +8445,10 @@ fn ws_header(app: &App) -> Option<Element<'_, Message>> {
             border: Border { radius: shape().control.into(), ..Border::default() },
             ..button::Style::default()
         });
-    let auto_tip = format!("After a usage limit, this workspace's tabs continue when it resets ({from}). Click to turn it {}.", if auto { "off" } else { "on" });
+    let auto_tip = format!(
+        "After a usage limit, this workspace's tabs continue when it resets ({from}). Click to turn it {}.",
+        if auto { "off" } else { "on" }
+    );
     // Sounds here: the icon shows what they come to; a click opens the picker.
     let (state, why) = sound_state(app, w);
     let (glyph, tint) = match state {
@@ -7870,7 +8456,8 @@ fn ws_header(app: &App) -> Option<Element<'_, Message>> {
         profile::Sounds::Off => (icons::Icon::Muted, p().dim),
         profile::Sounds::Always => (icons::Icon::Loud, p().strong),
     };
-    let sound = button(icons::icon(glyph, 14.0, tint)).padding([3, 6]).on_press(Message::WsSoundMenu(w.id)).style(|_, st| flat(p().panel, st));
+    let sound =
+        button(icons::icon(glyph, 14.0, tint)).padding([3, 6]).on_press(Message::WsSoundMenu(w.id)).style(|_, st| flat(p().panel, st));
     let sound = path_tip(sound, format!("Sounds: {why}. Click to choose."));
     let band = container(row![left, path_tip(auto_button, auto_tip), sound].spacing(8).align_y(Alignment::Center))
         .height(HEADER_H)
@@ -7930,7 +8517,10 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
             let name = text(&w.name).size(13.5).font(bold).color(if open { p().strong } else { p().muted }).wrapping(text::Wrapping::None);
             // Its profile as a coloured icon before the name (its name on hover); a click opens
             // the profile picker.
-            let mark = button(icons::icon(profile_icon(w.profile), 14.0, profile_colour(w.profile))).padding(0).on_press(Message::ProfileDialog(w.id)).style(|_, _| button::Style::default());
+            let mark = button(icons::icon(profile_icon(w.profile), 14.0, profile_colour(w.profile)))
+                .padding(0)
+                .on_press(Message::ProfileDialog(w.id))
+                .style(|_, _| button::Style::default());
             let mark = path_tip(mark, format!("Profile: {}. Click to change it.", w.profile.title()));
             row![mark, name].spacing(6).align_y(Alignment::Center).into()
         }
@@ -7955,23 +8545,33 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
     let mut head_col = column![];
     if open {
         let on = profile::auto_continue(w.profile, w.auto_continue, app.config.auto_continue);
-        let waiting: Vec<i64> = w.tabs.iter().filter_map(|t| app.waits.get(t.id)).filter(|x| !x.off).filter_map(autocontinue::Wait::due).collect();
+        let waiting: Vec<i64> =
+            w.tabs.iter().filter_map(|t| app.waits.get(t.id)).filter(|x| !x.off).filter_map(autocontinue::Wait::due).collect();
         let line = match (on, waiting.iter().min()) {
             (true, Some(&due)) => Some((
-                format!("↻ {} {} waiting · continues {}", waiting.len(), plural(waiting.len(), "tab"), termcode_chat::usage::clock_time(due + termcode_chat::usage::local_offset(due), app.config.clock)),
+                format!(
+                    "↻ {} {} waiting · continues {}",
+                    waiting.len(),
+                    plural(waiting.len(), "tab"),
+                    termcode_chat::usage::clock_time(due + termcode_chat::usage::local_offset(due), app.config.clock)
+                ),
                 p().warn,
             )),
             (true, None) => Some(("↻ Auto-continue on".to_owned(), p().dim)),
             (false, _) => None,
         };
         if let Some((line, color)) = line {
-            head_col = head_col.push(text(line).size(10).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(color).wrapping(text::Wrapping::None));
+            head_col = head_col
+                .push(text(line).size(10).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(color).wrapping(text::Wrapping::None));
         }
     }
     let head_col = head_col.push(name).push(meta_row);
     // A press: a click shows it (on release), a double-click renames it, a drag onto another row
     // moves it there; a right-click opens its menu, as ⋯ does.
-    let head = mouse_area(container(head_col).width(Length::Fill)).on_press(Message::WsPress(w.id)).on_right_press(Message::WorkspaceMenu(w.id)).interaction(iced::mouse::Interaction::Pointer);
+    let head = mouse_area(container(head_col).width(Length::Fill))
+        .on_press(Message::WsPress(w.id))
+        .on_right_press(Message::WorkspaceMenu(w.id))
+        .interaction(iced::mouse::Interaction::Pointer);
     // The ⋯ on hover and on the current row; elsewhere its space stays empty.
     let shows = current || app.hover_ws == Some(w.id);
     let dots = card_button("⋯", shows.then_some(Message::WorkspaceMenu(w.id)));
@@ -8002,7 +8602,10 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
             let needs = app.live(t.id) == Live::NeedsYou;
             // The tab's icon (`>` a shell, ✳ / ◐ Claude idle / working, ↻ waiting for a limit).
             let (glyph, tint) = tab_icon(app, t);
-            let dot = container(text(glyph).size(12).font(Font { weight: Weight::Bold, ..FONT }).color(tint).wrapping(text::Wrapping::None)).width(10).center_x(10);
+            let dot =
+                container(text(glyph).size(12).font(Font { weight: Weight::Bold, ..FONT }).color(tint).wrapping(text::Wrapping::None))
+                    .width(10)
+                    .center_x(10);
             // Rows are muted and turn white on hover; the shown tab is bold on a band across
             // the whole card (throbac: black, as the shown tab in the tab strip; the Claude
             // themes: a wash of the accent). A shell not renamed is its folder; anything else is
@@ -8011,14 +8614,22 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
             let name = tab_name(t, &home);
             let path = (t.name.is_some() || matches!(t.kind, Kind::Claude(_))).then(|| short_path(&t.cwd, &home));
             let label: Element<'a, Message> = match &app.renaming {
-                Some((id, value)) if *id == t.id => {
-                    iced::widget::text_input(&name, value).id(RENAME_ID).on_input(Message::RenameEdit).on_submit(Message::RenameCommit).size(12).font(FONT).padding([0, 4]).style(rename_field).into()
-                }
+                Some((id, value)) if *id == t.id => iced::widget::text_input(&name, value)
+                    .id(RENAME_ID)
+                    .on_input(Message::RenameEdit)
+                    .on_submit(Message::RenameCommit)
+                    .size(12)
+                    .font(FONT)
+                    .padding([0, 4])
+                    .style(rename_field)
+                    .into(),
                 _ => {
                     let room = if needs || t.unread { room - (MARK_SLOT + 6.0) } else { room };
                     let (name, path) = fit_row(&name, path.as_deref(), room);
                     let weight = if active { Weight::Bold } else { Weight::Normal };
-                    let mut r = row![text(name).size(12).font(Font { weight, ..FONT }).wrapping(text::Wrapping::None)].spacing(6).align_y(Alignment::Center);
+                    let mut r = row![text(name).size(12).font(Font { weight, ..FONT }).wrapping(text::Wrapping::None)]
+                        .spacing(6)
+                        .align_y(Alignment::Center);
                     if let Some(path) = path {
                         r = r.push(text(path).size(11).font(FONT).color(p().dim).wrapping(text::Wrapping::None));
                     }
@@ -8043,22 +8654,31 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
             // A tab dragged over this row: a line where it would land (above when it comes from
             // below, else below). The edges are always there, empty, so nothing moves.
             let landing = tab_landing(app, t.id);
-            let edge = move |on: bool| container(Space::new()).width(Length::Fill).height(LANDING_W).style(move |_| if on { fill(p().mark) } else { container::Style::default() });
-            let content = container(line.push(dot).push(label)).padding(iced::Padding { top: 4.5 - LANDING_W, bottom: 4.5 - LANDING_W, left: pad_l, right: pad_r }).width(Length::Fill);
+            let edge = move |on: bool| {
+                container(Space::new())
+                    .width(Length::Fill)
+                    .height(LANDING_W)
+                    .style(move |_| if on { fill(p().mark) } else { container::Style::default() })
+            };
+            let content = container(line.push(dot).push(label))
+                .padding(iced::Padding { top: 4.5 - LANDING_W, bottom: 4.5 - LANDING_W, left: pad_l, right: pad_r })
+                .width(Length::Fill);
             let hover = app.hover_row == Some(t.id);
             // A container, not a button: a press starts a drag, the click (RowClick) comes on a
             // release without moving.
-            let row_box = container(column![edge(landing == Some(true)), content, edge(landing == Some(false))]).width(Length::Fill).style(move |_| container::Style {
-                // throbac: the text alone lights up on hover; the Claude themes add a band. The
-                // shown tab has its band in every theme.
-                background: if active {
-                    Some(Background::Color(if shape().bars { p().bg } else { Color { a: 0.2, ..p().mark } }))
-                } else {
-                    (hover && !shape().bars).then_some(Background::Color(p().hover))
+            let row_box = container(column![edge(landing == Some(true)), content, edge(landing == Some(false))]).width(Length::Fill).style(
+                move |_| container::Style {
+                    // throbac: the text alone lights up on hover; the Claude themes add a band. The
+                    // shown tab has its band in every theme.
+                    background: if active {
+                        Some(Background::Color(if shape().bars { p().bg } else { Color { a: 0.2, ..p().mark } }))
+                    } else {
+                        (hover && !shape().bars).then_some(Background::Color(p().hover))
+                    },
+                    text_color: Some(if hover || active { p().strong } else { p().muted }),
+                    ..Default::default()
                 },
-                text_color: Some(if hover || active { p().strong } else { p().muted }),
-                ..Default::default()
-            });
+            );
             body = body.push(
                 mouse_area(path_tip(row_box, t.cwd.display().to_string()))
                     .on_press(Message::TabPress(t.id, Box::new(Message::RowClick(w.id, i, t.id))))
@@ -8075,7 +8695,8 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
         let t = app.resources.as_ref().and_then(|u| u.workspaces.get(&w.id)).copied();
         let ram = app.ram;
         let label = if stopped > 0 { format!("{running} of {} running", w.tabs.len()) } else { format!("{running} running") };
-        let foot = iced::widget::responsive(move |size| resources::footer(label.clone(), t, ram, size.width)).width(Length::Fill).height(16);
+        let foot =
+            iced::widget::responsive(move |size| resources::footer(label.clone(), t, ram, size.width)).width(Length::Fill).height(16);
         let rule = container(Space::new()).width(Length::Fill).height(1).style(|_| fill(Color { a: 0.6, ..p().border_hi }));
         let id = w.id;
         let foot = mouse_area(column![rule, foot].spacing(4)).on_press(Message::FootPress(id));
@@ -8090,7 +8711,17 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
     let background = move || match colour {
         Some(c) => {
             let (rest, on) = theme::ws_tint_alpha(theme::current());
-            theme::tint(p().panel, c, if current { on } else if hovered { (rest + on) / 2.0 } else { rest })
+            theme::tint(
+                p().panel,
+                c,
+                if current {
+                    on
+                } else if hovered {
+                    (rest + on) / 2.0
+                } else {
+                    rest
+                },
+            )
         }
         None if current => p().current_row,
         None if hovered => p().hover,
@@ -8113,7 +8744,9 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
     let line = || container(Space::new()).width(Length::Fill).height(2).style(|_| fill(p().mark));
     let index = |id: u64| app.store.workspaces.iter().position(|x| x.id == id);
     let landing = match &app.drag {
-        Some(Drag { carry: Carry::Workspace(from), at: Some(_), .. }) if *from != w.id && app.hover_ws == Some(w.id) => index(*from).zip(index(w.id)).map(|(f, t)| f > t),
+        Some(Drag { carry: Carry::Workspace(from), at: Some(_), .. }) if *from != w.id && app.hover_ws == Some(w.id) => {
+            index(*from).zip(index(w.id)).map(|(f, t)| f > t)
+        }
         _ => None,
     };
     let item: Element<'a, Message> = match landing {
@@ -8130,7 +8763,12 @@ fn card_button<'a>(label: &'a str, on: Option<Message>) -> button::Button<'a, Me
     let shown = on.is_some();
     // + in bold; ⋯ regular (bold dots run together into a dash).
     let weight = if label == "+" { Weight::Bold } else { Weight::Normal };
-    let glyph = text(label).size(13).font(Font { weight, ..UI_FONT }).line_height(1.0).align_x(iced::alignment::Horizontal::Center).align_y(iced::alignment::Vertical::Center);
+    let glyph = text(label)
+        .size(13)
+        .font(Font { weight, ..UI_FONT })
+        .line_height(1.0)
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center);
     button(container(glyph).center(20)).padding(0).width(20).height(20).on_press_maybe(on).style(move |_, st| {
         if !shown {
             return button::Style { text_color: Color::TRANSPARENT, ..button::Style::default() };
@@ -8150,7 +8788,11 @@ fn card_button<'a>(label: &'a str, on: Option<Message>) -> button::Button<'a, Me
 fn ws_matches(w: &workspace::Workspace, q: &str, home: &Path) -> bool {
     let q = q.trim().to_lowercase();
     let has = |s: &str| s.to_lowercase().contains(&q);
-    q.is_empty() || has(&w.name) || has(&w.root.to_string_lossy()) || has(&workspace::tilde(&w.root, home)) || w.tabs.iter().any(|t| has(&tab_name(t, home)))
+    q.is_empty()
+        || has(&w.name)
+        || has(&w.root.to_string_lossy())
+        || has(&workspace::tilde(&w.root, home))
+        || w.tabs.iter().any(|t| has(&tab_name(t, home)))
 }
 
 /// The width of a panel tab row's notification dot (needs you, or unread), when it has one.
@@ -8282,9 +8924,9 @@ fn short_path(p: &Path, home: &Path) -> String {
 
 /// `content` with a full path in a tooltip on hover.
 fn path_tip<'a>(content: impl Into<Element<'a, Message>>, full: String) -> Element<'a, Message> {
-    let tip = container(text(full).font(FONT).size(11).color(p().strong).wrapping(text::Wrapping::None))
-        .padding([3, 8])
-        .style(|_| container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..fill(p().element) });
+    let tip = container(text(full).font(FONT).size(11).color(p().strong).wrapping(text::Wrapping::None)).padding([3, 8]).style(|_| {
+        container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..fill(p().element) }
+    });
     iced::widget::tooltip(content, tip, iced::widget::tooltip::Position::Bottom).into()
 }
 
@@ -8316,27 +8958,41 @@ fn chat_tab(t: &workspace::Tab) -> bool {
 
 /// A session tab: alternating shades; the active one black with a white top line and grey sides.
 /// `live`, `icon`, `model`: what the tab is doing, its icon (`tab_icon`), and a Claude tab's model.
-fn tab_button<'a>(i: usize, tab: &'a workspace::Tab, name: String, (active, hovered, landing): (bool, bool, Option<bool>), max_chars: usize, (live, icon, model): (Live, (&'static str, Color), Option<String>), fixed: Option<f32>) -> Element<'a, Message> {
+fn tab_button<'a>(
+    i: usize,
+    tab: &'a workspace::Tab,
+    name: String,
+    (active, hovered, landing): (bool, bool, Option<bool>),
+    max_chars: usize,
+    (live, icon, model): (Live, (&'static str, Color), Option<String>),
+    fixed: Option<f32>,
+) -> Element<'a, Message> {
     let (tab_id, full) = (tab.id, tab.cwd.display().to_string());
-    let bg = if active { p().bg } else if i.is_multiple_of(2) { p().tab_odd } else { p().tab_even };
+    let bg = if active {
+        p().bg
+    } else if i.is_multiple_of(2) {
+        p().tab_odd
+    } else {
+        p().tab_even
+    };
     let fg = if active { p().strong } else { p().muted };
     // Keep the start: a name, a first prompt and "parent/folder" all read from the left.
     let title = ellipsize(&name, max_chars);
     let weight = if active { Weight::Bold } else { Weight::Medium };
     // The × only on the active and the hovered tab; the others keep its space.
     let shows = active || hovered;
-    let close = button(text("×").size(13))
-        .padding([0, 4])
-        .on_press_maybe(shows.then_some(Message::CloseTab(tab.id)))
-        .style(move |_, status| button::Style {
-            text_color: if !shows {
-                Color::TRANSPARENT
-            } else if status == button::Status::Hovered {
-                p().strong
-            } else {
-                fg
-            },
-            ..flat(bg, status)
+    let close =
+        button(text("×").size(13)).padding([0, 4]).on_press_maybe(shows.then_some(Message::CloseTab(tab.id))).style(move |_, status| {
+            button::Style {
+                text_color: if !shows {
+                    Color::TRANSPARENT
+                } else if status == button::Status::Hovered {
+                    p().strong
+                } else {
+                    fg
+                },
+                ..flat(bg, status)
+            }
         });
     // Status after the name: "needs you" as a chip (working shows in the icon, ◐).
     let status: Element<'_, Message> = match live {
@@ -8348,29 +9004,43 @@ fn tab_button<'a>(i: usize, tab: &'a workspace::Tab, name: String, (active, hove
     let dot: Element<'_, Message> = if tab.unread { unread_dot() } else { Space::new().into() };
     let dot = container(dot).width(UNREAD_SLOT).center_x(UNREAD_SLOT);
     let icon = text(icon.0).size(12).font(Font { weight: Weight::Bold, ..FONT }).color(icon.1).wrapping(text::Wrapping::None);
-    let title = row![dot, icon, Space::new().width(5), text(title).size(12).font(Font { weight, ..FONT }).wrapping(text::Wrapping::None)].align_y(Alignment::Center);
+    let title = row![dot, icon, Space::new().width(5), text(title).size(12).font(Font { weight, ..FONT }).wrapping(text::Wrapping::None)]
+        .align_y(Alignment::Center);
     // A fixed-width tab: the title takes the room (clipped), so the status and × stay at its end.
     let title: Element<'_, Message> = if fixed.is_some() { container(title).width(Length::Fill).clip(true).into() } else { title.into() };
     // The model a Claude tab runs, short and in its colour, outside the
     // title's clip so a narrow tab keeps it.
     let chip = model.map(|m| {
         let colour = theme::chat(theme::Slot::Fg, statusline::model_color(&m));
-        Element::from(text(chat::model_short(&m)).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(colour).wrapping(text::Wrapping::None).shaping(text::Shaping::Advanced))
+        Element::from(
+            text(chat::model_short(&m))
+                .size(10.5)
+                .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                .color(colour)
+                .wrapping(text::Wrapping::None)
+                .shaping(text::Shaping::Advanced),
+        )
     });
     let mut parts = vec![title];
     parts.extend(chip);
     parts.extend([status, close.into()]);
     // The padding less the landing edges' 2 px each side (below), so no width changes.
-    let label = iced::widget::Row::with_children(parts)
-        .spacing(8)
-        .align_y(Alignment::Center)
-        .padding(iced::Padding { left: 14.0 - UNREAD_SLOT - LANDING_W, right: 6.0 - LANDING_W, ..Default::default() });
+    let label = iced::widget::Row::with_children(parts).spacing(8).align_y(Alignment::Center).padding(iced::Padding {
+        left: 14.0 - UNREAD_SLOT - LANDING_W,
+        right: 6.0 - LANDING_W,
+        ..Default::default()
+    });
     let top = container(Space::new()).width(Length::Fill).height(2).style(move |_| fill(if active { p().mark } else { bg }));
     // Clear of the rounded top corners (none in throbac).
     let top = container(top).padding([0.0, shape().control]);
     // A tab dragged over this one: a line at the edge where it would land (left when it comes
     // from the right, else right). The edges are always there, empty, so nothing moves.
-    let edge = move |on: bool| container(Space::new()).width(LANDING_W).height(Length::Fill).style(move |_| if on { fill(p().mark) } else { container::Style::default() });
+    let edge = move |on: bool| {
+        container(Space::new())
+            .width(LANDING_W)
+            .height(Length::Fill)
+            .style(move |_| if on { fill(p().mark) } else { container::Style::default() })
+    };
     let width = if fixed.is_some() { Length::Fill } else { Length::Shrink };
     let label = container(label).width(width).height(Length::Fill).align_y(Alignment::Center);
     let body = column![top, row![edge(landing == Some(true)), label, edge(landing == Some(false))].height(Length::Fill)].width(width);
@@ -8379,7 +9049,11 @@ fn tab_button<'a>(i: usize, tab: &'a workspace::Tab, name: String, (active, hove
     let tab = container(body).width(fixed.map_or(Length::Shrink, Length::Fixed)).height(Length::Fill).style(move |_| container::Style {
         background: Some(Background::Color(bg)),
         text_color: Some(if hovered { p().strong } else { fg }),
-        border: Border { color: if active { p().tab_edge } else { bg }, width: if active { 1.0 } else { 0.0 }, radius: iced::border::top(shape().control) },
+        border: Border {
+            color: if active { p().tab_edge } else { bg },
+            width: if active { 1.0 } else { 0.0 },
+            radius: iced::border::top(shape().control),
+        },
         ..Default::default()
     });
     mouse_area(path_tip(tab, full))
@@ -8404,20 +9078,25 @@ fn tab_strip(app: &App, width: f32) -> Element<'_, Message> {
     let models: Vec<Option<String>> = shown.iter().map(|t| app.tab_model(t)).collect();
     // The status slot ("working", "needs you") and the model chip; a tab waiting for a usage
     // limit shows it in its icon (↻), not here.
-    let status_w = |i: usize| (if app.live(shown[i].id) == Live::NeedsYou { TAB_STATUS_PX } else { 0.0 }) + if models[i].is_some() { MODEL_CHIP_PX } else { 0.0 };
+    let status_w = |i: usize| {
+        (if app.live(shown[i].id) == Live::NeedsYou { TAB_STATUS_PX } else { 0.0 }) + if models[i].is_some() { MODEL_CHIP_PX } else { 0.0 }
+    };
     let room = width - NEW_TAB_PX;
     let home = modal::home();
     let names: Vec<String> = shown.iter().map(|t| tab_name(t, &home)).collect();
     let width = |i: usize, chars: usize| names[i].chars().count().min(chars) as f32 * TAB_CHAR_PX + TAB_CHROME_PX + status_w(i) + 1.0;
     // The longest titles (up to TAB_TITLE_CHARS) with which tabs `range` fit in `space`.
-    let widest = |range: std::ops::Range<usize>, space: f32| (TAB_MIN_CHARS..=TAB_TITLE_CHARS).rev().find(|&c| range.clone().map(|i| width(i, c)).sum::<f32>() <= space);
+    let widest = |range: std::ops::Range<usize>, space: f32| {
+        (TAB_MIN_CHARS..=TAB_TITLE_CHARS).rev().find(|&c| range.clone().map(|i| width(i, c)).sum::<f32>() <= space)
+    };
     // Crowded: each shown tab gets its minimum (status included) plus an even share of what's
     // left, as a fixed width, so the tabs end exactly at "▾ N".
     let (first, count, max_chars, extra) = match widest(0..shown.len(), room) {
         Some(c) => (0, shown.len(), c, None),
         None => {
             // Fixed widths are exact, so the minimum is the title's room plus the measured chrome.
-            let mins: Vec<f32> = (0..shown.len()).map(|i| TAB_MIN_CHARS as f32 * TAB_CHAR_PX + TAB_FIXED_CHROME_PX + status_w(i) + 1.0).collect();
+            let mins: Vec<f32> =
+                (0..shown.len()).map(|i| TAB_MIN_CHARS as f32 * TAB_CHAR_PX + TAB_FIXED_CHROME_PX + status_w(i) + 1.0).collect();
             // All of them at their minimum: no "▾ N", so its room is theirs too.
             let avail = if mins.iter().sum::<f32>() <= room { room } else { room - TAB_LIST_PX };
             let active = shown.iter().position(|t| Some(t.id) == app.shown);
@@ -8430,7 +9109,13 @@ fn tab_strip(app: &App, width: f32) -> Element<'_, Message> {
     app.tab_first.set(first);
     app.tab_count.set(count);
     // A divider between two tabs (the 1 px each tab's width counts), short of the row's edges.
-    let divider = || Element::from(container(container(Space::new()).width(1).height(Length::Fill).style(|_| fill(p().border_hi))).padding([8, 0]).height(Length::Fill));
+    let divider = || {
+        Element::from(
+            container(container(Space::new()).width(1).height(Length::Fill).style(|_| fill(p().border_hi)))
+                .padding([8, 0])
+                .height(Length::Fill),
+        )
+    };
     let tabs = row(shown.iter().enumerate().skip(first).take(count).flat_map(|(i, t)| {
         // A fixed width: the title gets what its padding, × and status leave.
         let (fixed, chars) = match &extra {
@@ -8440,7 +9125,15 @@ fn tab_strip(app: &App, width: f32) -> Element<'_, Message> {
             }
             None => (None, max_chars),
         };
-        let b = tab_button(i, t, names[i].clone(), (Some(t.id) == app.shown, app.hover_tab == Some(t.id), tab_landing(app, t.id)), chars, (app.live(t.id), tab_icon(app, t), models[i].clone()), fixed);
+        let b = tab_button(
+            i,
+            t,
+            names[i].clone(),
+            (Some(t.id) == app.shown, app.hover_tab == Some(t.id), tab_landing(app, t.id)),
+            chars,
+            (app.live(t.id), tab_icon(app, t), models[i].clone()),
+            fixed,
+        );
         if i == first { vec![b] } else { vec![divider(), b] }
     }))
     .height(Length::Fill);
@@ -8456,11 +9149,15 @@ fn tab_strip(app: &App, width: f32) -> Element<'_, Message> {
         row![container(row![tabs, new_tab].height(Length::Fill)).width(Length::Fill).height(Length::Fill).clip(true)]
     } else {
         let hidden = shown.len() - count;
-        let list = button(container(text(format!("▾ {hidden}")).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().muted)).height(Length::Fill).align_y(iced::alignment::Vertical::Center))
-            .padding([0, 10])
-            .height(Length::Fill)
-            .on_press(Message::TabList)
-            .style(|_, status| flat(p().panel, status));
+        let list = button(
+            container(text(format!("▾ {hidden}")).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().muted))
+                .height(Length::Fill)
+                .align_y(iced::alignment::Vertical::Center),
+        )
+        .padding([0, 10])
+        .height(Length::Fill)
+        .on_press(Message::TabList)
+        .style(|_, status| flat(p().panel, status));
         row![container(tabs).width(Length::Fill).height(Length::Fill).clip(true), list, new_tab]
     };
     tab_row.height(Length::Fill).into()
@@ -8603,7 +9300,8 @@ fn shell_path() {
         log::warn!("app", "shell PATH: {} gave none, PATH left as it is", shell.to_string_lossy());
         return;
     };
-    let added = std::env::split_paths(&found).count().saturating_sub(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).count());
+    let added =
+        std::env::split_paths(&found).count().saturating_sub(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).count());
     log::info!("app", "shell PATH: from {} in {} ms, {added} folders added", shell.to_string_lossy(), started.elapsed().as_millis());
     // SAFETY: no other threads exist yet.
     unsafe { std::env::set_var("PATH", found) };
@@ -8685,7 +9383,8 @@ fn main() {
     let n: usize = std::env::var(ATTEMPT_VAR).ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let user_override = n == 0 && gpu::USER_VARS.iter().any(|v| std::env::var_os(v).is_some());
     // Windows: one attempt, as is: wgpu's own choice (DX12, else Vulkan or GL), or the user's.
-    let plan = if cfg!(windows) { gpu::attempts(None, true) } else { gpu::attempts(gpu::display_icd(Path::new("/sys/class/drm")), user_override) };
+    let plan =
+        if cfg!(windows) { gpu::attempts(None, true) } else { gpu::attempts(gpu::display_icd(Path::new("/sys/class/drm")), user_override) };
     let Some(attempt) = plan.get(n).cloned() else { gpu_failed(&plan) };
     for (k, v) in &attempt {
         // SAFETY: no other threads exist yet.
@@ -8852,7 +9551,15 @@ fn add_assets(app: &mut App, id: u64, found: Vec<(PathBuf, &'static str)>, cwd: 
         .map(|(path, from)| {
             let name = path.strip_prefix(cwd).unwrap_or(&path).to_string_lossy().into_owned();
             let extra = [("from".to_owned(), serde_json::Value::from(from))].into_iter().collect();
-            Asset { kind: termcode_chat::assets::kind(&path), source: Source::Path(path), name, tab: String::new(), origin: Default::default(), time: 0, extra }
+            Asset {
+                kind: termcode_chat::assets::kind(&path),
+                source: Source::Path(path),
+                name,
+                tab: String::new(),
+                origin: Default::default(),
+                time: 0,
+                extra,
+            }
         })
         .collect();
     push_assets(app, id, assets);
@@ -8900,7 +9607,9 @@ fn pinned_items(targets: impl Iterator<Item = termcode_chat::sidebar::Target>, i
     targets
         .filter_map(|t| match t {
             Target::Index(i) => (i < items.len()).then_some(i),
-            Target::Uuid(u) => items.iter().position(|it| matches!(it, termcode_core::conversation::Item::User { uuid: Some(x), .. } if *x == u)),
+            Target::Uuid(u) => {
+                items.iter().position(|it| matches!(it, termcode_core::conversation::Item::User { uuid: Some(x), .. } if *x == u))
+            }
         })
         .collect()
 }
@@ -8960,7 +9669,8 @@ fn open_action(app: &mut App, a: termcode_chat::open::Action) -> Task<Message> {
                     return app.toasts.push("Open a workspace first", "Neovim opens in a new shell tab of the current workspace.", false);
                 };
                 app.save();
-                let line = std::iter::once("nvim".to_owned()).chain(l.args.iter().map(|a| terminal::shell_quote(a))).collect::<Vec<_>>().join(" ");
+                let line =
+                    std::iter::once("nvim".to_owned()).chain(l.args.iter().map(|a| terminal::shell_quote(a))).collect::<Vec<_>>().join(" ");
                 if let Some(t) = app.tabs.iter().find(|t| t.id == id).and_then(Tab::term) {
                     t.input(format!("{line}\r").as_bytes());
                 }
@@ -8984,8 +9694,9 @@ fn settings_ctx<R>(app: &App, f: impl FnOnce(&settings::Ctx) -> R) -> R {
         Body::Chat(s) => Some(s),
         Body::Term(_) => None,
     });
-    let models: Vec<(String, String)> =
-        session.map(|s| s.chat.models.iter().filter(|m| m.value != "default").map(|m| (m.id.clone(), m.name.clone())).collect()).unwrap_or_default();
+    let models: Vec<(String, String)> = session
+        .map(|s| s.chat.models.iter().filter(|m| m.value != "default").map(|m| (m.id.clone(), m.name.clone())).collect())
+        .unwrap_or_default();
     let ctx = settings::Ctx {
         config: &app.config,
         statusline: &app.statusline,
@@ -9147,11 +9858,18 @@ fn settings_effect(app: &mut App, e: settings::Effect) -> Task<Message> {
                 (argv[0].clone(), argv[1..].to_vec())
             };
             let launch = workspace::Launch { program: Some(program), args, cwd: modal::home(), ..Default::default() };
-            let note = format!("throbac's layout for Native tabs ({}). Changes apply to tabs within seconds.", workspace::tilde(&layout, &modal::home()));
+            let note = format!(
+                "throbac's layout for Native tabs ({}). Changes apply to tabs within seconds.",
+                workspace::tilde(&layout, &modal::home())
+            );
             app.open_popup_with(app.shown.unwrap_or(0), "ccstatusline".to_owned(), note, launch)
         }
         Effect::ResetLine => match relay::reset_layout() {
-            Ok(_) => app.toasts.push("Status line reset", "Native tabs use throbac's default ccstatusline layout again (the old one is kept as ccstatusline.json.bak).", false),
+            Ok(_) => app.toasts.push(
+                "Status line reset",
+                "Native tabs use throbac's default ccstatusline layout again (the old one is kept as ccstatusline.json.bak).",
+                false,
+            ),
             Err(e) => {
                 log::warn!("config", "couldn't reset the status line: {e}");
                 app.toasts.push("Couldn't reset the status line", e.to_string(), true)
@@ -9197,7 +9915,11 @@ fn assets_dir(app: &App) -> PathBuf {
 
 /// The panels' read-only inputs.
 fn panels_ctx(app: &App) -> panels::Ctx {
-    let dialog = app.confirm.is_some() || app.new_ws.is_some() || app.profile_dialog.is_some() || app.settings.is_some() || app.md.as_ref().is_some_and(panels::MdPanel::asking);
+    let dialog = app.confirm.is_some()
+        || app.new_ws.is_some()
+        || app.profile_dialog.is_some()
+        || app.settings.is_some()
+        || app.md.as_ref().is_some_and(panels::MdPanel::asking);
     panels::Ctx { scale: app.os_scale * app.zoom, keys: !dialog, editor: app.config.editor }
 }
 
@@ -9233,7 +9955,8 @@ fn open_panel(app: &mut App, a: termcode_chat::open::Action) -> Task<Message> {
 /// opened to write in.
 fn new_note(app: &mut App) -> Task<Message> {
     use termcode_chat::sidebar::{self, Entry, Note, Origin};
-    let origin = app.shown.and_then(|id| pin_origin(app, id)).unwrap_or(Origin { workspace: app.store.current.unwrap_or(0), ..Origin::default() });
+    let origin =
+        app.shown.and_then(|id| pin_origin(app, id)).unwrap_or(Origin { workspace: app.store.current.unwrap_or(0), ..Origin::default() });
     let tab = app.shown.map(|id| app.title(id)).unwrap_or_default();
     let id = match termcode_chat::notes::create(&notes_dir(app)) {
         Ok(id) => id,
@@ -9335,9 +10058,12 @@ fn note_field(app: &mut App, id: &str, key: &str, value: serde_json::Value) -> T
 
 #[cfg(test)]
 mod tests {
+    use super::{
+        Key, Named, asset_path, ellipsize, fit_row, foreground_group, pinned_items, resume_query, short_path, strip_status,
+        strip_user_host, tab_name, tab_window, turn_title, typed, ws_matches,
+    };
     #[cfg(unix)]
     use super::{parse_picked, zenity_save_args};
-    use super::{Key, Named, asset_path, ellipsize, fit_row, foreground_group, pinned_items, resume_query, short_path, strip_status, strip_user_host, tab_name, tab_window, turn_title, typed, ws_matches};
 
     /// The shell's PATH comes first (what its start-up files printed is skipped), then the
     /// folders only throbac had; no marker or an empty PATH gives none.
@@ -9406,7 +10132,19 @@ mod tests {
         let a = s.create(std::path::Path::new("/a"), None);
         let facts = WsMenuFacts { index: 0, count: 2, current: true, running: false, auto_global: true, sound: "on, as Settings" };
         let m = ws_menu(s.get(a).unwrap(), &facts);
-        let open = ["[swatches 2]", "Switch to", OPEN_FOLDER, "Profile…", "Sound…", "Auto-continue here", "Terminate all in this workspace…", "Rename…", "Close workspace", "—", "Delete workspace…"];
+        let open = [
+            "[swatches 2]",
+            "Switch to",
+            OPEN_FOLDER,
+            "Profile…",
+            "Sound…",
+            "Auto-continue here",
+            "Terminate all in this workspace…",
+            "Rename…",
+            "Close workspace",
+            "—",
+            "Delete workspace…",
+        ];
         assert_eq!(menu_words(&m), open);
         // The first is at the top: no Move up; Move down there is.
         let Entry::Bar { swatches, buttons } = &m[0] else { panic!("the bar first") };
@@ -9420,7 +10158,8 @@ mod tests {
         assert!(matches!(buttons[0].1, Some(Message::MoveWorkspace(_, 0))) && buttons[1].1.is_none());
         // Closed: Reopen, no switch or Close; Rename… still just before the line.
         s.close(a);
-        let m = ws_menu(s.get(a).unwrap(), &WsMenuFacts { index: 0, count: 2, current: false, running: false, auto_global: true, sound: "" });
+        let m =
+            ws_menu(s.get(a).unwrap(), &WsMenuFacts { index: 0, count: 2, current: false, running: false, auto_global: true, sound: "" });
         assert_eq!(menu_words(&m), ["[swatches 2]", "Reopen", OPEN_FOLDER, "Profile…", "Sound…", "Rename…", "—", "Delete workspace…"]);
     }
 
@@ -9486,7 +10225,8 @@ mod tests {
     fn pins_past_the_end_mark_nothing() {
         use termcode_chat::sidebar::Target;
         use termcode_core::conversation::Item;
-        let items = vec![Item::User { text: "a".into(), images: 0, uuid: Some("u1".into()) }, Item::Assistant { text: "b".into(), done: true }];
+        let items =
+            vec![Item::User { text: "a".into(), images: 0, uuid: Some("u1".into()) }, Item::Assistant { text: "b".into(), done: true }];
         let targets = || [Target::Index(1), Target::Index(7), Target::Uuid("u1".into()), Target::Uuid("gone".into())].into_iter();
         assert_eq!(pinned_items(targets(), &items), [1, 0]);
         assert!(pinned_items(targets(), &[]).is_empty());
@@ -9513,7 +10253,10 @@ mod tests {
     fn tab_names_and_short_paths() {
         let home = Path::new("/home/user");
         // Claude Code's state mark leaves the title (the icon shows it).
-        assert_eq!((strip_status("✳ Price check"), strip_status("◐ fixing tests"), strip_status("plain"), strip_status("✳")), ("Price check", "fixing tests", "plain", ""));
+        assert_eq!(
+            (strip_status("✳ Price check"), strip_status("◐ fixing tests"), strip_status("plain"), strip_status("✳")),
+            ("Price check", "fixing tests", "plain", "")
+        );
         assert_eq!(short_path(Path::new("/home/user"), home), "~");
         assert_eq!(short_path(Path::new("/home/user/code"), home), "~/code");
         assert_eq!(short_path(Path::new("/home/user/code/throbac"), home), "~/code/throbac");
@@ -9527,9 +10270,13 @@ mod tests {
         let ws = store.create(Path::new("/srv/work/Projects/throbac"), None);
         // A new workspace starts with a Claude tab; a shell tab is named by its folder.
         let shell = store.add_tab(ws, false, Path::new("/srv/work/Projects/throbac")).unwrap();
-        let named = |store: &termcode_core::workspace::Store| tab_name(store.get(ws).unwrap().tabs.iter().find(|t| t.id == shell).unwrap(), home);
+        let named =
+            |store: &termcode_core::workspace::Store| tab_name(store.get(ws).unwrap().tabs.iter().find(|t| t.id == shell).unwrap(), home);
         assert_eq!(named(&store), "Projects/throbac", "parent and folder, read from the start");
-        assert_eq!((ellipsize("Fix the decoder panic", 9), ellipsize("short", 9), ellipsize("Projects/throbac", 12)), ("Fix the…".to_owned(), "short".to_owned(), "Projects/th…".to_owned()));
+        assert_eq!(
+            (ellipsize("Fix the decoder panic", 9), ellipsize("short", 9), ellipsize("Projects/throbac", 12)),
+            ("Fix the…".to_owned(), "short".to_owned(), "Projects/th…".to_owned())
+        );
         store.rename_tab(shell, "server");
         assert_eq!(named(&store), "server");
         let claude = store.add_tab(ws, true, Path::new("/home/user/x")).unwrap();
@@ -9579,7 +10326,17 @@ mod tests {
     fn zenity_save_dialog() {
         let args = zenity_save_args("Save it", std::path::Path::new("/home/user/Pictures/my shot-marked.png"), ("PNG image", "*.png"));
         let args: Vec<String> = args.into_iter().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(args, ["--file-selection", "--save", "--confirm-overwrite", "--title=Save it", "--filename=/home/user/Pictures/my shot-marked.png", "--file-filter=PNG image | *.png"]);
+        assert_eq!(
+            args,
+            [
+                "--file-selection",
+                "--save",
+                "--confirm-overwrite",
+                "--title=Save it",
+                "--filename=/home/user/Pictures/my shot-marked.png",
+                "--file-filter=PNG image | *.png"
+            ]
+        );
     }
 
     /// Workspace search: name, folder (full or "~") and tab names, in any case; blank matches all.
@@ -9619,7 +10376,11 @@ mod tests {
         let mut store = termcode_core::workspace::Store::default();
         let ws = store.create(Path::new("/w/root"), None);
         let tab = store.add_tab(ws, false, Path::new("/w/root/sub")).unwrap();
-        let at = |p: &str, tab_id, workspace| Asset { source: Source::Path(p.into()), origin: Origin { tab_id, session_id: None, workspace }, ..Asset::image(String::new(), String::new(), "") };
+        let at = |p: &str, tab_id, workspace| Asset {
+            source: Source::Path(p.into()),
+            origin: Origin { tab_id, session_id: None, workspace },
+            ..Asset::image(String::new(), String::new(), "")
+        };
         assert_eq!(asset_path(&store, &at("/abs/a.png", None, 0)), Some(PathBuf::from("/abs/a.png")));
         assert_eq!(asset_path(&store, &at("Cargo.toml", Some(tab), ws)), Some(PathBuf::from("/w/root/sub/Cargo.toml")));
         assert_eq!(asset_path(&store, &at("Cargo.toml", Some(999), ws)), Some(PathBuf::from("/w/root/Cargo.toml")));

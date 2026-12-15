@@ -38,10 +38,22 @@ struct Set {
 // Black theme: red, green and blue/lavender from its meaning colours,
 // dim grey for bright black; the rest picked to match, all high contrast on #000.
 const ANSI: [Rgb; 16] = [
-    rgb(0x1c1c1c), rgb(0xff6b80), rgb(0x4eba65), rgb(0xffc107),
-    rgb(0xb1b9f9), rgb(0xc38bff), rgb(0x5fd7d7), rgb(0xe4e4e4),
-    rgb(0x999999), rgb(0xff8c9c), rgb(0x6fd486), rgb(0xffd54f),
-    rgb(0xcdd3ff), rgb(0xd6b0ff), rgb(0x8ee8e8), rgb(0xffffff),
+    rgb(0x1c1c1c),
+    rgb(0xff6b80),
+    rgb(0x4eba65),
+    rgb(0xffc107),
+    rgb(0xb1b9f9),
+    rgb(0xc38bff),
+    rgb(0x5fd7d7),
+    rgb(0xe4e4e4),
+    rgb(0x999999),
+    rgb(0xff8c9c),
+    rgb(0x6fd486),
+    rgb(0xffd54f),
+    rgb(0xcdd3ff),
+    rgb(0xd6b0ff),
+    rgb(0x8ee8e8),
+    rgb(0xffffff),
 ];
 
 const BLACK: Set = Set { ansi: ANSI, foreground: rgb(0xe4e4e4), background: rgb(0x000000), cursor: rgb(0xffffff) };
@@ -50,10 +62,22 @@ const BLACK: Set = Set { ansi: ANSI, foreground: rgb(0xe4e4e4), background: rgb(
 // backgrounds); the bright ones a little lighter, 3.5:1 or more except bright white.
 const LIGHT: Set = Set {
     ansi: [
-        rgb(0x1f1e1d), rgb(0xb53333), rgb(0x2b7243), rgb(0x895c00),
-        rgb(0x2563ae), rgb(0x8e3fa0), rgb(0x1b6e72), rgb(0xb4b2a9),
-        rgb(0x85837b), rgb(0xc94545), rgb(0x3a8a55), rgb(0xa87400),
-        rgb(0x3b78c4), rgb(0xa452b8), rgb(0x24878b), rgb(0xffffff),
+        rgb(0x1f1e1d),
+        rgb(0xb53333),
+        rgb(0x2b7243),
+        rgb(0x895c00),
+        rgb(0x2563ae),
+        rgb(0x8e3fa0),
+        rgb(0x1b6e72),
+        rgb(0xb4b2a9),
+        rgb(0x85837b),
+        rgb(0xc94545),
+        rgb(0x3a8a55),
+        rgb(0xa87400),
+        rgb(0x3b78c4),
+        rgb(0xa452b8),
+        rgb(0x24878b),
+        rgb(0xffffff),
     ],
     foreground: rgb(0x3d3d3a),
     background: rgb(0xfaf9f5),

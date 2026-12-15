@@ -40,20 +40,13 @@ fn url(u: &str) -> Action {
     let ok = (u.starts_with("https://") || u.starts_with("http://"))
         && u.len() > "http://".len()
         && !u.chars().any(|c| c.is_whitespace() || c.is_control());
-    if ok {
-        Action::Url(u.to_owned())
-    } else {
-        Action::Refused(format!("Only http and https links open: {u}"))
-    }
+    if ok { Action::Url(u.to_owned()) } else { Action::Refused(format!("Only http and https links open: {u}")) }
 }
 
 /// `path`, `path:line` or `path:line:col`, with `~` and relative paths resolved.
 pub fn path_action(target: &str, cwd: &Path) -> Action {
     let resolve = |p: &str| -> PathBuf {
-        let p = match p
-            .strip_prefix("~/")
-            .or(if p == "~" { Some("") } else { None })
-        {
+        let p = match p.strip_prefix("~/").or(if p == "~" { Some("") } else { None }) {
             Some(rest) => termcode_core::platform::home().map_or(PathBuf::from(p), |h| h.join(rest)),
             None => PathBuf::from(p),
         };
@@ -85,22 +78,158 @@ const MARKDOWN: &[&str] = &["md", "markdown", "mdx"];
 
 /// Text the viewer shows as it is, by extension (lower case).
 const TEXT: &[&str] = &[
-    "txt", "text", "log", "json", "jsonl", "ndjson", "json5", "toml", "yaml", "yml", "ini", "cfg", "conf",
-    "config", "properties", "env", "example", "sample", "csv", "tsv", "xml", "xsd", "html", "htm", "xhtml", "css",
-    "scss", "sass", "less", "js", "mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx", "vue", "svelte", "rs", "py", "pyi",
-    "sh", "bash", "zsh", "fish", "ps1", "psm1", "bat", "cmd", "go", "java", "kt", "kts", "scala", "groovy", "gradle",
-    "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "m", "mm", "cs", "fs", "swift", "dart", "rb", "php", "pl", "pm",
-    "lua", "r", "jl", "zig", "nim", "ex", "exs", "erl", "hrl", "hs", "ml", "mli", "clj", "cljs", "el", "vim", "sql",
-    "graphql", "gql", "proto", "tf", "hcl", "nix", "cmake", "mk", "make", "dockerfile", "lock", "diff", "patch",
-    "rst", "adoc", "asciidoc", "org", "tex", "bib", "srt", "vtt", "gitignore", "gitattributes", "editorconfig",
+    "txt",
+    "text",
+    "log",
+    "json",
+    "jsonl",
+    "ndjson",
+    "json5",
+    "toml",
+    "yaml",
+    "yml",
+    "ini",
+    "cfg",
+    "conf",
+    "config",
+    "properties",
+    "env",
+    "example",
+    "sample",
+    "csv",
+    "tsv",
+    "xml",
+    "xsd",
+    "html",
+    "htm",
+    "xhtml",
+    "css",
+    "scss",
+    "sass",
+    "less",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "mts",
+    "cts",
+    "jsx",
+    "tsx",
+    "vue",
+    "svelte",
+    "rs",
+    "py",
+    "pyi",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "ps1",
+    "psm1",
+    "bat",
+    "cmd",
+    "go",
+    "java",
+    "kt",
+    "kts",
+    "scala",
+    "groovy",
+    "gradle",
+    "c",
+    "h",
+    "cpp",
+    "cc",
+    "cxx",
+    "hpp",
+    "hh",
+    "hxx",
+    "m",
+    "mm",
+    "cs",
+    "fs",
+    "swift",
+    "dart",
+    "rb",
+    "php",
+    "pl",
+    "pm",
+    "lua",
+    "r",
+    "jl",
+    "zig",
+    "nim",
+    "ex",
+    "exs",
+    "erl",
+    "hrl",
+    "hs",
+    "ml",
+    "mli",
+    "clj",
+    "cljs",
+    "el",
+    "vim",
+    "sql",
+    "graphql",
+    "gql",
+    "proto",
+    "tf",
+    "hcl",
+    "nix",
+    "cmake",
+    "mk",
+    "make",
+    "dockerfile",
+    "lock",
+    "diff",
+    "patch",
+    "rst",
+    "adoc",
+    "asciidoc",
+    "org",
+    "tex",
+    "bib",
+    "srt",
+    "vtt",
+    "gitignore",
+    "gitattributes",
+    "editorconfig",
 ];
 
 /// Text the viewer shows, by file name (lower case), whatever their extension says.
 const TEXT_NAMES: &[&str] = &[
-    "readme", "license", "licence", "copying", "authors", "contributors", "changelog", "changes", "notice", "todo",
-    "makefile", "gnumakefile", "dockerfile", "containerfile", "gemfile", "rakefile", "procfile", "vagrantfile",
-    "justfile", "brewfile", "jenkinsfile", "codeowners", ".gitignore", ".gitattributes", ".gitmodules",
-    ".editorconfig", ".dockerignore", ".npmrc", ".nvmrc", ".prettierrc", ".eslintrc", ".env.example",
+    "readme",
+    "license",
+    "licence",
+    "copying",
+    "authors",
+    "contributors",
+    "changelog",
+    "changes",
+    "notice",
+    "todo",
+    "makefile",
+    "gnumakefile",
+    "dockerfile",
+    "containerfile",
+    "gemfile",
+    "rakefile",
+    "procfile",
+    "vagrantfile",
+    "justfile",
+    "brewfile",
+    "jenkinsfile",
+    "codeowners",
+    ".gitignore",
+    ".gitattributes",
+    ".gitmodules",
+    ".editorconfig",
+    ".dockerignore",
+    ".npmrc",
+    ".nvmrc",
+    ".prettierrc",
+    ".eslintrc",
+    ".env.example",
 ];
 
 fn lower_ext(p: &Path) -> String {
@@ -117,10 +246,7 @@ pub fn is_markdown(p: &Path) -> bool {
 pub fn viewable(p: &Path) -> bool {
     let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let ext = lower_ext(p);
-    is_markdown(p)
-        || TEXT.contains(&ext.as_str())
-        || TEXT_NAMES.contains(&name.as_str())
-        || (ext.is_empty() && crate::doc::looks_text(p))
+    is_markdown(p) || TEXT.contains(&ext.as_str()) || TEXT_NAMES.contains(&name.as_str()) || (ext.is_empty() && crate::doc::looks_text(p))
 }
 
 /// "a.rs:12:3" → ("a.rs", Some(12)); no trailing number → (target, None).
@@ -136,8 +262,7 @@ fn split_line(target: &str) -> (&str, Option<u32>) {
 
 /// "x:12" → ("x", "12").
 fn strip_num(s: &str) -> Option<(&str, &str)> {
-    s.rsplit_once(':')
-        .filter(|(p, n)| !p.is_empty() && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    s.rsplit_once(':').filter(|(p, n)| !p.is_empty() && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// `file://` URI for a path: every byte outside A–Z a–z 0–9 - . _ ~ / percent-encoded (so the
@@ -213,17 +338,11 @@ pub fn commands(a: &Action) -> Vec<Vec<String>> {
         Action::Reveal(p) => {
             let mut c = fm("ShowItems", &file_uri(p));
             if let Some(parent) = p.parent() {
-                c.extend(
-                    commands(&Action::Folder(parent.to_path_buf()))
-                        .into_iter()
-                        .skip(2),
-                );
+                c.extend(commands(&Action::Folder(parent.to_path_buf())).into_iter().skip(2));
             }
             c
         }
-        Action::View(_) | Action::Peek(..) | Action::Editor(..) | Action::Refused(_) => {
-            Vec::new()
-        }
+        Action::View(_) | Action::Peek(..) | Action::Editor(..) | Action::Refused(_) => Vec::new(),
     }
 }
 
@@ -280,53 +399,38 @@ pub struct Launch {
 /// `program.exe`, else `program.cmd` in each folder (VS Code's `code` is a `.cmd`; the bare
 /// `code` beside it is a sh script Windows can't start).
 pub fn find_in(path_var: &std::ffi::OsStr, program: &str) -> Option<PathBuf> {
-    let names: Vec<String> = if cfg!(windows) {
-        vec![format!("{program}.exe"), format!("{program}.cmd")]
-    } else {
-        vec![program.to_owned()]
-    };
-    std::env::split_paths(path_var)
-        .flat_map(|d| names.iter().map(move |n| d.join(n)))
-        .find(|p| {
-            let Ok(m) = std::fs::metadata(p) else {
-                return false;
-            };
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                m.is_file() && m.permissions().mode() & 0o111 != 0
-            }
-            #[cfg(not(unix))]
-            {
-                m.is_file()
-            }
-        })
+    let names: Vec<String> =
+        if cfg!(windows) { vec![format!("{program}.exe"), format!("{program}.cmd")] } else { vec![program.to_owned()] };
+    std::env::split_paths(path_var).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| {
+        let Ok(m) = std::fs::metadata(p) else {
+            return false;
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            m.is_file() && m.permissions().mode() & 0o111 != 0
+        }
+        #[cfg(not(unix))]
+        {
+            m.is_file()
+        }
+    })
 }
 
 /// The editor to open `file` at `line` with: the setting, else the first of code, zed, nvim on
 /// PATH. `Err` is the toast text; there is no fallback to xdg-open.
 pub fn editor_launch(setting: Option<Editor>, file: &Path, line: u32) -> Result<Launch, String> {
-    editor_launch_in(
-        &std::env::var_os("PATH").unwrap_or_default(),
-        setting,
-        file,
-        line,
-    )
+    editor_launch_in(&std::env::var_os("PATH").unwrap_or_default(), setting, file, line)
 }
 
-fn editor_launch_in(
-    path_var: &std::ffi::OsStr,
-    setting: Option<Editor>,
-    file: &Path,
-    line: u32,
-) -> Result<Launch, String> {
+fn editor_launch_in(path_var: &std::ffi::OsStr, setting: Option<Editor>, file: &Path, line: u32) -> Result<Launch, String> {
     let found = |e: Editor| find_in(path_var, e.key()).map(|p| (e, p));
     let (editor, program) = match setting {
-        Some(e) => found(e)
-            .ok_or_else(|| format!("{} not found. Choose another editor in Settings.", e.title()))?,
-        None => Editor::ALL.into_iter().find_map(found).ok_or_else(|| {
-            "No editor found (code, zed or nvim). Choose one in Settings.".to_owned()
-        })?,
+        Some(e) => found(e).ok_or_else(|| format!("{} not found. Choose another editor in Settings.", e.title()))?,
+        None => Editor::ALL
+            .into_iter()
+            .find_map(found)
+            .ok_or_else(|| "No editor found (code, zed or nvim). Choose one in Settings.".to_owned())?,
     };
     let f = file.to_string_lossy();
     let line = line.max(1);
@@ -335,16 +439,8 @@ fn editor_launch_in(
         Editor::Zed => vec![format!("{f}:{line}")],
         Editor::Nvim => vec![format!("+{line}"), f.into_owned()],
     };
-    let cwd = file
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .map_or_else(|| PathBuf::from("/"), Path::to_path_buf);
-    Ok(Launch {
-        editor,
-        program,
-        args,
-        cwd,
-    })
+    let cwd = file.parent().filter(|d| !d.as_os_str().is_empty()).map_or_else(|| PathBuf::from("/"), Path::to_path_buf);
+    Ok(Launch { editor, program, args, cwd })
 }
 
 /// Starts a windowed editor (not `terminal()` ones: those go to a new shell tab), detached.
@@ -384,21 +480,14 @@ pub fn run(a: &Action) -> io::Result<()> {
             }
             #[cfg(not(windows))]
             cmd.args(&argv[1..]);
-            let Ok(mut child) = cmd
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            else {
+            let Ok(mut child) = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
                 continue;
             };
             let end = Instant::now() + STEP;
             let ok = loop {
                 match child.try_wait() {
                     Ok(Some(s)) => break s.success(),
-                    Ok(None) if Instant::now() < end => {
-                        std::thread::sleep(Duration::from_millis(20))
-                    }
+                    Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
                     // Still running (xdg-open handing over): treat as done, reap later.
                     Ok(None) => {
                         std::thread::spawn(move || child.wait());
@@ -420,36 +509,18 @@ mod tests {
     use super::*;
 
     fn link(kind: LinkKind, t: &str) -> Link {
-        Link {
-            kind,
-            target: t.into(),
-        }
+        Link { kind, target: t.into() }
     }
 
     #[test]
     fn urls_only_http() {
         let cwd = Path::new("/");
-        assert_eq!(
-            action(&link(LinkKind::Url, "https://example.com/a?b=1"), cwd),
-            Action::Url("https://example.com/a?b=1".into())
-        );
-        for bad in [
-            "javascript:alert(1)",
-            "file:///etc/passwd",
-            "ftp://x",
-            "https://a b",
-            "http://",
-        ] {
-            assert!(
-                matches!(action(&link(LinkKind::Url, bad), cwd), Action::Refused(_)),
-                "{bad}"
-            );
+        assert_eq!(action(&link(LinkKind::Url, "https://example.com/a?b=1"), cwd), Action::Url("https://example.com/a?b=1".into()));
+        for bad in ["javascript:alert(1)", "file:///etc/passwd", "ftp://x", "https://a b", "http://"] {
+            assert!(matches!(action(&link(LinkKind::Url, bad), cwd), Action::Refused(_)), "{bad}");
         }
         #[cfg(not(windows))]
-        assert_eq!(
-            commands(&Action::Url("https://example.com".into())),
-            [["xdg-open", "https://example.com"]]
-        );
+        assert_eq!(commands(&Action::Url("https://example.com".into())), [["xdg-open", "https://example.com"]]);
         #[cfg(windows)]
         assert_eq!(
             commands(&Action::Url("https://example.com/?a=1&b=2".into())),
@@ -461,7 +532,24 @@ mod tests {
     /// revealed. A file with no extension is read: text opens, binary doesn't.
     #[test]
     fn text_files_open_in_the_viewer() {
-        for f in ["a.md", "A.MARKDOWN", "notes.txt", "run.log", "x.jsonl", "Cargo.toml", "c.yml", "s.tsx", "m.rs", "q.sql", "web/.env.example", "Makefile", "Dockerfile", "README", "LICENSE", ".gitignore"] {
+        for f in [
+            "a.md",
+            "A.MARKDOWN",
+            "notes.txt",
+            "run.log",
+            "x.jsonl",
+            "Cargo.toml",
+            "c.yml",
+            "s.tsx",
+            "m.rs",
+            "q.sql",
+            "web/.env.example",
+            "Makefile",
+            "Dockerfile",
+            "README",
+            "LICENSE",
+            ".gitignore",
+        ] {
             assert!(viewable(Path::new(f)), "{f}");
         }
         for f in ["a.png", "b.pdf", "c.zip", "d.exe", "e.so"] {
@@ -485,14 +573,8 @@ mod tests {
         let p = |t: &str| path_action(t, root);
         assert_eq!(p("src"), Action::Folder(root.join("src")));
         assert_eq!(p("Cargo.toml"), Action::View(root.join("Cargo.toml")));
-        assert_eq!(
-            p("src/lib.rs:12"),
-            Action::Peek(root.join("src/lib.rs"), 12)
-        );
-        assert_eq!(
-            p("src/lib.rs:12:5"),
-            Action::Peek(root.join("src/lib.rs"), 12)
-        );
+        assert_eq!(p("src/lib.rs:12"), Action::Peek(root.join("src/lib.rs"), 12));
+        assert_eq!(p("src/lib.rs:12:5"), Action::Peek(root.join("src/lib.rs"), 12));
         assert_eq!(p("../../../README.md"), Action::View(root.join("../../../README.md")));
         assert!(matches!(p("src/nope.rs"), Action::Refused(_)));
         assert!(matches!(p("src/nope.rs:3"), Action::Refused(_)));
@@ -547,11 +629,7 @@ mod tests {
         let tool = |name: &str, exec: bool| {
             let p = bin.join(name);
             std::fs::write(&p, "#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(
-                &p,
-                std::fs::Permissions::from_mode(if exec { 0o755 } else { 0o644 }),
-            )
-            .unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(if exec { 0o755 } else { 0o644 })).unwrap();
         };
         tool("zed", true);
         tool("code", false); // not executable: doesn't count
@@ -561,10 +639,7 @@ mod tests {
         let file = Path::new("/w/my dir/it's \"odd\".rs");
         // Unset: the first found in order (code isn't executable, so zed).
         let l = editor_launch_in(&path, None, file, 12).unwrap();
-        assert_eq!(
-            (l.editor, l.program.clone()),
-            (Editor::Zed, bin.join("zed"))
-        );
+        assert_eq!((l.editor, l.program.clone()), (Editor::Zed, bin.join("zed")));
         assert_eq!(l.args, ["/w/my dir/it's \"odd\".rs:12"]);
         assert_eq!(l.cwd, Path::new("/w/my dir"));
         // An explicit setting wins; Neovim's line comes first and the file is one argument.
@@ -576,11 +651,7 @@ mod tests {
             editor_launch_in(&path, Some(Editor::Code), file, 1).unwrap_err(),
             "VS Code not found. Choose another editor in Settings."
         );
-        assert!(
-            editor_launch_in(std::ffi::OsStr::new(""), None, file, 1)
-                .unwrap_err()
-                .starts_with("No editor found")
-        );
+        assert!(editor_launch_in(std::ffi::OsStr::new(""), None, file, 1).unwrap_err().starts_with("No editor found"));
         tool("code", true);
         let l = editor_launch_in(&path, None, file, 5).unwrap();
         assert_eq!(l.args, ["-g", "/w/my dir/it's \"odd\".rs:5"]);

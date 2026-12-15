@@ -444,7 +444,13 @@ impl Session {
                 out.push((url, from));
             }
         };
-        let urls = |text: &str| termcode_chat::links::find(text).into_iter().filter(|f| f.kind == termcode_chat::LinkKind::Url).map(|f| f.target).collect::<Vec<_>>();
+        let urls = |text: &str| {
+            termcode_chat::links::find(text)
+                .into_iter()
+                .filter(|f| f.kind == termcode_chat::LinkKind::Url)
+                .map(|f| f.target)
+                .collect::<Vec<_>>()
+        };
         let mut i = self.links_seen;
         while let Some(item) = items.get(i) {
             match item {
@@ -453,7 +459,12 @@ impl Session {
                 Item::Assistant { text, .. } => urls(text).into_iter().for_each(|u| push(u, "from Claude")),
                 Item::Tool(t) if t.result.is_none() => break,
                 Item::Tool(t) if t.name == "WebFetch" && t.result.as_ref().is_some_and(|r| !r.is_error) => {
-                    if let Some(u) = t.input.get("url").and_then(serde_json::Value::as_str).filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+                    if let Some(u) = t
+                        .input
+                        .get("url")
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                    {
                         push(u.to_owned(), "fetched by Claude");
                     }
                 }
@@ -495,7 +506,12 @@ impl Session {
         } else if let (Some(query), Some(index)) = (word.strip_prefix('@'), self.files.as_ref()) {
             let recent = files::mentioned(&self.chat.conv.items, &self.cwd);
             let hits = index.lookup(query, &recent, MENU_ROWS);
-            (MenuKind::Files, hits.into_iter().map(|h| picker::Row { name: h.path, description: String::new(), tag: String::new(), pos: h.pos }).collect())
+            (
+                MenuKind::Files,
+                hits.into_iter()
+                    .map(|h| picker::Row { name: h.path, description: String::new(), tag: String::new(), pos: h.pos })
+                    .collect(),
+            )
         } else {
             return;
         };
@@ -569,7 +585,11 @@ impl Session {
     pub fn pick(&mut self, p: Pick) -> std::io::Result<Option<(String, Option<String>)>> {
         let models = &self.chat.models;
         if let Pick::Open = p {
-            self.picker = (!models.is_empty()).then(|| Picker { row: current_model(&self.chat).unwrap_or(0), effort: self.chat.effort.clone(), hover: false });
+            self.picker = (!models.is_empty()).then(|| Picker {
+                row: current_model(&self.chat).unwrap_or(0),
+                effort: self.chat.effort.clone(),
+                hover: false,
+            });
             return Ok(None);
         }
         let Some(pk) = self.picker.as_mut() else { return Ok(None) };
@@ -588,7 +608,9 @@ impl Session {
                 let levels = &models[pk.row].efforts;
                 if !levels.is_empty() {
                     let at = pk.effort.as_ref().and_then(|e| levels.iter().position(|l| l == e));
-                    let i = at.map_or(if d > 0 { 0 } else { levels.len() - 1 }, |i| (i as isize + d).clamp(0, levels.len() as isize - 1) as usize);
+                    let i = at.map_or(if d > 0 { 0 } else { levels.len() - 1 }, |i| {
+                        (i as isize + d).clamp(0, levels.len() as isize - 1) as usize
+                    });
                     pk.effort = Some(levels[i].clone());
                 }
             }
@@ -720,7 +742,9 @@ impl Session {
     fn sync_card(&mut self) -> bool {
         use termcode_core::conversation::{Item, RequestState};
         let pending = self.chat.conv.items.iter().find_map(|i| match i {
-            Item::Request { request_id, tool_name, input, state: RequestState::Pending, .. } => Some((request_id.clone(), tool_name.clone(), input.clone())),
+            Item::Request { request_id, tool_name, input, state: RequestState::Pending, .. } => {
+                Some((request_id.clone(), tool_name.clone(), input.clone()))
+            }
             _ => None,
         });
         match pending {
@@ -892,7 +916,12 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
         Mic::Starting => "starting voice…",
         Mic::Listening => "listening…",
         Mic::Finishing => "transcribing…",
-        Mic::Off | Mic::Idle => s.card.as_ref().and_then(|c| c.writing).filter(|&w| w != card::Write::Other).map_or("Ask Claude…   / for commands · Tab completes terms from this chat", card::Write::placeholder),
+        Mic::Off | Mic::Idle => s
+            .card
+            .as_ref()
+            .and_then(|c| c.writing)
+            .filter(|&w| w != card::Write::Other)
+            .map_or("Ask Claude…   / for commands · Tab completes terms from this chat", card::Write::placeholder),
     };
     let ghost = s.ghost();
     // A card or the picker owns the popup slot; the menu (hidden then) doesn't take keys.
@@ -931,18 +960,28 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
     let model = conv.model.as_deref().unwrap_or("");
     let dim = p().dim;
     let plain = |_: &iced::Theme, _| iced::widget::button::Style::default();
-    let tag = button(text(statusline::mode_label(mode)).size(10.5).font(Font { weight: Weight::Bold, ..UI_FONT }).color(color(statusline::mode_color(mode))))
-        .padding(0)
-        .on_press(Message::CycleMode(id))
-        .style(plain);
+    let tag = button(
+        text(statusline::mode_label(mode))
+            .size(10.5)
+            .font(Font { weight: Weight::Bold, ..UI_FONT })
+            .color(color(statusline::mode_color(mode))),
+    )
+    .padding(0)
+    .on_press(Message::CycleMode(id))
+    .style(plain);
     // The model and effort open the picker.
-    let mut picked = row![text(model_label(model)).size(11.5).font(FONT).shaping(text::Shaping::Advanced).color(color(statusline::model_color(model)))].spacing(6);
+    let mut picked =
+        row![text(model_label(model)).size(11.5).font(FONT).shaping(text::Shaping::Advanced).color(color(statusline::model_color(model)))]
+            .spacing(6);
     if let Some(e) = s.chat.effort.as_deref() {
-        picked = picked.push(text("·").size(11.5).color(dim)).push(text(e.to_owned()).size(11.5).font(FONT).color(color(statusline::effort_color(e))));
+        picked = picked
+            .push(text("·").size(11.5).color(dim))
+            .push(text(e.to_owned()).size(11.5).font(FONT).color(color(statusline::effort_color(e))));
     }
     let picked = button(picked).padding(0).on_press(Message::Picker(id, Pick::Open)).style(plain);
     // The hint on one line: shorter when the column is narrow.
-    let narrow = (s.doc.borrow().cols().max(MIN_COLS) as f32) * view::cell_metrics(s.pane.advance.get(), FONT_SIZE, ROW_HEIGHT, scale).1 < 640.0;
+    let narrow =
+        (s.doc.borrow().cols().max(MIN_COLS) as f32) * view::cell_metrics(s.pane.advance.get(), FONT_SIZE, ROW_HEIGHT, scale).1 < 640.0;
     let hint = match (s.asleep, narrow) {
         (true, false) => "Asleep to save memory · your next message wakes Claude",
         (true, true) => "Asleep · your next message wakes it",
@@ -956,7 +995,11 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
         Mic::Finishing => ("transcribing…", p().warn),
         Mic::Off | Mic::Idle => (hint, dim),
     };
-    let mut footer = row![tag, picked].spacing(12).align_y(iced::Alignment::Center).push(Space::new().width(Length::Fill)).push(text(hint).size(11.5).color(hint_color).wrapping(text::Wrapping::None));
+    let mut footer = row![tag, picked]
+        .spacing(12)
+        .align_y(iced::Alignment::Center)
+        .push(Space::new().width(Length::Fill))
+        .push(text(hint).size(11.5).color(hint_color).wrapping(text::Wrapping::None));
     if mic != Mic::Off {
         footer = footer.push(mic_button(id, mic));
     }
@@ -969,7 +1012,8 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
         .map(|c| c.view(id, scale))
         .or_else(|| s.picker.as_ref().map(|p| picker_view(id, s, p)))
         .or_else(|| s.menu.as_ref().map(|m| menu_view(id, m)));
-    let slot = container(popup).padding(Padding { bottom: if s.card.is_some() || s.picker.is_some() || s.menu.is_some() { 8.0 } else { 0.0 }, ..Padding::ZERO });
+    let slot = container(popup)
+        .padding(Padding { bottom: if s.card.is_some() || s.picker.is_some() || s.menu.is_some() { 8.0 } else { 0.0 }, ..Padding::ZERO });
     // As wide as the chat column (its columns × the cell width).
     let cols = s.doc.borrow().cols().max(MIN_COLS);
     s.pane.cols.set(cols);
@@ -984,8 +1028,14 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
         let advance = s.pane.advance.get() * INPUT_SIZE / FONT_SIZE;
         let x = 12.0 + last as f32 * advance;
         (x + g.suffix.chars().count() as f32 * advance < width - 8.0 && line < 11).then(|| {
-            container(iced::widget::text(g.suffix).font(FONT).size(INPUT_SIZE).line_height(text::LineHeight::Absolute(Pixels(20.0))).color(p().placeholder_dim))
-                .padding(Padding { top: 10.0 + line as f32 * 20.0, left: x, ..Padding::ZERO })
+            container(
+                iced::widget::text(g.suffix)
+                    .font(FONT)
+                    .size(INPUT_SIZE)
+                    .line_height(text::LineHeight::Absolute(Pixels(20.0)))
+                    .color(p().placeholder_dim),
+            )
+            .padding(Padding { top: 10.0 + line as f32 * 20.0, left: x, ..Padding::ZERO })
         })
     });
     let mut boxed = iced::widget::Stack::new().push(editor);
@@ -995,7 +1045,9 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
     // Attached images, removable. Always in the tree (see the card slot).
     let chips = (!s.images.is_empty()).then(|| {
         let chip = |n: usize| {
-            let face = row![text(format!("Image #{}", n + 1)).size(11.5).font(UI_FONT).color(p().strong), text("×").size(13.0).color(dim)].spacing(8).align_y(iced::Alignment::Center);
+            let face = row![text(format!("Image #{}", n + 1)).size(11.5).font(UI_FONT).color(p().strong), text("×").size(13.0).color(dim)]
+                .spacing(8)
+                .align_y(iced::Alignment::Center);
             button(face).padding([3, 8]).on_press(Message::ImageRemove(id, n)).style(|_, status| iced::widget::button::Style {
                 background: Some(Background::Color(p().chip)),
                 border: Border {
@@ -1046,14 +1098,13 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
             .align_y(iced::Alignment::Center)
         }))
     });
-    let working = container(working).padding(Padding { bottom: if matches!(conv.status, termcode_core::conversation::Status::Working) && s.card.is_none() { 8.0 } else { 0.0 }, ..Padding::ZERO });
+    let working = container(working).padding(Padding {
+        bottom: if matches!(conv.status, termcode_core::conversation::Status::Working) && s.card.is_none() { 8.0 } else { 0.0 },
+        ..Padding::ZERO
+    });
     let inner = column![slot, limit, strip, working, chips, column![boxed, footer].spacing(6)].max_width(width);
     let rule = container(iced::widget::Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border));
-    column![
-        rule,
-        container(inner).padding([10, 24]).width(Length::Fill).center_x(Length::Fill).style(|_| fill(p().panel))
-    ]
-    .into()
+    column![rule, container(inner).padding([10, 24]).width(Length::Fill).center_x(Length::Fill).style(|_| fill(p().panel))].into()
 }
 
 /// The mic at the input's bottom right: click to talk, click again to stop (or hold Space).
@@ -1064,14 +1115,19 @@ fn mic_button<'a>(id: u64, mic: Mic) -> iced::Element<'a, Message> {
         Mic::Starting | Mic::Finishing => (crate::icons::Icon::Mic, p().warn, "Stop: click, or Esc"),
         Mic::Off | Mic::Idle => (crate::icons::Icon::Mic, p().dim, "Voice: click to talk, click again to stop · or hold Space"),
     };
-    let b = button(crate::icons::icon(icon, 15.0, color)).padding([1, 3]).on_press(Message::VoiceMic(id)).style(|_, st| iced::widget::button::Style {
-        background: matches!(st, iced::widget::button::Status::Hovered).then(|| Background::Color(p().hover)),
-        border: Border { radius: shape().control.into(), ..Border::default() },
-        ..Default::default()
+    let b = button(crate::icons::icon(icon, 15.0, color)).padding([1, 3]).on_press(Message::VoiceMic(id)).style(|_, st| {
+        iced::widget::button::Style {
+            background: matches!(st, iced::widget::button::Status::Hovered).then(|| Background::Color(p().hover)),
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..Default::default()
+        }
     });
-    let tip = container(text(tip).size(11.5).color(p().strong).wrapping(text::Wrapping::None))
-        .padding([3, 8])
-        .style(|_| iced::widget::container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..fill(p().element) });
+    let tip = container(text(tip).size(11.5).color(p().strong).wrapping(text::Wrapping::None)).padding([3, 8]).style(|_| {
+        iced::widget::container::Style {
+            border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+            ..fill(p().element)
+        }
+    });
     tooltip(b, tip, tooltip::Position::Top).into()
 }
 
@@ -1116,7 +1172,10 @@ fn background_view<'a>(id: u64, tasks: &[&termcode_core::conversation::Task]) ->
             border: Border { radius: 3.0.into(), ..Border::default() },
             ..Default::default()
         }),
-        text(format!("{} running in the background", tasks.len())).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong),
+        text(format!("{} running in the background", tasks.len()))
+            .size(11.5)
+            .font(Font { weight: Weight::Semibold, ..UI_FONT })
+            .color(p().strong),
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center);
@@ -1139,7 +1198,10 @@ fn background_view<'a>(id: u64, tasks: &[&termcode_core::conversation::Task]) ->
         if let Some(sum) = &t.summary {
             name = name.push(text(sum.clone()).size(11).color(dim).wrapping(text::Wrapping::None));
         }
-        let mut line = row![container(name).width(Length::Fill).clip(true), text(elapsed(t.started.elapsed())).size(11).font(FONT).color(dim)].spacing(10).align_y(iced::Alignment::Center);
+        let mut line =
+            row![container(name).width(Length::Fill).clip(true), text(elapsed(t.started.elapsed())).size(11).font(FONT).color(dim)]
+                .spacing(10)
+                .align_y(iced::Alignment::Center);
         if let Some(tool) = &t.tool_use_id {
             line = line.push(link("Show", Message::TaskShow(id, tool.clone()), false));
         }
@@ -1147,7 +1209,10 @@ fn background_view<'a>(id: u64, tasks: &[&termcode_core::conversation::Task]) ->
         list = list.push(container(line).padding(Padding { left: 14.0, ..Padding::ZERO }));
     }
     if tasks.len() > TASKS_SHOWN {
-        list = list.push(container(text(format!("+{} more", tasks.len() - TASKS_SHOWN)).size(11).color(dim)).padding(Padding { left: 14.0, ..Padding::ZERO }));
+        list = list.push(
+            container(text(format!("+{} more", tasks.len() - TASKS_SHOWN)).size(11).color(dim))
+                .padding(Padding { left: 14.0, ..Padding::ZERO }),
+        );
     }
     container(list)
         .padding([6, 10])
@@ -1180,10 +1245,16 @@ fn limit_view<'a>(id: u64, l: LimitStrip) -> iced::Element<'a, Message> {
         border: Border { radius: 3.0.into(), ..Border::default() },
         ..Default::default()
     });
-    let mut line = row![dot, container(text(l.line).size(11.5).font(UI_FONT).color(p().text)).width(Length::Fill)].spacing(8).align_y(iced::Alignment::Center);
+    let mut line = row![dot, container(text(l.line).size(11.5).font(UI_FONT).color(p().text)).width(Length::Fill)]
+        .spacing(8)
+        .align_y(iced::Alignment::Center);
     line = line.push(link("Continue now", Message::ContinueNow(id)));
     if l.on {
-        line = line.push(if l.off { link("Continue after reset", Message::ContinueOff(id, false)) } else { link("Don't continue", Message::ContinueOff(id, true)) });
+        line = line.push(if l.off {
+            link("Continue after reset", Message::ContinueOff(id, false))
+        } else {
+            link("Don't continue", Message::ContinueOff(id, true))
+        });
     }
     container(line)
         .padding([6, 10])
@@ -1254,10 +1325,12 @@ fn menu_view(id: u64, m: &InputMenu) -> iced::Element<'_, Message> {
             MenuKind::Files => (r.name.clone(), 0),
         };
         let pos: Vec<usize> = r.pos.iter().map(|p| p + shift).collect();
-        let name = container(matched(&name, &pos, FONT, 12.0, fg)).width(if m.kind == MenuKind::Slash { Length::Fixed(16.0 * 7.2 + 8.0) } else { Length::Shrink });
-        let mut line = row![name]
-            .spacing(10)
-            .align_y(iced::Alignment::Center);
+        let name = container(matched(&name, &pos, FONT, 12.0, fg)).width(if m.kind == MenuKind::Slash {
+            Length::Fixed(16.0 * 7.2 + 8.0)
+        } else {
+            Length::Shrink
+        });
+        let mut line = row![name].spacing(10).align_y(iced::Alignment::Center);
         if !r.tag.is_empty() {
             line = line.push(text(r.tag.to_uppercase()).size(9).font(Font { weight: Weight::Bold, ..UI_FONT }).color(dim));
         }
@@ -1270,7 +1343,11 @@ fn menu_view(id: u64, m: &InputMenu) -> iced::Element<'_, Message> {
                 // throbac: the current row's band only; the Claude themes add a hover pill.
                 let hover = matches!(status, iced::widget::button::Status::Hovered) && !shape().bars;
                 let bg = if on { Some(p().picked) } else { hover.then_some(p().hover) };
-                iced::widget::button::Style { background: bg.map(Background::Color), border: Border { radius: shape().row.into(), ..Border::default() }, ..Default::default() }
+                iced::widget::button::Style {
+                    background: bg.map(Background::Color),
+                    border: Border { radius: shape().row.into(), ..Border::default() },
+                    ..Default::default()
+                }
             })
             .into()
     }));
@@ -1297,10 +1374,22 @@ fn picker_view<'a>(id: u64, s: &'a Session, p: &'a Picker) -> iced::Element<'a, 
     let edge_w = if shape().bars { 2.0 } else { 0.0 };
     let rows = iced::widget::column(s.chat.models.iter().enumerate().map(|(i, m)| {
         let on = i == p.row;
-        let edge = container(Space::new()).width(edge_w).height(Length::Fill).style(move |_| fill(if on { crate::theme::p().mark } else { Color::TRANSPARENT }));
+        let edge = container(Space::new())
+            .width(edge_w)
+            .height(Length::Fill)
+            .style(move |_| fill(if on { crate::theme::p().mark } else { Color::TRANSPARENT }));
         let line = row![
-            text(m.name.clone()).font(FONT).size(12.5).color(color(statusline::model_color(&m.id))).width(180).wrapping(text::Wrapping::None),
-            text(if Some(i) == current { "✔" } else { "" }).size(12.5).color(crate::theme::p().strong).width(16).shaping(text::Shaping::Advanced),
+            text(m.name.clone())
+                .font(FONT)
+                .size(12.5)
+                .color(color(statusline::model_color(&m.id)))
+                .width(180)
+                .wrapping(text::Wrapping::None),
+            text(if Some(i) == current { "✔" } else { "" })
+                .size(12.5)
+                .color(crate::theme::p().strong)
+                .width(16)
+                .shaping(text::Shaping::Advanced),
             text(m.description.clone()).size(12).color(muted).wrapping(text::Wrapping::None),
         ]
         .spacing(8)
@@ -1330,7 +1419,11 @@ fn picker_view<'a>(id: u64, s: &'a Session, p: &'a Picker) -> iced::Element<'a, 
                 .on_press(Message::Picker(id, Pick::Effort(l.clone())))
                 .style(move |_, _| iced::widget::button::Style {
                     background: on.then_some(Background::Color(raised)),
-                    border: Border { color: if on { crate::theme::p().mark } else { Color::TRANSPARENT }, width: 1.0, radius: shape().control.into() },
+                    border: Border {
+                        color: if on { crate::theme::p().mark } else { Color::TRANSPARENT },
+                        width: 1.0,
+                        radius: shape().control.into(),
+                    },
                     ..Default::default()
                 }),
         );
@@ -1339,30 +1432,21 @@ fn picker_view<'a>(id: u64, s: &'a Session, p: &'a Picker) -> iced::Element<'a, 
     let head = row![
         text("Model · ↑↓ Enter · Esc").size(11).color(dim).shaping(text::Shaping::Advanced),
         Space::new().width(Length::Fill),
-        button(text("×").size(18))
-            .padding([0, 6])
-            .on_press(Message::Picker(id, Pick::Close))
-            .style(move |_, st| iced::widget::button::Style {
+        button(text("×").size(18)).padding([0, 6]).on_press(Message::Picker(id, Pick::Close)).style(move |_, st| {
+            iced::widget::button::Style {
                 background: None,
                 text_color: if st == iced::widget::button::Status::Hovered { crate::theme::p().strong } else { dim },
                 ..Default::default()
-            }),
+            }
+        }),
     ]
     .align_y(iced::Alignment::Center);
-    let body = column![
-        head,
-        rows,
-        row![effort, Space::new().width(Length::Fill), apply].align_y(iced::Alignment::Center),
-    ]
-    .spacing(8);
-    let card = container(body)
-        .padding([10, 12])
-        .width(Length::Fill)
-        .style(|_| iced::widget::container::Style {
-            background: Some(Background::Color(crate::theme::p().element)),
-            border: Border { color: crate::theme::p().border_hi, width: 1.0, radius: shape().surface.into() },
-            ..Default::default()
-        });
+    let body = column![head, rows, row![effort, Space::new().width(Length::Fill), apply].align_y(iced::Alignment::Center),].spacing(8);
+    let card = container(body).padding([10, 12]).width(Length::Fill).style(|_| iced::widget::container::Style {
+        background: Some(Background::Color(crate::theme::p().element)),
+        border: Border { color: crate::theme::p().border_hi, width: 1.0, radius: shape().surface.into() },
+        ..Default::default()
+    });
     // Where the pointer is, so a press anywhere else closes the picker (Message::PickerPress).
     iced::widget::mouse_area(card).on_enter(Message::Picker(id, Pick::Hover(true))).on_exit(Message::Picker(id, Pick::Hover(false))).into()
 }
@@ -1415,13 +1499,19 @@ fn keys(id: u64, mut k: text_editor::KeyPress, menu: bool, ghost: bool, edges: (
         Key::Named(Named::Tab) if m.shift() => Some(Binding::Custom(Message::CycleMode(id))),
         // Voice on: the app types Space, so holding it can take back what it typed (voice.rs).
         Key::Named(Named::Space) if voice && m.is_empty() => Some(Binding::Custom(Message::ChatSpace(id))),
-        _ if m.control() && !m.shift() && !m.alt() && latin == Some('f') => Some(Binding::Custom(Message::Find(crate::find::Msg::Open(false)))),
-        _ if m.control() && !m.shift() && !m.alt() && latin == Some('g') => Some(Binding::Custom(Message::Goto(crate::goto::Msg::Open(false)))),
+        _ if m.control() && !m.shift() && !m.alt() && latin == Some('f') => {
+            Some(Binding::Custom(Message::Find(crate::find::Msg::Open(false))))
+        }
+        _ if m.control() && !m.shift() && !m.alt() && latin == Some('g') => {
+            Some(Binding::Custom(Message::Goto(crate::goto::Msg::Open(false))))
+        }
         _ if m.control() && latin == Some('z') && m.shift() => Some(Binding::Custom(Message::ChatRedo(id))),
         _ if m.control() && latin == Some('z') => Some(Binding::Custom(Message::ChatUndo(id))),
         _ if m.control() && latin == Some('y') => Some(Binding::Custom(Message::ChatRedo(id))),
         // Text pastes as iced does it; an image on the clipboard becomes a chip.
-        _ if m.control() && !m.alt() && latin == Some('v') => Some(Binding::Sequence(vec![Binding::Paste, Binding::Custom(Message::PasteImage(id))])),
+        _ if m.control() && !m.alt() && latin == Some('v') => {
+            Some(Binding::Sequence(vec![Binding::Paste, Binding::Custom(Message::PasteImage(id))]))
+        }
         _ => Binding::from_key_press(k),
     }
 }
@@ -1682,7 +1772,11 @@ impl ChatView<'_> {
             return None;
         }
         let item = self.rows().item_at(line)?;
-        matches!(conv.items.get(item), Some(termcode_core::conversation::Item::User { .. } | termcode_core::conversation::Item::Assistant { .. })).then_some(item)
+        matches!(
+            conv.items.get(item),
+            Some(termcode_core::conversation::Item::User { .. } | termcode_core::conversation::Item::Assistant { .. })
+        )
+        .then_some(item)
     }
 
     /// The hover bar's buttons for `item`: where, what, and the label.
@@ -1747,7 +1841,10 @@ impl ChatView<'_> {
         if g.max_top < 1.0 {
             return None;
         }
-        let rail = Rectangle::new(Point::new(bounds.x + bounds.width - BAR_HIT, bounds.y + 4.0), Size::new(BAR_HIT, (bounds.height - 8.0).max(0.0)));
+        let rail = Rectangle::new(
+            Point::new(bounds.x + bounds.width - BAR_HIT, bounds.y + 4.0),
+            Size::new(BAR_HIT, (bounds.height - 8.0).max(0.0)),
+        );
         let thumb_h = (rail.height * bounds.height / (g.max_top + bounds.height)).clamp(BAR_MIN.min(rail.height), rail.height);
         let y = rail.y + (rail.height - thumb_h) * (g.top / g.max_top);
         let thumb = Rectangle::new(Point::new(bounds.x + bounds.width - BAR_W - 3.0, y), Size::new(BAR_W, thumb_h));
@@ -1766,7 +1863,10 @@ impl ChatView<'_> {
     /// The "↓ Latest" button, when scrolled up in a chat (a Block doesn't stream: none).
     fn jump_rect(&self, g: &Geometry, bounds: Rectangle) -> Option<Rectangle> {
         (self.bottom_up() && g.top < g.max_top - g.cell.height).then(|| {
-            Rectangle::new(Point::new(bounds.x + bounds.width - 18.0 - JUMP_SIZE.width, bounds.y + bounds.height - 10.0 - JUMP_SIZE.height), JUMP_SIZE)
+            Rectangle::new(
+                Point::new(bounds.x + bounds.width - 18.0 - JUMP_SIZE.width, bounds.y + bounds.height - 10.0 - JUMP_SIZE.height),
+                JUMP_SIZE,
+            )
         })
     }
 
@@ -2078,30 +2178,29 @@ where
         if self.jump_rect(&g, layout.bounds()).is_some_and(|r| r.contains(p)) {
             return mouse::Interaction::Pointer;
         }
-        if self.scrollbar(&g, layout.bounds()).is_some_and(|(rail, _)| rail.contains(p)) || matches!(tree.state.downcast_ref::<State>().drag, Drag::Bar(_)) {
+        if self.scrollbar(&g, layout.bounds()).is_some_and(|(rail, _)| rail.contains(p))
+            || matches!(tree.state.downcast_ref::<State>().drag, Drag::Bar(_))
+        {
             return mouse::Interaction::default();
         }
         let (at, _) = self.cell_at(&g, p);
         let link = usize::try_from(at.line).ok().is_some_and(|l| self.rows().link_at(l, at.col).is_some());
-        let fold = matches!(&self.source, Source::Chat { doc, .. } if usize::try_from(at.line).ok().is_some_and(|l| doc.borrow().clickable(l)));
+        let fold =
+            matches!(&self.source, Source::Chat { doc, .. } if usize::try_from(at.line).ok().is_some_and(|l| doc.borrow().clickable(l)));
         if link || fold { mouse::Interaction::Pointer } else { mouse::Interaction::Text }
     }
 
-    fn draw(
-        &self,
-        tree: &Tree,
-        renderer: &mut R,
-        _: &Theme,
-        _: &renderer::Style,
-        layout: Layout<'_>,
-        _: mouse::Cursor,
-        _: &Rectangle,
-    ) {
+    fn draw(&self, tree: &Tree, renderer: &mut R, _: &Theme, _: &renderer::Style, layout: Layout<'_>, _: mouse::Cursor, _: &Rectangle) {
         let Some(advance) = tree.state.downcast_ref::<State>().advance else { return };
         let bounds = layout.bounds();
         let g = self.geometry(advance, bounds);
         let quad = |r: &mut R, b: Rectangle, c: Color| r.fill_quad(Quad { bounds: b, ..Quad::default() }, Background::Color(c));
-        let rquad = |r: &mut R, b: Rectangle, c: Color, radius: f32| r.fill_quad(Quad { bounds: b, border: Border { radius: radius.into(), ..Border::default() }, ..Quad::default() }, Background::Color(c));
+        let rquad = |r: &mut R, b: Rectangle, c: Color, radius: f32| {
+            r.fill_quad(
+                Quad { bounds: b, border: Border { radius: radius.into(), ..Border::default() }, ..Quad::default() },
+                Background::Color(c),
+            )
+        };
         let s = shape();
         quad(renderer, bounds, p().bg);
         let doc = self.rows();
@@ -2131,7 +2230,12 @@ where
                 for (a, b) in you_spans(|l| doc.styled(l).is_some_and(is_you), first, last, doc.len()) {
                     let top = at(0, a);
                     let size = Size::new(cw * doc.cols() as f32, g.cell.height * (b - a + 1) as f32 + 2.0 * YOU_GROW);
-                    rquad(renderer, Rectangle::new(Point::new(top.x, top.y - YOU_GROW), size), crate::theme::chat(Slot::Bg, style::YOU_BG), s.surface);
+                    rquad(
+                        renderer,
+                        Rectangle::new(Point::new(top.x, top.y - YOU_GROW), size),
+                        crate::theme::chat(Slot::Bg, style::YOU_BG),
+                        s.surface,
+                    );
                 }
             }
             // The jumped-to item: the theme's flash colour behind its rows, and an outline.
@@ -2144,7 +2248,10 @@ where
                         // over your message, as big as its box.
                         let grow = if s.you_box && doc.styled(a).is_some_and(is_you) { YOU_GROW } else { 0.0 };
                         let r = Rectangle::new(Point::new(r.x, r.y - grow), Size::new(r.width, r.height + 2.0 * grow));
-                        renderer.fill_quad(Quad { bounds: r, border: Border { color: p().mark, width: 1.0, radius: s.surface.into() }, ..Quad::default() }, Background::Color(p().flash));
+                        renderer.fill_quad(
+                            Quad { bounds: r, border: Border { color: p().mark, width: 1.0, radius: s.surface.into() }, ..Quad::default() },
+                            Background::Color(p().flash),
+                        );
                     } else {
                         quad(renderer, r, p().flash);
                         for edge in [
@@ -2208,11 +2315,17 @@ where
             // Pinned messages: a white tab in the gutter at their first row.
             if let Source::Chat { marks, .. } = &self.source {
                 for &item in marks {
-                    if let Some(line) = (first..last).find(|&l| doc.item_at(l) == Some(item)).filter(|&l| l == 0 || doc.item_at(l - 1) != Some(item)) {
+                    if let Some(line) =
+                        (first..last).find(|&l| doc.item_at(l) == Some(item)).filter(|&l| l == 0 || doc.item_at(l - 1) != Some(item))
+                    {
                         let p = at(0, line);
                         // Inside the view even when the column fills it.
                         let x = (p.x - 14.0).max(bounds.x + 2.0);
-                        quad(renderer, Rectangle::new(Point::new(x, p.y + 3.0), Size::new(5.0, g.cell.height - 6.0)), crate::theme::p().mark);
+                        quad(
+                            renderer,
+                            Rectangle::new(Point::new(x, p.y + 3.0), Size::new(5.0, g.cell.height - 6.0)),
+                            crate::theme::p().mark,
+                        );
                     }
                 }
             }
@@ -2228,7 +2341,14 @@ where
                     let all = Rectangle::new(a.0.position(), Size::new(b.0.x + b.0.width - a.0.x, BAR_H));
                     let outer = Rectangle::new(Point::new(all.x - 1.0, all.y - 1.0), Size::new(all.width + 2.0, all.height + 2.0));
                     if s.control > 0.0 {
-                        renderer.fill_quad(Quad { bounds: outer, border: Border { color: p().border_hi, width: 1.0, radius: s.control.into() }, ..Quad::default() }, Background::Color(p().element));
+                        renderer.fill_quad(
+                            Quad {
+                                bounds: outer,
+                                border: Border { color: p().border_hi, width: 1.0, radius: s.control.into() },
+                                ..Quad::default()
+                            },
+                            Background::Color(p().element),
+                        );
                     } else {
                         quad(renderer, outer, p().border_hi);
                         quad(renderer, all, p().element);
@@ -2264,7 +2384,8 @@ where
             let held = matches!(state.drag, Drag::Bar(_));
             let near = held || state.pointer.is_some_and(|p| rail.contains(p));
             let c = if near { p().scroll_hi } else { p().scroll };
-            let thumb = if near { Rectangle::new(Point::new(thumb.x - 1.0, thumb.y), Size::new(thumb.width + 2.0, thumb.height)) } else { thumb };
+            let thumb =
+                if near { Rectangle::new(Point::new(thumb.x - 1.0, thumb.y), Size::new(thumb.width + 2.0, thumb.height)) } else { thumb };
             renderer.with_layer(bounds, |renderer| rquad(renderer, thumb, c, thumb.width / 2.0));
         }
         if let Some(r) = self.jump_rect(&g, bounds) {
@@ -2376,7 +2497,16 @@ pub(crate) fn outline<R: renderer::Renderer>(renderer: &mut R, r: Rectangle, col
 /// `lit`: the selected columns `[start, end)` and their highlight, drawn over the cells' own
 /// backgrounds (code, your messages' band) and under the text.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn paint_row<R: text::Renderer<Font = Font>>(renderer: &mut R, row: &termcode_chat::Row, origin: Point, cell: Size, font_size: f32, clip: Rectangle, boxed: bool, lit: &[(usize, usize, Color)]) {
+pub(crate) fn paint_row<R: text::Renderer<Font = Font>>(
+    renderer: &mut R,
+    row: &termcode_chat::Row,
+    origin: Point,
+    cell: Size,
+    font_size: f32,
+    clip: Rectangle,
+    boxed: bool,
+    lit: &[(usize, usize, Color)],
+) {
     let quad = |r: &mut R, b: Rectangle, c: Color| r.fill_quad(Quad { bounds: b, ..Quad::default() }, Background::Color(c));
     let x = |col: usize| origin.x + cell.width * col as f32;
     let boxed = boxed && is_you(row);
@@ -2386,7 +2516,11 @@ pub(crate) fn paint_row<R: text::Renderer<Font = Font>>(renderer: &mut R, row: &
     let runs = runs(&row.cells);
     for run in &runs {
         if let Some(bg) = run.style.bg.filter(|&bg| !(boxed && bg == style::YOU_BG)) {
-            quad(renderer, Rectangle::new(Point::new(x(run.col), origin.y), Size::new(cell.width * run.cells as f32, cell.height)), crate::theme::chat(Slot::Bg, bg));
+            quad(
+                renderer,
+                Rectangle::new(Point::new(x(run.col), origin.y), Size::new(cell.width * run.cells as f32, cell.height)),
+                crate::theme::chat(Slot::Bg, bg),
+            );
         }
     }
     for &(s, e, c) in lit {
@@ -2478,7 +2612,16 @@ impl<Theme, R: text::Renderer<Font = Font>> Widget<Message, Theme, R> for Previe
         layout::Node::new(Size::new(width, st.block.rows.len() as f32 * h))
     }
 
-    fn draw(&self, tree: &Tree, renderer: &mut R, _: &Theme, _: &renderer::Style, layout: Layout<'_>, _: mouse::Cursor, viewport: &Rectangle) {
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut R,
+        _: &Theme,
+        _: &renderer::Style,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
         let st = tree.state.downcast_ref::<PreviewState>();
         let Some(advance) = st.advance else { return };
         let (font_size, w, h) = view::cell_metrics(advance, FONT_SIZE, ROW_HEIGHT, self.scale);
@@ -2573,7 +2716,9 @@ mod tests {
         std::fs::create_dir_all(tmp.join("node_modules")).unwrap();
         std::fs::create_dir_all(tmp.join("out")).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-        for (f, t) in [("old.png", Some(old)), ("out/report.pdf", Some(old)), ("new.png", None), ("main.rs", None), ("node_modules/x.png", None)] {
+        for (f, t) in
+            [("old.png", Some(old)), ("out/report.pdf", Some(old)), ("new.png", None), ("main.rs", None), ("node_modules/x.png", None)]
+        {
             let file = std::fs::File::create(tmp.join(f)).unwrap();
             if let Some(t) = t {
                 file.set_modified(t).unwrap();
@@ -2611,7 +2756,10 @@ mod tests {
         s.doc.borrow_mut().sync(&s.chat.conv, 60); // a frame drawn before Claude was up
         assert!(s.rewound(Some("u2"), Parent::Message("a1".into()), "two"));
         assert_eq!(s.chat.conv.items, [you("one", "u1"), said("1")]);
-        assert_eq!((s.input.text(), s.chat.conv.tip.clone(), s.assets_seen, s.recall.is_none()), ("two".to_owned(), Parent::Message("a1".into()), 2, true));
+        assert_eq!(
+            (s.input.text(), s.chat.conv.tip.clone(), s.assets_seen, s.recall.is_none()),
+            ("two".to_owned(), Parent::Message("a1".into()), 2, true)
+        );
         assert_eq!(s.doc.borrow().item_at(s.doc.borrow().len() - 1), Some(1), "the Doc took the shorter list");
         assert!(!s.rewound(Some("u3"), Parent::First, "three"), "gone already");
         // A draft typed meanwhile stays; a new session starts empty.
@@ -2633,7 +2781,15 @@ mod tests {
             ..Default::default()
         };
         let mut s = Session::new(machine::Chat::start(&launch, |_| {}).unwrap());
-        let call = |id: &str| Item::Tool(Tool { id: id.into(), name: "Bash".into(), input: serde_json::json!({"command": "ls"}), partial: String::new(), result: Some(ToolResult { content: serde_json::json!("ok"), is_error: false }) });
+        let call = |id: &str| {
+            Item::Tool(Tool {
+                id: id.into(),
+                name: "Bash".into(),
+                input: serde_json::json!({"command": "ls"}),
+                partial: String::new(),
+                result: Some(ToolResult { content: serde_json::json!("ok"), is_error: false }),
+            })
+        };
         let said = |t: &str| Item::Assistant { text: t.into(), done: true };
         s.chat.conv.items = vec![Item::User { text: "q".into(), images: 0, uuid: None }, call("a")];
         s.doc.borrow_mut().sync(&s.chat.conv, 60);

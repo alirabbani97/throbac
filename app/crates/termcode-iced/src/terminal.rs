@@ -139,7 +139,10 @@ enum Drag {
     #[default]
     None,
     /// Button down, not moved off the first cell yet (a plain click if released here).
-    Pending { from: Pos, rect: bool },
+    Pending {
+        from: Pos,
+        rect: bool,
+    },
     /// Dragging the last piece's free end.
     Piece,
     Lasso,
@@ -278,7 +281,9 @@ where
         let (_, cell) = self.metrics(advance);
         let focused = !tree.state.downcast_ref::<State>().unfocused;
         match event {
-            Event::Keyboard(keyboard::Event::KeyPressed { key, modified_key, modifiers: m, text, physical_key, repeat, .. }) if self.keys && focused => {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modified_key, modifiers: m, text, physical_key, repeat, .. })
+                if self.keys && focused =>
+            {
                 // Numpad digits with Num Lock on are digits, not arrows (crate::typed).
                 let key = &crate::typed(key, modified_key);
                 let latin = key.to_latin(*physical_key).map(|c| c.to_ascii_lowercase());
@@ -307,9 +312,7 @@ where
                     shell.capture_event();
                     return;
                 }
-                if (m.control() && m.shift() && latin == Some('v'))
-                    || (m.shift() && !m.control() && *key == Key::Named(Named::Insert))
-                {
+                if (m.control() && m.shift() && latin == Some('v')) || (m.shift() && !m.control() && *key == Key::Named(Named::Insert)) {
                     if let Some(text) = clipboard.read(clipboard::Kind::Standard) {
                         self.paste(text, shell);
                     }
@@ -358,7 +361,9 @@ where
                     Key::Unidentified => None,
                 };
                 let mods = Mods { shift: m.shift(), alt: m.alt(), ctrl: m.control() };
-                if let Some(bytes) = name.and_then(|n| encode_key_event(&n, mods, self.term.app_cursor(), self.term.kitty_flags(), KeyEvent::Release)) {
+                if let Some(bytes) =
+                    name.and_then(|n| encode_key_event(&n, mods, self.term.app_cursor(), self.term.kitty_flags(), KeyEvent::Release))
+                {
                     self.term.input(&bytes);
                     shell.capture_event();
                 }
@@ -470,7 +475,9 @@ where
                 let drag = std::mem::take(&mut state.drag);
                 // A plain click (no drag, not a double-click) on a link opens it shortly.
                 let single = state.click.is_some_and(|(_, _, n)| n == 1);
-                if *button == mouse::Button::Left && single && matches!(drag, Drag::Pending { .. })
+                if *button == mouse::Button::Left
+                    && single
+                    && matches!(drag, Drag::Pending { .. })
                     && let Some(p) = state.pointer.filter(|p| layout.bounds().contains(*p))
                     && let Some((_, _, link)) = self.link_at(self.cell_at(p, layout.bounds(), cell).0)
                 {
@@ -560,10 +567,7 @@ where
                 let (line, col) = self.term.cursor();
                 let b = layout.bounds();
                 shell.request_input_method(&InputMethod::<&str>::Enabled {
-                    cursor: Rectangle::new(
-                        Point::new(b.x + cell.width * col as f32, b.y + cell.height * line as f32),
-                        cell,
-                    ),
+                    cursor: Rectangle::new(Point::new(b.x + cell.width * col as f32, b.y + cell.height * line as f32), cell),
                     purpose: Purpose::Terminal,
                     preedit: None,
                 });
@@ -577,16 +581,7 @@ where
         if over && tree.state.downcast_ref::<State>().hover.is_some() { mouse::Interaction::Pointer } else { mouse::Interaction::None }
     }
 
-    fn draw(
-        &self,
-        tree: &Tree,
-        renderer: &mut R,
-        _: &Theme,
-        _: &renderer::Style,
-        layout: Layout<'_>,
-        _: mouse::Cursor,
-        _: &Rectangle,
-    ) {
+    fn draw(&self, tree: &Tree, renderer: &mut R, _: &Theme, _: &renderer::Style, layout: Layout<'_>, _: mouse::Cursor, _: &Rectangle) {
         let Some(advance) = tree.state.downcast_ref::<State>().advance else { return };
         let (font_size, cell) = self.metrics(advance);
         DRAWS.fetch_add(1, Ordering::Relaxed);
@@ -662,7 +657,10 @@ where
                     for line in a.line.max(lo)..=b.line.min(hi - 1) {
                         let s = if line == a.line { a.col } else { 0 };
                         let e = if line == b.line { b.col + 1 } else { frame.cols };
-                        let r = Rectangle::new(at(s, (line - frame.top) as i32), Size::new(cell.width * e.saturating_sub(s) as f32, cell.height));
+                        let r = Rectangle::new(
+                            at(s, (line - frame.top) as i32),
+                            Size::new(cell.width * e.saturating_sub(s) as f32, cell.height),
+                        );
                         quad(renderer, r, p().selection[1]);
                         if Some(n) == cur {
                             crate::chat::outline(renderer, r, p().mark);
@@ -688,7 +686,11 @@ where
                     let s = if line == a.line { a.col } else { 0 };
                     let e = if line == b.line { b.col } else { frame.cols.saturating_sub(1) };
                     let o = at(s, row);
-                    quad(renderer, Rectangle::new(Point::new(o.x, o.y + cell.height - 2.0), Size::new(cell.width * (e + 1 - s) as f32, 1.0)), p().link);
+                    quad(
+                        renderer,
+                        Rectangle::new(Point::new(o.x, o.y + cell.height - 2.0), Size::new(cell.width * (e + 1 - s) as f32, 1.0)),
+                        p().link,
+                    );
                 }
             }
             // Lasso path while drawing it: a dot per mouse sample.
@@ -702,11 +704,9 @@ where
                 let col = color(c.color);
                 match c.shape {
                     CursorShape::Beam => quad(renderer, Rectangle::new(origin, Size::new(2.0, cell.height)), col),
-                    CursorShape::Underline => quad(
-                        renderer,
-                        Rectangle::new(Point::new(origin.x, origin.y + cell.height - 2.0), Size::new(cell.width, 2.0)),
-                        col,
-                    ),
+                    CursorShape::Underline => {
+                        quad(renderer, Rectangle::new(Point::new(origin.x, origin.y + cell.height - 2.0), Size::new(cell.width, 2.0)), col)
+                    }
                     CursorShape::HollowBlock => renderer.fill_quad(
                         Quad {
                             bounds: Rectangle::new(origin, cell),

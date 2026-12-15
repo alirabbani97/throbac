@@ -140,7 +140,9 @@ pub fn line(w: &Wait, on: bool, clock: impl Fn(i64) -> String) -> String {
     match (on && !w.off, w.sent, w.due()) {
         (false, _, _) => format!("{reset} · this tab won't continue by itself"),
         (true, 0, Some(d)) => format!("{reset} · throbac continues this tab at {}", clock(d)),
-        (true, 1, Some(d)) => format!("{reset} · continued at {} · tries again at {} if nothing happens", w.last.map(&clock).unwrap_or_default(), clock(d)),
+        (true, 1, Some(d)) => {
+            format!("{reset} · continued at {} · tries again at {} if nothing happens", w.last.map(&clock).unwrap_or_default(), clock(d))
+        }
         _ => format!("{reset} · sent twice, no turn started; send a prompt to continue"),
     }
 }
@@ -190,7 +192,9 @@ pub fn reset_in_text(text: &str, now: i64, offset: impl Fn(i64) -> i64) -> Optio
 }
 
 fn month(m: &str) -> Option<u32> {
-    let i = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].iter().position(|x| m.to_ascii_lowercase().starts_with(x))?;
+    let i = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        .iter()
+        .position(|x| m.to_ascii_lowercase().starts_with(x))?;
     Some(i as u32 + 1)
 }
 
@@ -285,7 +289,10 @@ mod tests {
         assert_eq!(line(&w, true, clock), "Usage limit reached · resets 17:00 · throbac continues this tab at 17:01");
         assert_eq!(line(&w, false, clock), "Usage limit reached · resets 17:00 · this tab won't continue by itself");
         (w.sent, w.last) = (1, Some(RESET + 60));
-        assert_eq!(line(&w, true, clock), "Usage limit reached · resets 17:00 · continued at 17:01 · tries again at 17:06 if nothing happens");
+        assert_eq!(
+            line(&w, true, clock),
+            "Usage limit reached · resets 17:00 · continued at 17:01 · tries again at 17:06 if nothing happens"
+        );
         w.sent = 2;
         assert!(line(&w, true, clock).ends_with("sent twice, no turn started; send a prompt to continue"));
     }

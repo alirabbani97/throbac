@@ -28,12 +28,7 @@ pub enum Appearance {
 }
 
 impl Appearance {
-    pub const ALL: [Appearance; 4] = [
-        Appearance::Termcode,
-        Appearance::ClaudeLight,
-        Appearance::ClaudeDark,
-        Appearance::System,
-    ];
+    pub const ALL: [Appearance; 4] = [Appearance::Termcode, Appearance::ClaudeLight, Appearance::ClaudeDark, Appearance::System];
 
     /// The name in config.toml.
     pub fn key(self) -> &'static str {
@@ -245,7 +240,8 @@ pub const GUARD_SPIKE_GB: [u32; 4] = [1, 2, 4, 8];
 pub const GUARD_SPIKE_SECS: [u32; 4] = [10, 30, 60, 120];
 
 /// What auto-continue sends a tab the usage limit stopped, once the limit resets.
-pub const CONTINUE_PROMPT: &str = "The usage limit has reset. Continue the work you were doing when it stopped you. If that work was already finished, reply only: idle";
+pub const CONTINUE_PROMPT: &str =
+    "The usage limit has reset. Continue the work you were doing when it stopped you. If that work was already finished, reply only: idle";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -324,16 +320,8 @@ impl Settings {
         let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
         let s = &self.sounds;
         let sound = s.tone.map_or("custom", Tone::name);
-        let file = self
-            .sound_file
-            .as_ref()
-            .map_or(String::new(), |p| p.to_string_lossy().into_owned());
-        let events = s
-            .events
-            .iter()
-            .map(|e| q(e.key()))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let file = self.sound_file.as_ref().map_or(String::new(), |p| p.to_string_lossy().into_owned());
+        let events = s.events.iter().map(|e| q(e.key())).collect::<Vec<_>>().join(", ");
         let zoom = self.zoom.map_or(q("auto"), |z| z.to_string());
         let editor = q(self.editor.map_or("auto", Editor::key));
         let theme = q(self.theme.key());
@@ -546,11 +534,17 @@ impl Settings {
                 "auto_continue" => c.auto_continue = flag(&mut errs).unwrap_or(c.auto_continue),
                 "claude_auto_restart" => c.claude_auto_restart = flag(&mut errs).unwrap_or(c.claude_auto_restart),
                 "memory_guard" => c.memory_guard.on = flag(&mut errs).unwrap_or(c.memory_guard.on),
-                "guard_throbac" | "guard_termcode" => c.memory_guard.throbac = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.throbac),
+                "guard_throbac" | "guard_termcode" => {
+                    c.memory_guard.throbac = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.throbac)
+                }
                 "guard_tab" => c.memory_guard.tab = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.tab),
                 "guard_free" => c.memory_guard.free = number(&mut errs, 1..=50, "a percent").unwrap_or(c.memory_guard.free),
-                "guard_spike_gb" => c.memory_guard.spike_gb = number(&mut errs, 1..=256, "a number of GB").unwrap_or(c.memory_guard.spike_gb),
-                "guard_spike_seconds" => c.memory_guard.spike_secs = number(&mut errs, 2..=3600, "a number of seconds").unwrap_or(c.memory_guard.spike_secs),
+                "guard_spike_gb" => {
+                    c.memory_guard.spike_gb = number(&mut errs, 1..=256, "a number of GB").unwrap_or(c.memory_guard.spike_gb)
+                }
+                "guard_spike_seconds" => {
+                    c.memory_guard.spike_secs = number(&mut errs, 2..=3600, "a number of seconds").unwrap_or(c.memory_guard.spike_secs)
+                }
                 "continue_prompt" => match string() {
                     Some(s) if !s.trim().is_empty() => c.continue_prompt = s,
                     _ => errs.push(format!("line {n}: continue_prompt must be a \"text\"")),
@@ -561,9 +555,7 @@ impl Settings {
         // Custom needs a file; without one the tone stays.
         match (custom, &c.sound_file) {
             (Some(_), Some(_)) => c.sounds.tone = None,
-            (Some(n), None) => errs.push(format!(
-                "line {n}: sound = \"custom\" needs sound_file = \"path\""
-            )),
+            (Some(n), None) => errs.push(format!("line {n}: sound = \"custom\" needs sound_file = \"path\"")),
             _ => {}
         }
         (c, errs)
@@ -573,9 +565,7 @@ impl Settings {
     pub fn load(path: &Path) -> std::io::Result<(Settings, Vec<String>)> {
         match std::fs::read_to_string(path) {
             Ok(src) => Ok(Settings::parse(&src)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Ok((Settings::default(), Vec::new()))
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Settings::default(), Vec::new())),
             Err(e) => Err(e),
         }
     }
@@ -634,10 +624,7 @@ mod tests {
         c.continue_prompt = "Go on: \"next\" step".into();
         assert_eq!(Settings::parse(&c.to_toml()), (c.clone(), vec![]));
         assert!(d.keep_awake && d.auto_continue, "both on by default");
-        assert_eq!(
-            Settings::parse("clock = \"am/pm\"").1,
-            ["line 1: clock must be \"24h\" or \"12h\""]
-        );
+        assert_eq!(Settings::parse("clock = \"am/pm\"").1, ["line 1: clock must be \"24h\" or \"12h\""]);
         for a in Appearance::ALL {
             c.theme = a;
             assert_eq!(Settings::parse(&c.to_toml()).0.theme, a);
@@ -654,26 +641,15 @@ mod tests {
         let (c, errs) = Settings::parse(src);
         let d = Settings::default();
         assert_eq!(c.sounds.tone, d.sounds.tone);
-        assert_eq!(
-            (c.sounds.every, c.sounds.max, c.sounds.mute),
-            (d.sounds.every, d.sounds.max, false)
-        );
+        assert_eq!((c.sounds.every, c.sounds.max, c.sounds.mute), (d.sounds.every, d.sounds.max, false));
         assert_eq!(c.sounds.events, [Event::Plan]);
         assert_eq!(c.zoom, None);
         let lines: Vec<&str> = errs.iter().map(|e| e.split(':').next().unwrap()).collect();
-        assert_eq!(
-            lines,
-            [
-                "line 1", "line 2", "line 3", "line 4", "line 5", "line 6", "line 7", "line 8"
-            ]
-        );
+        assert_eq!(lines, ["line 1", "line 2", "line 3", "line 4", "line 5", "line 6", "line 7", "line 8"]);
         // Custom without a file keeps the tone.
         let (c, errs) = Settings::parse("sound = \"custom\"\nzoom = \"auto\"\n");
         assert_eq!((c.sounds.tone, c.zoom), (Some(Tone::Chime), None));
-        assert_eq!(
-            errs,
-            ["line 1: sound = \"custom\" needs sound_file = \"path\""]
-        );
+        assert_eq!(errs, ["line 1: sound = \"custom\" needs sound_file = \"path\""]);
         assert_eq!(Settings::parse("events = []").0.sounds.events, []);
     }
 
@@ -710,7 +686,10 @@ mod tests {
         let d = Settings::default().memory_guard;
         assert_eq!((d.on, d.throbac, d.tab, d.free, d.spike_gb, d.spike_secs), (true, 15, 40, 10, 2, 30));
         assert_eq!(Settings::parse("theme = \"claude-dark\"\n").0.memory_guard, d);
-        let set = Settings { memory_guard: MemoryGuard { on: false, throbac: 25, tab: 60, free: 5, spike_gb: 4, spike_secs: 60 }, ..Settings::default() };
+        let set = Settings {
+            memory_guard: MemoryGuard { on: false, throbac: 25, tab: 60, free: 5, spike_gb: 4, spike_secs: 60 },
+            ..Settings::default()
+        };
         assert_eq!(Settings::parse(&set.to_toml()), (set.clone(), vec![]));
         let (c, errs) = Settings::parse("guard_tab = 0\nguard_free = lots\nguard_spike_gb = 3\n");
         assert_eq!((c.memory_guard.tab, c.memory_guard.free, c.memory_guard.spike_gb), (40, 10, 3));

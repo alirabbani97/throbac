@@ -102,11 +102,26 @@ pub const COMMANDS: &[Cmd] = &[
     cmd("focus", &[], "Focus view: just your prompt and the reply", Native),
     cmd("color", &[], "The prompt bar's colour for this session", Native),
     // Meaningless in throbac's Chat view.
-    cmd("tui", &[], "throbac draws the chat; the Native view shows Claude's own screen", NotHere("throbac draws the chat; Ctrl+Shift+M shows Claude's own screen.")),
+    cmd(
+        "tui",
+        &[],
+        "throbac draws the chat; the Native view shows Claude's own screen",
+        NotHere("throbac draws the chat; Ctrl+Shift+M shows Claude's own screen."),
+    ),
     cmd("scroll-speed", &[], "throbac scrolls the chat itself", NotHere("throbac scrolls the chat itself.")),
-    cmd("terminal-setup", &[], "throbac's input already takes Shift+Enter", NotHere("throbac's input already takes Shift+Enter for a new line.")),
+    cmd(
+        "terminal-setup",
+        &[],
+        "throbac's input already takes Shift+Enter",
+        NotHere("throbac's input already takes Shift+Enter for a new line."),
+    ),
     cmd("theme", &[], "throbac has its own: Settings → General", NotHere("throbac has its own: Settings → General.")),
-    cmd("vim", &[], "The Chat view's input has no vim mode", NotHere("The Chat view's input has no vim mode; the Native view (Ctrl+Shift+M) has Claude's.")),
+    cmd(
+        "vim",
+        &[],
+        "The Chat view's input has no vim mode",
+        NotHere("The Chat view's input has no vim mode; the Native view (Ctrl+Shift+M) has Claude's."),
+    ),
     cmd("exit", &["quit"], "Close the tab instead", NotHere("Close the tab instead (Ctrl+Shift+W).")),
 ];
 

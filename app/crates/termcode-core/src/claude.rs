@@ -23,19 +23,35 @@ pub enum Kind {
     /// `system` / `init` (boxed: the biggest event, and the UI's messages carry events).
     Init(Box<Init>),
     /// Any other `system` subtype (status, commands_changed, ...).
-    System { subtype: String },
+    System {
+        subtype: String,
+    },
     /// A streamed piece of the message being written.
-    Delta { index: u64, delta: Delta, parent_tool_use_id: Option<String> },
+    Delta {
+        index: u64,
+        delta: Delta,
+        parent_tool_use_id: Option<String>,
+    },
     /// Any other `stream_event` (message_start, content_block_start/stop, message_delta/stop).
-    Stream { event: String },
+    Stream {
+        event: String,
+    },
     Assistant(Message),
     User(Message),
     Result(Outcome),
-    ControlRequest { request_id: String, request: Request },
+    ControlRequest {
+        request_id: String,
+        request: Request,
+    },
     ControlResponse(ControlResponse),
     /// Claude withdrew a request it sent (e.g. after an interrupt).
-    ControlCancel { request_id: String },
-    RateLimit { status: Option<String>, resets_at: Option<u64> },
+    ControlCancel {
+        request_id: String,
+    },
+    RateLimit {
+        status: Option<String>,
+        resets_at: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -102,10 +118,21 @@ pub struct Message {
 pub enum Block {
     Text(String),
     Thinking(String),
-    ToolUse { id: String, name: String, input: Value },
+    ToolUse {
+        id: String,
+        name: String,
+        input: Value,
+    },
     /// `content` is a string or an array of blocks, as Claude sent it.
-    ToolResult { tool_use_id: String, content: Value, is_error: bool },
-    Image { media_type: String, data: String },
+    ToolResult {
+        tool_use_id: String,
+        content: Value,
+        is_error: bool,
+    },
+    Image {
+        media_type: String,
+        data: String,
+    },
     /// A block type this reader doesn't know (counted in `Reader::skipped`).
     Other(String),
 }
@@ -171,9 +198,7 @@ impl Reader {
         }
         let raw: Value = serde_json::from_str(line).map_err(|e| ParseError::BadJson(e.to_string()))?;
         let ty = str_at(&raw, "/type").unwrap_or_default();
-        let need = |event: &'static str, ptr: &str, field: &'static str| {
-            str_at(&raw, ptr).ok_or(ParseError::Missing { event, field })
-        };
+        let need = |event: &'static str, ptr: &str, field: &'static str| str_at(&raw, ptr).ok_or(ParseError::Missing { event, field });
         let kind = match ty.as_str() {
             "system" => {
                 let subtype = need("system", "/subtype", "subtype")?;
@@ -247,9 +272,7 @@ impl Reader {
                 response: raw.pointer("/response/response").cloned(),
                 error: str_at(&raw, "/response/error"),
             }),
-            "control_cancel_request" => {
-                Kind::ControlCancel { request_id: need("control_cancel_request", "/request_id", "request_id")? }
-            }
+            "control_cancel_request" => Kind::ControlCancel { request_id: need("control_cancel_request", "/request_id", "request_id")? },
             "rate_limit_event" => Kind::RateLimit {
                 status: str_at(&raw, "/rate_limit_info/status"),
                 resets_at: raw.pointer("/rate_limit_info/resetsAt").and_then(Value::as_u64),
@@ -482,7 +505,11 @@ pub fn rewound(r: &ControlResponse) -> Result<Rewound, String> {
     Ok(Rewound {
         can_rewind: v.get("canRewind").and_then(Value::as_bool).unwrap_or(false),
         error: v.get("error").and_then(Value::as_str).filter(|e| !e.is_empty()).map(str::to_owned),
-        files: v.get("filesChanged").and_then(Value::as_array).map(|a| a.iter().filter_map(|f| f.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
+        files: v
+            .get("filesChanged")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|f| f.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default(),
         insertions: num("insertions"),
         deletions: num("deletions"),
         skipped,
@@ -490,8 +517,7 @@ pub fn rewound(r: &ControlResponse) -> Result<Rewound, String> {
 }
 
 fn reply(request_id: &str, response: Value) -> String {
-    json!({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": response}})
-        .to_string()
+    json!({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": response}}).to_string()
 }
 
 /// Allows a `can_use_tool` request. `input` is the tool input to run with (the original, or
@@ -535,7 +561,11 @@ mod tests {
     #[test]
     fn init_terminal_commands() {
         let mut r = Reader::default();
-        let init = |r: &mut Reader, extra: &str| match r.parse(&format!(r#"{{"type":"system","subtype":"init","session_id":"s","model":"m"{extra}}}"#)).unwrap().map(|e| e.kind) {
+        let init = |r: &mut Reader, extra: &str| match r
+            .parse(&format!(r#"{{"type":"system","subtype":"init","session_id":"s","model":"m"{extra}}}"#))
+            .unwrap()
+            .map(|e| e.kind)
+        {
             Some(Kind::Init(i)) => i.terminal_commands,
             other => panic!("{other:?}"),
         };
@@ -636,7 +666,10 @@ mod tests {
             (set_permission_mode("r3", "plan"), "set_permission_mode"),
         ] {
             let e = r.parse(&line).unwrap().unwrap();
-            assert_eq!(e.kind, Kind::ControlRequest { request_id: e.raw["request_id"].as_str().unwrap().into(), request: Request::Other(subtype.into()) });
+            assert_eq!(
+                e.kind,
+                Kind::ControlRequest { request_id: e.raw["request_id"].as_str().unwrap().into(), request: Request::Other(subtype.into()) }
+            );
         }
         let Kind::ControlResponse(resp) = r.parse(&allow("r4", &json!({"a": 1}))).unwrap().unwrap().kind else { panic!() };
         assert_eq!((resp.request_id.as_str(), resp.ok), ("r4", true));
@@ -668,12 +701,21 @@ mod tests {
         let dry = r#"{"type":"control_response","response":{"subtype":"success","request_id":"r1","response":{"canRewind":true,"filesChanged":["/w/a.txt","/w/src/b.rs"],"insertions":3,"deletions":1}}}"#;
         assert_eq!(
             answer(dry, &mut r),
-            Ok(Rewound { can_rewind: true, files: vec!["/w/a.txt".into(), "/w/src/b.rs".into()], insertions: 3, deletions: 1, ..Rewound::default() })
+            Ok(Rewound {
+                can_rewind: true,
+                files: vec!["/w/a.txt".into(), "/w/src/b.rs".into()],
+                insertions: 3,
+                deletions: 1,
+                ..Rewound::default()
+            })
         );
         let done = r#"{"type":"control_response","response":{"subtype":"success","request_id":"r2","response":{"canRewind":true,"skippedLinks":2}}}"#;
         assert_eq!(answer(done, &mut r), Ok(Rewound { can_rewind: true, skipped: 2, ..Rewound::default() }));
         let none = r#"{"type":"control_response","response":{"subtype":"success","request_id":"r3","response":{"canRewind":false,"error":"No file checkpoint found for this message."}}}"#;
-        assert_eq!(answer(none, &mut r), Ok(Rewound { error: Some("No file checkpoint found for this message.".into()), ..Rewound::default() }));
+        assert_eq!(
+            answer(none, &mut r),
+            Ok(Rewound { error: Some("No file checkpoint found for this message.".into()), ..Rewound::default() })
+        );
         let refused = r#"{"type":"control_response","response":{"subtype":"error","request_id":"r4","error":"No file checkpoint found for this message."}}"#;
         assert_eq!(answer(refused, &mut r), Err("No file checkpoint found for this message.".into()));
         let odd = r#"{"type":"control_response","response":{"subtype":"success","request_id":"r5","response":{"skippedLinks":["/w/l"]}}}"#;

@@ -54,7 +54,13 @@ pub struct Limits {
 impl Limits {
     pub fn new(g: &MemoryGuard, ram: u64) -> Limits {
         let pct = |p: u32| ram / 100 * u64::from(p);
-        Limits { own: pct(g.throbac), tab: pct(g.tab), free: pct(g.free), spike: u64::from(g.spike_gb) * GB, window: Duration::from_secs(g.spike_secs.into()) }
+        Limits {
+            own: pct(g.throbac),
+            tab: pct(g.tab),
+            free: pct(g.free),
+            spike: u64::from(g.spike_gb) * GB,
+            window: Duration::from_secs(g.spike_secs.into()),
+        }
     }
 }
 
@@ -202,7 +208,10 @@ impl Watch {
 
 /// How much `now` is above the lowest reading in the window, and how long ago that was.
 fn growth(past: &VecDeque<Past>, at: Duration, now: u64, get: impl Fn(&Past) -> Option<u64>) -> (u64, Duration) {
-    past.iter().filter_map(|p| Some((get(p)?, p.at))).min_by_key(|&(m, _)| m).map_or((0, Duration::ZERO), |(m, when)| (now.saturating_sub(m), at.saturating_sub(when)))
+    past.iter()
+        .filter_map(|p| Some((get(p)?, p.at)))
+        .min_by_key(|&(m, _)| m)
+        .map_or((0, Duration::ZERO), |(m, when)| (now.saturating_sub(m), at.saturating_sub(when)))
 }
 
 /// Who an alarm is about (free memory is no one: it is only warned about).
@@ -256,9 +265,17 @@ fn spike_words(grew: u64, took: Duration) -> String {
 pub fn words(a: &Alarm, who: &str, ram: u64) -> (String, String) {
     let share = |limit: u64| if ram == 0 { 0 } else { (limit as f64 / ram as f64 * 100.0).round() as u64 };
     match a.trigger {
-        Trigger::Over(limit) => (format!("{who} is using {}", bytes(a.bytes)), format!("{who} is using {}, over its limit of {} ({}% of {} RAM)", bytes(a.bytes), bytes(limit), share(limit), bytes(ram))),
-        Trigger::Spike(grew, took) => (format!("{who} grew {}", spike_words(grew, took)), format!("{who} grew {} (now {})", spike_words(grew, took), bytes(a.bytes))),
-        Trigger::Low(floor) => (format!("Free memory is down to {}", bytes(a.bytes)), format!("Free memory is down to {}, under {} ({}% of {} RAM)", bytes(a.bytes), bytes(floor), share(floor), bytes(ram))),
+        Trigger::Over(limit) => (
+            format!("{who} is using {}", bytes(a.bytes)),
+            format!("{who} is using {}, over its limit of {} ({}% of {} RAM)", bytes(a.bytes), bytes(limit), share(limit), bytes(ram)),
+        ),
+        Trigger::Spike(grew, took) => {
+            (format!("{who} grew {}", spike_words(grew, took)), format!("{who} grew {} (now {})", spike_words(grew, took), bytes(a.bytes)))
+        }
+        Trigger::Low(floor) => (
+            format!("Free memory is down to {}", bytes(a.bytes)),
+            format!("Free memory is down to {}, under {} ({}% of {} RAM)", bytes(a.bytes), bytes(floor), share(floor), bytes(ram)),
+        ),
     }
 }
 
@@ -325,7 +342,11 @@ impl Report {
             o.push_str(&format!("  {w}\n"));
         }
         let own: u64 = self.own.iter().map(|p| p.mem).sum();
-        o.push_str(&format!("\nthrobac itself: {} in {} processes (its window, terminal hosts, split shells, helpers)\n", bytes(own), self.own.len()));
+        o.push_str(&format!(
+            "\nthrobac itself: {} in {} processes (its window, terminal hosts, split shells, helpers)\n",
+            bytes(own),
+            self.own.len()
+        ));
         procs_text(&mut o, &self.own, "  ");
         let mut ws = None;
         for t in &self.tabs {
@@ -368,8 +389,12 @@ fn item_size(i: &Item) -> (String, usize) {
         Item::User { text, .. } => ("your message".into(), text.len()),
         Item::Assistant { text, .. } => ("Claude's reply".into(), text.len()),
         Item::Thinking { text, .. } => ("thinking".into(), text.len()),
-        Item::Tool(t) => (format!("{} call", t.name), value_bytes(&t.input) + t.partial.len() + t.result.as_ref().map_or(0, |r| value_bytes(&r.content))),
-        Item::Request { tool_name, input, reply, .. } => (format!("{tool_name} request"), value_bytes(input) + reply.as_ref().map_or(0, value_bytes)),
+        Item::Tool(t) => {
+            (format!("{} call", t.name), value_bytes(&t.input) + t.partial.len() + t.result.as_ref().map_or(0, |r| value_bytes(&r.content)))
+        }
+        Item::Request { tool_name, input, reply, .. } => {
+            (format!("{tool_name} request"), value_bytes(input) + reply.as_ref().map_or(0, value_bytes))
+        }
         Item::Compacted { .. } => ("compaction".into(), 0),
     }
 }
@@ -377,7 +402,8 @@ fn item_size(i: &Item) -> (String, usize) {
 /// A conversation's size: its items, their rough text bytes, and the five largest
 /// (number, kind, bytes), largest first.
 pub fn conversation(items: &[Item]) -> (usize, usize, Vec<(usize, String, usize)>) {
-    let mut sized: Vec<(usize, String, usize)> = items.iter().enumerate().map(|(n, i)| (n, item_size(i))).map(|(n, (k, b))| (n, k, b)).collect();
+    let mut sized: Vec<(usize, String, usize)> =
+        items.iter().enumerate().map(|(n, i)| (n, item_size(i))).map(|(n, (k, b))| (n, k, b)).collect();
     let total = sized.iter().map(|s| s.2).sum();
     sized.sort_by_key(|s| std::cmp::Reverse(s.2));
     sized.truncate(5);
@@ -409,7 +435,8 @@ pub fn save_report(dir: &Path, local: i64, kind: &str, text: &str) -> std::io::R
 /// Removes all but the newest `keep` reports (by name, which is by time).
 fn prune(dir: &Path, keep: usize) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
-    let mut names: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "txt")).collect();
+    let mut names: Vec<PathBuf> =
+        rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "txt")).collect();
     names.sort();
     let n = names.len().saturating_sub(keep);
     for old in &names[..n] {
@@ -475,7 +502,9 @@ impl Beat {
                 tab: t["tab"].as_str().unwrap_or_default().to_owned(),
                 kind: t["kind"].as_str().unwrap_or_default().to_owned(),
                 mem: t["mem"].as_u64().unwrap_or(0),
-                procs: t["procs"].as_array().map_or_else(Vec::new, |l| l.iter().filter_map(|p| Some((u32::try_from(p[0].as_u64()?).ok()?, p[1].as_str()?.to_owned()))).collect()),
+                procs: t["procs"].as_array().map_or_else(Vec::new, |l| {
+                    l.iter().filter_map(|p| Some((u32::try_from(p[0].as_u64()?).ok()?, p[1].as_str()?.to_owned()))).collect()
+                }),
             })
             .collect();
         Some(Beat {
@@ -507,7 +536,14 @@ pub struct State {
 
 impl State {
     pub fn new() -> State {
-        State { watch: Watch::default(), epoch: Instant::now(), started: termcode_chat::usage::now(), beat: None, tab_toast: None, strict_until: None }
+        State {
+            watch: Watch::default(),
+            epoch: Instant::now(),
+            started: termcode_chat::usage::now(),
+            beat: None,
+            tab_toast: None,
+            strict_until: None,
+        }
     }
 
     pub fn strict(&self) -> bool {
@@ -573,7 +609,8 @@ pub fn sampled(app: &mut App, memory: Option<Memory>) -> Task<Message> {
     let Some(m) = memory.filter(|_| app.config.memory_guard.on || strict) else { return Task::none() };
     let Some(own) = app.resources.as_ref().map(|u| u.own.1.mem) else { return Task::none() };
     let tabs = watched(app);
-    let unlimited: Vec<u64> = tabs.iter().map(|t| t.0).filter(|&id| !crate::profile::tab_limited(app.store.profile_of(id), strict)).collect();
+    let unlimited: Vec<u64> =
+        tabs.iter().map(|t| t.0).filter(|&id| !crate::profile::tab_limited(app.store.profile_of(id), strict)).collect();
     let limits = Limits::new(&app.config.memory_guard, m.ram);
     let reading = Reading { at: app.mem.epoch.elapsed(), own, tabs: &tabs, unlimited: &unlimited, ram: m.ram, free: m.avail };
     let alarms = app.mem.watch.feed(&reading, &limits);
@@ -625,11 +662,19 @@ pub fn sampled(app: &mut App, memory: Option<Memory>) -> Task<Message> {
                 match act(kind, strict) {
                     (Act::Sleep, true) if movable(app, id) => {
                         tasks.push(sleep_tab(app, id));
-                        tasks.push(app.toasts.push(format!("Safe mode put {name} to sleep"), format!("{title}. Its conversation stays; your next message starts Claude again."), true));
+                        tasks.push(app.toasts.push(
+                            format!("Safe mode put {name} to sleep"),
+                            format!("{title}. Its conversation stays; your next message starts Claude again."),
+                            true,
+                        ));
                     }
                     (Act::Stop, true) if movable(app, id) => {
                         stop_tab(app, id);
-                        tasks.push(app.toasts.push(format!("Safe mode stopped {name}"), format!("{title}. The tab stays; Enter starts it again."), true));
+                        tasks.push(app.toasts.push(
+                            format!("Safe mode stopped {name}"),
+                            format!("{title}. The tab stays; Enter starts it again."),
+                            true,
+                        ));
                     }
                     _ => asks.push((id, kind, title, a.bytes)),
                 }
@@ -641,8 +686,17 @@ pub fn sampled(app: &mut App, memory: Option<Memory>) -> Task<Message> {
                 if app.mem_low {
                     continue;
                 }
-                let biggest = tabs.iter().max_by_key(|t| t.1).filter(|t| t.1 >= GB).map(|&(id, mem)| format!(" The biggest tab is {} at {}.", label(app, id), bytes(mem)));
-                let body = format!("Under {}% of this PC's {}.{} A report is saved.", app.config.memory_guard.free, bytes(m.ram), biggest.unwrap_or_default());
+                let biggest = tabs
+                    .iter()
+                    .max_by_key(|t| t.1)
+                    .filter(|t| t.1 >= GB)
+                    .map(|&(id, mem)| format!(" The biggest tab is {} at {}.", label(app, id), bytes(mem)));
+                let body = format!(
+                    "Under {}% of this PC's {}.{} A report is saved.",
+                    app.config.memory_guard.free,
+                    bytes(m.ram),
+                    biggest.unwrap_or_default()
+                );
                 app.ram_alert(&title, &body);
                 app.toasts.set(TOAST_FREE, title, body, true, None, None);
                 app.toasts.set_link(TOAST_FREE, "Show report", Message::OpenReports);
@@ -655,8 +709,14 @@ pub fn sampled(app: &mut App, memory: Option<Memory>) -> Task<Message> {
         let others: Vec<String> = asks[1..].iter().map(|(id, _, _, mem)| format!("{} ({})", label(app, *id), bytes(*mem))).collect();
         let also = if others.is_empty() { String::new() } else { format!(" Also: {}.", others.join(", ")) };
         let (body, action) = match act(kind, false).0 {
-            Act::Sleep => ("Sleeping it closes its Claude and keeps the conversation; your next message starts it again.", Some(("Sleep it".to_owned(), Message::GuardSleep(id)))),
-            Act::Stop => ("Stopping it ends it and everything started from it; the tab stays.", Some(("Stop it…".to_owned(), Message::GuardStopAsk(id)))),
+            Act::Sleep => (
+                "Sleeping it closes its Claude and keeps the conversation; your next message starts it again.",
+                Some(("Sleep it".to_owned(), Message::GuardSleep(id))),
+            ),
+            Act::Stop => (
+                "Stopping it ends it and everything started from it; the tab stays.",
+                Some(("Stop it…".to_owned(), Message::GuardStopAsk(id))),
+            ),
             Act::Restart => ("", None),
         };
         app.toasts.set(TOAST_TAB, title, format!("{body}{also} A report is saved."), true, None, action);
@@ -697,7 +757,13 @@ fn beat(app: &App, m: Option<Memory>) {
             let Some(kind) = who(app, t.id) else { continue };
             let Some((pids, total)) = u.tabs.get(&t.id).filter(|(p, _)| !p.is_empty()) else { continue };
             let procs = pids.iter().filter_map(|pid| Some((*pid, u.sample.procs.get(pid)?.name.clone()))).collect();
-            tabs.push(BeatTab { workspace: w.name.clone(), tab: crate::tab_name(t, &home), kind: kind.label().to_owned(), mem: total.mem, procs });
+            tabs.push(BeatTab {
+                workspace: w.name.clone(),
+                tab: crate::tab_name(t, &home),
+                kind: kind.label().to_owned(),
+                mem: total.mem,
+                procs,
+            });
         }
     }
     tabs.sort_by_key(|t| std::cmp::Reverse(t.mem));
@@ -743,7 +809,11 @@ pub fn report(app: &App, why: Vec<String>, memory: Option<Memory>) -> Report {
                 None => ("stopped", Vec::new()),
                 Some(Body::Chat(s)) => {
                     let (n, size, top) = conversation(&s.chat.conv.items);
-                    let mut notes = vec![format!("conversation: {n} items, about {} of text, {} rows laid out", bytes(size as u64), s.doc.borrow().len())];
+                    let mut notes = vec![format!(
+                        "conversation: {n} items, about {} of text, {} rows laid out",
+                        bytes(size as u64),
+                        s.doc.borrow().len()
+                    )];
                     if !top.is_empty() {
                         let list: Vec<String> = top.iter().map(|(i, k, b)| format!("#{i} {k} {}", bytes(*b as u64))).collect();
                         notes.push(format!("largest items: {}", list.join(", ")));
@@ -751,7 +821,16 @@ pub fn report(app: &App, why: Vec<String>, memory: Option<Memory>) -> Report {
                     if !s.images.is_empty() {
                         notes.push(format!("{} images attached to the draft", s.images.len()));
                     }
-                    (if s.asleep { "asleep" } else if s.chat.exited.is_some() { "ended" } else { "running" }, notes)
+                    (
+                        if s.asleep {
+                            "asleep"
+                        } else if s.chat.exited.is_some() {
+                            "ended"
+                        } else {
+                            "running"
+                        },
+                        notes,
+                    )
                 }
                 Some(Body::Term(term)) => ("running", vec![format!("scrollback: {} lines", term.scroll_state().1)]),
             };
@@ -774,7 +853,17 @@ pub fn report(app: &App, why: Vec<String>, memory: Option<Memory>) -> Report {
         app.toasts.count(),
         if app.popup.is_some() { ", a pop-up Claude" } else { "" }
     )];
-    Report { at, offset: termcode_chat::usage::local_offset(at), why, version: version(), os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH), memory, own, tabs, notes }
+    Report {
+        at,
+        offset: termcode_chat::usage::local_offset(at),
+        why,
+        version: version(),
+        os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+        memory,
+        own,
+        tabs,
+        notes,
+    }
 }
 
 /// "Sleep it": the Chat tab's Claude closes (the conversation stays); if it hasn't ended after the
@@ -865,7 +954,10 @@ mod tests {
 
     /// Feeds one reading: throbac's memory, the tabs', free RAM.
     fn feed(w: &mut Watch, s: u64, own: u64, tabs: &[(u64, u64)], free: u64) -> Vec<(Subject, Trigger)> {
-        w.feed(&Reading { at: at(s), own, tabs, unlimited: &[], ram: RAM, free }, &limits()).into_iter().map(|a| (a.subject, a.trigger)).collect()
+        w.feed(&Reading { at: at(s), own, tabs, unlimited: &[], ram: RAM, free }, &limits())
+            .into_iter()
+            .map(|a| (a.subject, a.trigger))
+            .collect()
     }
 
     #[test]
@@ -958,9 +1050,16 @@ mod tests {
         let mut w = Watch::default();
         let free = 16 * GB;
         let feed = |w: &mut Watch, s: u64, tabs: &[(u64, u64)]| -> Vec<(Subject, Trigger)> {
-            w.feed(&Reading { at: at(s), own: GB, tabs, unlimited: &[5], ram: RAM, free }, &limits()).into_iter().map(|a| (a.subject, a.trigger)).collect()
+            w.feed(&Reading { at: at(s), own: GB, tabs, unlimited: &[5], ram: RAM, free }, &limits())
+                .into_iter()
+                .map(|a| (a.subject, a.trigger))
+                .collect()
         };
-        assert_eq!(feed(&mut w, 0, &[(5, 20 * GB), (6, 20 * GB)]), [(Subject::Tab(6), Trigger::Over(limits().tab))], "only the limited tab");
+        assert_eq!(
+            feed(&mut w, 0, &[(5, 20 * GB), (6, 20 * GB)]),
+            [(Subject::Tab(6), Trigger::Over(limits().tab))],
+            "only the limited tab"
+        );
         assert!(feed(&mut w, 10, &[(5, 20 * GB)]).is_empty());
         assert!(!w.warned(Subject::Tab(5)));
         assert_eq!(feed(&mut w, 20, &[(5, 24 * GB)]), [(Subject::Tab(5), Trigger::Spike(4 * GB, at(20)))]);
@@ -990,7 +1089,10 @@ mod tests {
     #[test]
     fn alarm_words() {
         let a = Alarm { subject: Subject::Termcode, bytes: 12 * GB, trigger: Trigger::Over(limits().own) };
-        assert_eq!(words(&a, "throbac", RAM), ("throbac is using 12.0 GB".to_owned(), "throbac is using 12.0 GB, over its limit of 4.8 GB (15% of 32.0 GB RAM)".to_owned()));
+        assert_eq!(
+            words(&a, "throbac", RAM),
+            ("throbac is using 12.0 GB".to_owned(), "throbac is using 12.0 GB, over its limit of 4.8 GB (15% of 32.0 GB RAM)".to_owned())
+        );
         let a = Alarm { subject: Subject::Tab(1), bytes: 5 * GB, trigger: Trigger::Spike(3 * GB, at(28)) };
         assert_eq!(words(&a, "my-app · shell", RAM).0, "my-app · shell grew 3.0 GB in 28 s");
         let a = Alarm { subject: Subject::Free, bytes: 2900 << 20, trigger: Trigger::Low(limits().free) };
@@ -1003,7 +1105,13 @@ mod tests {
         let items = vec![
             Item::User { text: "hi".into(), images: 0, uuid: None },
             Item::Assistant { text: "x".repeat(300), done: true },
-            Item::Tool(Tool { id: "t".into(), name: "Bash".into(), input: serde_json::json!({"command": "ls"}), partial: String::new(), result: Some(ToolResult { content: serde_json::json!([{"type": "text", "text": "y".repeat(1000)}]), is_error: false }) }),
+            Item::Tool(Tool {
+                id: "t".into(),
+                name: "Bash".into(),
+                input: serde_json::json!({"command": "ls"}),
+                partial: String::new(),
+                result: Some(ToolResult { content: serde_json::json!([{"type": "text", "text": "y".repeat(1000)}]), is_error: false }),
+            }),
             Item::Compacted { trigger: None },
         ];
         let (n, total, top) = conversation(&items);
@@ -1032,7 +1140,8 @@ mod tests {
         for i in 0..25 {
             save_report(&dir, t + 60 + i, "memory", "x").unwrap();
         }
-        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut left: Vec<String> =
+            std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         left.sort();
         assert_eq!(left.len(), KEEP);
         assert_eq!(left.last().unwrap(), "20251202-161229-memory.txt", "the newest kept");
@@ -1050,8 +1159,24 @@ mod tests {
             memory: Some(Memory { free: 3 * GB, limit: 40 * GB, ram: RAM, avail: 2 * GB }),
             own: vec![ProcLine { pid: 10, name: "throbac".into(), mem: 11 * GB }],
             tabs: vec![
-                TabLines { workspace: "my-app".into(), name: "main".into(), kind: "Claude Chat", state: "running", mem: Some(GB), procs: vec![ProcLine { pid: 11, name: "claude".into(), mem: GB }], notes: vec!["conversation: 3 items".into()] },
-                TabLines { workspace: "my-app".into(), name: "shell".into(), kind: "shell", state: "stopped", mem: None, procs: vec![], notes: vec![] },
+                TabLines {
+                    workspace: "my-app".into(),
+                    name: "main".into(),
+                    kind: "Claude Chat",
+                    state: "running",
+                    mem: Some(GB),
+                    procs: vec![ProcLine { pid: 11, name: "claude".into(), mem: GB }],
+                    notes: vec!["conversation: 3 items".into()],
+                },
+                TabLines {
+                    workspace: "my-app".into(),
+                    name: "shell".into(),
+                    kind: "shell",
+                    state: "stopped",
+                    mem: None,
+                    procs: vec![],
+                    notes: vec![],
+                },
             ],
             notes: vec!["Held by throbac: 0 image thumbnails.".into()],
         };
@@ -1074,7 +1199,13 @@ mod tests {
             own: GB,
             ram: RAM,
             free: 4 * GB,
-            tabs: vec![BeatTab { workspace: "w".into(), tab: "t".into(), kind: "shell".into(), mem: 2 * GB, procs: vec![(7, "bash".into()), (8, "python".into())] }],
+            tabs: vec![BeatTab {
+                workspace: "w".into(),
+                tab: "t".into(),
+                kind: "shell".into(),
+                mem: 2 * GB,
+                procs: vec![(7, "bash".into()), (8, "python".into())],
+            }],
         };
         let v: serde_json::Value = serde_json::from_str(&b.to_json()).unwrap();
         assert_eq!((v["pid"].as_u64(), v["at"].as_i64(), v["own"].as_u64()), (Some(42), Some(130), Some(GB)));

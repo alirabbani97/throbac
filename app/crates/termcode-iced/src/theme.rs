@@ -406,10 +406,26 @@ pub fn shape() -> &'static Shape {
 /// A workspace colour's shade (workspace::COLOURS) in theme `t`: throbac's are toned for a dark
 /// panel (Claude Dark keeps them); Claude Light's are deeper so the squares read on its cream.
 pub fn ws_shade(t: Theme, name: &str) -> Option<Color> {
-    const DARK: [(&str, u32); 8] =
-        [("red", 0xff6b80), ("orange", 0xf0965a), ("yellow", 0xe8c468), ("green", 0x6cc485), ("teal", 0x4fc1b7), ("blue", 0x6cb6ff), ("purple", 0xb392f0), ("pink", 0xf08cc0)];
-    const LIGHT: [(&str, u32); 8] =
-        [("red", 0xc8364f), ("orange", 0xc0601a), ("yellow", 0x8a6600), ("green", 0x2e8a4c), ("teal", 0x1a8279), ("blue", 0x2f6fc4), ("purple", 0x7a52c7), ("pink", 0xc0447f)];
+    const DARK: [(&str, u32); 8] = [
+        ("red", 0xff6b80),
+        ("orange", 0xf0965a),
+        ("yellow", 0xe8c468),
+        ("green", 0x6cc485),
+        ("teal", 0x4fc1b7),
+        ("blue", 0x6cb6ff),
+        ("purple", 0xb392f0),
+        ("pink", 0xf08cc0),
+    ];
+    const LIGHT: [(&str, u32); 8] = [
+        ("red", 0xc8364f),
+        ("orange", 0xc0601a),
+        ("yellow", 0x8a6600),
+        ("green", 0x2e8a4c),
+        ("teal", 0x1a8279),
+        ("blue", 0x2f6fc4),
+        ("purple", 0x7a52c7),
+        ("pink", 0xc0447f),
+    ];
     let table = if t == Theme::ClaudeLight { &LIGHT } else { &DARK };
     table.iter().find(|(n, _)| *n == name).map(|&(_, v)| hex(v))
 }
@@ -453,7 +469,10 @@ pub fn iced_theme(t: Theme) -> Option<iced::Theme> {
     static LIGHT: LazyLock<iced::Theme> = LazyLock::new(|| custom("Warm Light", palette(Theme::ClaudeLight)));
     static DARK: LazyLock<iced::Theme> = LazyLock::new(|| custom("Warm Dark", palette(Theme::ClaudeDark)));
     fn custom(name: &'static str, p: &Palette) -> iced::Theme {
-        iced::Theme::custom(name, iced::theme::Palette { background: p.bg, text: p.text, primary: p.fill, success: p.ok, warning: p.warn, danger: p.err })
+        iced::Theme::custom(
+            name,
+            iced::theme::Palette { background: p.bg, text: p.text, primary: p.fill, success: p.ok, warning: p.warn, danger: p.err },
+        )
     }
     match t {
         Theme::Termcode => None,

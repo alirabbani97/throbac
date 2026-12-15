@@ -32,15 +32,28 @@ pub enum Entry {
     /// `.lbl` style heading.
     Head(String),
     /// `icon`: drawn before the hint, in its colour (a workspace's profile).
-    Item { label: String, hint: String, on: Option<Message>, danger: bool, icon: Option<(Icon, Color)> },
+    Item {
+        label: String,
+        hint: String,
+        on: Option<Message>,
+        danger: bool,
+        icon: Option<(Icon, Color)>,
+    },
     Sep,
     /// A row, ROW_H tall, of colour squares on the left ((colour, None = "no colour"; picked; on
     /// press), a press closes the menu) and small icon buttons on the right (None: greyed out;
     /// they keep the menu open).
-    Bar { swatches: Vec<(Option<Color>, bool, Message)>, buttons: Vec<(Icon, Option<Message>)> },
+    Bar {
+        swatches: Vec<(Option<Color>, bool, Message)>,
+        buttons: Vec<(Icon, Option<Message>)>,
+    },
     /// A row with an on/off switch at its right (and the word, for the square theme); a press
     /// sends `on` and keeps the menu open.
-    Toggle { label: String, value: bool, on: Message },
+    Toggle {
+        label: String,
+        value: bool,
+        on: Message,
+    },
 }
 
 impl Entry {
@@ -125,7 +138,9 @@ impl Menu {
             .entries
             .iter()
             .map(|e| match e {
-                Entry::Item { label, hint, icon, .. } => label.chars().count() as f32 * 7.2 + hint.chars().count() as f32 * 6.4 + 48.0 + if icon.is_some() { 16.0 } else { 0.0 },
+                Entry::Item { label, hint, icon, .. } => {
+                    label.chars().count() as f32 * 7.2 + hint.chars().count() as f32 * 6.4 + 48.0 + if icon.is_some() { 16.0 } else { 0.0 }
+                }
                 Entry::Head(h) => h.chars().count() as f32 * 7.5 + 24.0,
                 Entry::Sep => 0.0,
                 Entry::Bar { swatches, buttons } => swatches.len() as f32 * SWATCH_STEP + buttons.len() as f32 * BAR_STEP + 16.0 + 24.0,
@@ -150,12 +165,14 @@ impl Menu {
     pub fn view(&self, window: Size) -> Element<'_, Message> {
         let rows = self.entries.iter().map(|e| -> Element<'_, Message> {
             match e {
-                Entry::Head(h) => container(text(h.to_uppercase()).size(10).font(Font { weight: Weight::Bold, ..Font::with_name("Manrope") }).color(p().muted))
-                    .padding([5, 12])
-                    .into(),
-                Entry::Sep => container(container(Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border)))
-                    .padding([4, 0])
-                    .into(),
+                Entry::Head(h) => container(
+                    text(h.to_uppercase()).size(10).font(Font { weight: Weight::Bold, ..Font::with_name("Manrope") }).color(p().muted),
+                )
+                .padding([5, 12])
+                .into(),
+                Entry::Sep => {
+                    container(container(Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border))).padding([4, 0]).into()
+                }
                 Entry::Item { label, hint, on, danger, icon } => {
                     let danger = *danger;
                     let off = on.is_none();
@@ -163,12 +180,18 @@ impl Menu {
                     let a = if off { 0.45 } else { 1.0 };
                     let hint = text(hint.as_str()).size(11).color(Color { a, ..p().dim }).wrapping(text::Wrapping::None);
                     let hint: Element<'_, Message> = match icon {
-                        Some((glyph, colour)) => row![icons::icon(*glyph, 11.0, Color { a, ..*colour }), hint].spacing(5).align_y(Alignment::Center).into(),
+                        Some((glyph, colour)) => {
+                            row![icons::icon(*glyph, 11.0, Color { a, ..*colour }), hint].spacing(5).align_y(Alignment::Center).into()
+                        }
                         None => hint.into(),
                     };
-                    let line = row![text(label.as_str()).size(12.5).color(Color { a, ..p().text }).wrapping(text::Wrapping::None), Space::new().width(Length::Fill), hint]
-                        .spacing(16)
-                        .align_y(Alignment::Center);
+                    let line = row![
+                        text(label.as_str()).size(12.5).color(Color { a, ..p().text }).wrapping(text::Wrapping::None),
+                        Space::new().width(Length::Fill),
+                        hint
+                    ]
+                    .spacing(16)
+                    .align_y(Alignment::Center);
                     // A pill in the Claude themes: the hover inset from the card's sides, the text
                     // where it was.
                     let inset = shape().inset;
@@ -177,8 +200,11 @@ impl Menu {
                         .width(Length::Fill)
                         .on_press_maybe(on.clone().map(|m| Message::MenuPick(Box::new(m))))
                         .style(move |_, status| button::Style {
-                            background: (status == button::Status::Hovered)
-                                .then_some(Background::Color(if danger { p().danger_hover } else { p().hover })),
+                            background: (status == button::Status::Hovered).then_some(Background::Color(if danger {
+                                p().danger_hover
+                            } else {
+                                p().hover
+                            })),
                             text_color: p().text,
                             border: Border { radius: shape().row.into(), ..Border::default() },
                             shadow: Default::default(),
@@ -199,15 +225,25 @@ impl Menu {
                             })
                             .into()
                     });
-                    let line = row![swatch_row(swatches), Space::new().width(Length::Fill), row(buttons).spacing(2).align_y(Alignment::Center)].spacing(16).align_y(Alignment::Center);
-                    container(line).padding(Padding { left: 12.0, right: 8.0, ..Padding::ZERO }).height(ROW_H).align_y(Alignment::Center).into()
+                    let line =
+                        row![swatch_row(swatches), Space::new().width(Length::Fill), row(buttons).spacing(2).align_y(Alignment::Center)]
+                            .spacing(16)
+                            .align_y(Alignment::Center);
+                    container(line)
+                        .padding(Padding { left: 12.0, right: 8.0, ..Padding::ZERO })
+                        .height(ROW_H)
+                        .align_y(Alignment::Center)
+                        .into()
                 }
                 Entry::Toggle { label, value, on } => {
                     let value = *value;
                     let line = row![
                         text(label.as_str()).size(12.5).color(p().text).wrapping(text::Wrapping::None),
                         Space::new().width(Length::Fill),
-                        text(if value { "on" } else { "off" }).size(11).color(if value { p().text } else { p().dim }).wrapping(text::Wrapping::None),
+                        text(if value { "on" } else { "off" })
+                            .size(11)
+                            .color(if value { p().text } else { p().dim })
+                            .wrapping(text::Wrapping::None),
                         switch(value),
                     ]
                     .spacing(8)
@@ -230,13 +266,11 @@ impl Menu {
         });
         let at = self.place(window);
         let rows = column(rows).width(self.width());
-        let card = container(rows)
-            .padding([4, 0])
-            .style(|_| container::Style {
-                background: Some(Background::Color(p().element)),
-                border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },
-                ..Default::default()
-            });
+        let card = container(rows).padding([4, 0]).style(|_| container::Style {
+            background: Some(Background::Color(p().element)),
+            border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },
+            ..Default::default()
+        });
         let card = container(card).width(Length::Shrink).max_width(window.width - 8.0);
         let placed = container(iced::widget::column![card].width(Length::Shrink))
             .padding(Padding { left: at.x, top: at.y, ..Default::default() })
@@ -245,8 +279,14 @@ impl Menu {
         // The catcher sits under the card; clicks on it (outside the card) close the menu.
         // It also holds the pointer (Idle, not None), so the rows under the menu don't count as
         // hovered and their tooltips don't open over it.
-        iced::widget::stack![mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(Message::CloseMenu).on_right_press(Message::CloseMenu).interaction(iced::mouse::Interaction::Idle), placed]
-            .into()
+        iced::widget::stack![
+            mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+                .on_press(Message::CloseMenu)
+                .on_right_press(Message::CloseMenu)
+                .interaction(iced::mouse::Interaction::Idle),
+            placed
+        ]
+        .into()
     }
 }
 
@@ -257,7 +297,11 @@ fn swatch_row(swatches: &[(Option<Color>, bool, Message)]) -> Element<'_, Messag
         // "No colour" is a hollow square; the picked one has a white ring.
         let square = container(Space::new()).width(SWATCH).height(SWATCH).style(move |_| container::Style {
             background: colour.map(Background::Color),
-            border: Border { color: if colour.is_none() { p().dim } else { Color::TRANSPARENT }, width: 1.0, radius: shape().control.into() },
+            border: Border {
+                color: if colour.is_none() { p().dim } else { Color::TRANSPARENT },
+                width: 1.0,
+                radius: shape().control.into(),
+            },
             ..Default::default()
         });
         button(square)
@@ -267,7 +311,13 @@ fn swatch_row(swatches: &[(Option<Color>, bool, Message)]) -> Element<'_, Messag
                 background: None,
                 text_color: p().text,
                 border: Border {
-                    color: if picked { p().text } else if status == button::Status::Hovered { p().border_hi } else { Color::TRANSPARENT },
+                    color: if picked {
+                        p().text
+                    } else if status == button::Status::Hovered {
+                        p().border_hi
+                    } else {
+                        Color::TRANSPARENT
+                    },
                     width: 1.0,
                     radius: shape().control.into(),
                 },
@@ -312,7 +362,11 @@ mod tests {
 
     #[test]
     fn stays_inside_the_window() {
-        let m = Menu { at: Point::new(990.0, 600.0), entries: vec![Entry::item("a", "", None), Entry::Sep, Entry::item("b", "", None)], again: None };
+        let m = Menu {
+            at: Point::new(990.0, 600.0),
+            entries: vec![Entry::item("a", "", None), Entry::Sep, Entry::item("b", "", None)],
+            again: None,
+        };
         let p = m.place(Size::new(1000.0, 650.0));
         assert_eq!(p.x, 1000.0 - MIN_WIDTH - 8.0, "short rows: the 230 minimum");
         assert_eq!(p.y, 650.0 - (8.0 + ROW_H * 2.0 + SEP_H) - 8.0);
@@ -328,7 +382,11 @@ mod tests {
     fn bar_row_widens_the_menu() {
         let swatches = (0..9).map(|_| (None, false, Message::CloseMenu)).collect();
         let bar = Entry::Bar { swatches, buttons: vec![(Icon::Up, None), (Icon::Down, Some(Message::CloseMenu))] };
-        let m = Menu { at: Point::new(990.0, 10.0), entries: vec![bar, Entry::toggle("Auto-continue here", true, Message::CloseMenu)], again: None };
+        let m = Menu {
+            at: Point::new(990.0, 10.0),
+            entries: vec![bar, Entry::toggle("Auto-continue here", true, Message::CloseMenu)],
+            again: None,
+        };
         let w = m.width();
         assert!(w > MIN_WIDTH && (270.0..300.0).contains(&w), "{w}");
         assert_eq!(m.place(Size::new(1000.0, 650.0)).x, 1000.0 - w - 8.0);

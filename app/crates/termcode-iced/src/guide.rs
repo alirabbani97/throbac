@@ -9,7 +9,6 @@ use crate::terminal::FONT;
 use crate::theme::p;
 use crate::{Message, UI_FONT, modal};
 
-
 /// (group, [(keys, what they do)]).
 const GUIDE: &[(&str, &[(&str, &str)])] = &[
     (
@@ -61,15 +60,7 @@ const GUIDE: &[(&str, &[(&str, &str)])] = &[
             ("Click a link", "URL, folder, file:line peek; text files (.md, .txt, code…) in the viewer"),
         ],
     ),
-    (
-        "Panels",
-        &[
-            ("Ctrl+Shift+E", "Workspace panel"),
-            ("Ctrl+Alt+B", "Sidebar"),
-            ("Ctrl+Shift+B", "Side quest"),
-            ("?", "This guide"),
-        ],
-    ),
+    ("Panels", &[("Ctrl+Shift+E", "Workspace panel"), ("Ctrl+Alt+B", "Sidebar"), ("Ctrl+Shift+B", "Side quest"), ("?", "This guide")]),
 ];
 
 /// The Guide modal (max 88% of the window high), its list scrolling.
@@ -82,7 +73,13 @@ pub fn view(window_height: f32) -> Element<'static, Message> {
         }
         col = col.push(text(group.to_uppercase()).size(10).font(head).color(p().dim));
         for (keys, what) in *rows {
-            col = col.push(row![text(*keys).size(12).font(FONT).color(p().strong).width(230), text(*what).size(12.5).color(p().muted).width(Length::Fill)].spacing(12));
+            col = col.push(
+                row![
+                    text(*keys).size(12).font(FONT).color(p().strong).width(230),
+                    text(*what).size(12.5).color(p().muted).width(Length::Fill)
+                ]
+                .spacing(12),
+            );
         }
     }
     // The title band and the button row take about 170 px.

@@ -145,7 +145,8 @@ static MINE: OnceLock<(PathBuf, String)> = OnceLock::new();
 /// marker. Some(the unexpected end to ask about, what it left running) unless it closed cleanly
 /// or another throbac runs.
 pub fn begin(dir: &Path, started: i64) -> Option<Found> {
-    let (found, marker) = start(dir, std::process::id(), started, &memguard::version(), termcode_core::procs::boot_time(), &termcode_core::procs::names());
+    let (found, marker) =
+        start(dir, std::process::id(), started, &memguard::version(), termcode_core::procs::boot_time(), &termcode_core::procs::names());
     if let Some(text) = marker {
         let _ = MINE.set((dir.join(MARKER), text));
     }
@@ -154,7 +155,14 @@ pub fn begin(dir: &Path, started: i64) -> Option<Found> {
 
 /// `begin`, with this process, the boot time and the running processes given (tests). Returns
 /// the verdict to ask about and our marker's text (None: another throbac runs; it keeps its own).
-fn start(dir: &Path, me: u32, started: i64, version: &str, boot: Option<u64>, names: &HashMap<u32, String>) -> (Option<Found>, Option<String>) {
+fn start(
+    dir: &Path,
+    me: u32,
+    started: i64,
+    version: &str,
+    boot: Option<u64>,
+    names: &HashMap<u32, String>,
+) -> (Option<Found>, Option<String>) {
     let me_name = names.get(&me).cloned().unwrap_or_default();
     let pending = std::fs::read_to_string(dir.join(PENDING)).ok().and_then(|t| Unclean::from_json(&t));
     let mut fresh = None;
@@ -166,7 +174,11 @@ fn start(dir: &Path, me: u32, started: i64, version: &str, boot: Option<u64>, na
             .and_then(|t| serde_json::from_str(&t).ok())
             .and_then(|v| Beat::from_json(&v))
             .filter(|b| marker.as_ref().is_some_and(|m| m.pid == b.pid && m.started == b.started));
-        let modified = std::fs::metadata(dir.join(MARKER)).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
+        let modified = std::fs::metadata(dir.join(MARKER))
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64);
         let seen = beat.as_ref().map(|b| b.at).or(marker.as_ref().map(|m| m.started)).or(modified).unwrap_or(started);
         let alive = marker.as_ref().and_then(|m| names.get(&m.pid)).map(String::as_str);
         match decide(marker.as_ref(), me, &me_name, alive, boot, seen) {
@@ -222,7 +234,11 @@ fn answered(dir: &Path) {
 /// A clean exit: this run's marker goes (only ours; another copy's stays).
 pub fn clean_exit() {
     let Some((path, _)) = MINE.get() else { return };
-    let ours = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).and_then(|v| Marker::from_json(&v)).is_some_and(|m| m.pid == std::process::id());
+    let ours = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|v| Marker::from_json(&v))
+        .is_some_and(|m| m.pid == std::process::id());
     if ours {
         let _ = std::fs::remove_file(path);
     }
@@ -246,7 +262,12 @@ pub fn log_panic(what: &str) {
     }
     let thread = std::thread::current().name().unwrap_or("unnamed").to_owned();
     let trace = std::backtrace::Backtrace::force_capture();
-    let entry = format!("=== [{}] pid {} · throbac {} · thread {thread}\n{what}\n--- backtrace\n{trace}\n\n", termcode_chat::usage::now(), std::process::id(), memguard::version());
+    let entry = format!(
+        "=== [{}] pid {} · throbac {} · thread {thread}\n{what}\n--- backtrace\n{trace}\n\n",
+        termcode_chat::usage::now(),
+        std::process::id(),
+        memguard::version()
+    );
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         use std::io::Write;
         let _ = f.write_all(entry.as_bytes());
@@ -262,17 +283,19 @@ fn last_panic(dir: &Path, pid: u32, since: i64) -> Option<String> {
 }
 
 fn panic_in(log: &str, pid: u32, since: i64) -> Option<String> {
-    log.split("=== [").filter_map(|entry| {
-        let (head, rest) = entry.split_once('\n')?;
-        let (at, head) = head.split_once(']')?;
-        let at: i64 = at.parse().ok()?;
-        let p: u32 = head.trim().strip_prefix("pid ")?.split_whitespace().next()?.parse().ok()?;
-        (p == pid && at >= since).then(|| {
-            let what = rest.split("\n--- backtrace").next().unwrap_or_default();
-            let line = what.split_whitespace().collect::<Vec<_>>().join(" ");
-            if line.chars().count() > 240 { format!("{}…", line.chars().take(239).collect::<String>()) } else { line }
+    log.split("=== [")
+        .filter_map(|entry| {
+            let (head, rest) = entry.split_once('\n')?;
+            let (at, head) = head.split_once(']')?;
+            let at: i64 = at.parse().ok()?;
+            let p: u32 = head.trim().strip_prefix("pid ")?.split_whitespace().next()?.parse().ok()?;
+            (p == pid && at >= since).then(|| {
+                let what = rest.split("\n--- backtrace").next().unwrap_or_default();
+                let line = what.split_whitespace().collect::<Vec<_>>().join(" ");
+                if line.chars().count() > 240 { format!("{}…", line.chars().take(239).collect::<String>()) } else { line }
+            })
         })
-    }).last()
+        .last()
 }
 
 /// The report saved when an unexpected end is found ("Show the crash report").
@@ -340,7 +363,8 @@ pub fn lines(u: &Unclean, leftovers: &[(u32, String)], when: &dyn Fn(i64) -> Str
         format!("throbac closed unexpectedly{restarted}. It had started at {}.", when(u.seen))
     }];
     if let Some(b) = &u.beat {
-        let biggest = b.tabs.first().map(|t| format!("; the biggest tab was {} · {} at {}", t.workspace, t.tab, bytes(t.mem))).unwrap_or_default();
+        let biggest =
+            b.tabs.first().map(|t| format!("; the biggest tab was {} · {} at {}", t.workspace, t.tab, bytes(t.mem))).unwrap_or_default();
         out.push(format!("Last reading: the throbac app was using {}{biggest}.", bytes(b.own)));
     }
     if let Some(p) = &u.panic {
@@ -348,7 +372,11 @@ pub fn lines(u: &Unclean, leftovers: &[(u32, String)], when: &dyn Fn(i64) -> Str
     }
     if !leftovers.is_empty() {
         let n = leftovers.len();
-        out.push(format!("{n} left running from last time: {}. Start clean and Safe mode end {}.", list(leftovers), if n == 1 { "it" } else { "them" }));
+        out.push(format!(
+            "{n} left running from last time: {}. Start clean and Safe mode end {}.",
+            list(leftovers),
+            if n == 1 { "it" } else { "them" }
+        ));
     }
     out
 }
@@ -361,7 +389,11 @@ pub fn view<'a>(app: &'a App, pr: &'a Prompt) -> Element<'a, Message> {
         body = body.push(modal::body(l));
     }
     let option = |name: &'static str, what: &'static str| {
-        iced::widget::row![text(name).size(13).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong).width(150), text(what).size(13).line_height(1.5).color(p().muted)].spacing(10)
+        iced::widget::row![
+            text(name).size(13).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong).width(150),
+            text(what).size(13).line_height(1.5).color(p().muted)
+        ]
+        .spacing(10)
     };
     body = body.push(
         column![
@@ -371,7 +403,10 @@ pub fn view<'a>(app: &'a App, pr: &'a Prompt) -> Element<'a, Message> {
         ]
         .spacing(6),
     );
-    let report = button(text("Show the crash report").size(12.5).color(p().mark)).padding(0).on_press(Message::OpenReports).style(|_, _| button::Style::default());
+    let report = button(text("Show the crash report").size(12.5).color(p().mark))
+        .padding(0)
+        .on_press(Message::OpenReports)
+        .style(|_, _| button::Style::default());
     body = body.push(report);
     let buttons = vec![
         modal::action("Continue normally", Message::Crash(Choice::Continue), modal::Kind::Plain),
@@ -384,7 +419,8 @@ pub fn view<'a>(app: &'a App, pr: &'a Prompt) -> Element<'a, Message> {
 /// Every tab of the open workspaces, the shown one first.
 fn open_tabs(app: &App) -> (Vec<u64>, Vec<u64>) {
     let open: Vec<u64> = app.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).map(|w| w.id).collect();
-    let mut tabs: Vec<u64> = app.store.workspaces.iter().filter(|w| open.contains(&w.id)).flat_map(|w| w.tabs.iter().map(|t| t.id)).collect();
+    let mut tabs: Vec<u64> =
+        app.store.workspaces.iter().filter(|w| open.contains(&w.id)).flat_map(|w| w.tabs.iter().map(|t| t.id)).collect();
     if let Some(i) = app.shown.and_then(|s| tabs.iter().position(|&t| t == s)) {
         let shown = tabs.remove(i);
         tabs.insert(0, shown);
@@ -416,7 +452,11 @@ pub fn answer(app: &mut App, c: Choice) -> Task<Message> {
         Choice::Clean => {
             app.held.extend(tabs.iter().copied());
             let n = tabs.len();
-            tasks.push(app.toasts.push("Started clean", format!("{n} {} stopped. Press Enter in one to start it.", if n == 1 { "tab is" } else { "tabs are" }), false));
+            tasks.push(app.toasts.push(
+                "Started clean",
+                format!("{n} {} stopped. Press Enter in one to start it.", if n == 1 { "tab is" } else { "tabs are" }),
+                false,
+            ));
         }
         Choice::Safe => {
             app.held.extend(tabs.iter().copied());
@@ -452,7 +492,8 @@ pub fn tick(app: &mut App) -> Task<Message> {
         while let Some(id) = s.queue.pop_front() {
             app.held.remove(&id);
             // Started by the user meanwhile, or closed: skipped.
-            let stored = app.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).flat_map(|w| &w.tabs).find(|t| t.id == id);
+            let stored =
+                app.store.workspaces.iter().filter(|w| w.state == workspace::State::Open).flat_map(|w| &w.tabs).find(|t| t.id == id);
             if let Some(t) = stored.filter(|_| !app.tabs.iter().any(|r| r.id == id)) {
                 next = Some(t.clone());
                 break;
@@ -535,17 +576,33 @@ mod tests {
             own: 31 << 30,
             ram: 32 << 30,
             free: 1 << 30,
-            tabs: vec![memguard::BeatTab { workspace: "my-app".into(), tab: "shell".into(), kind: "shell".into(), mem: 20 << 30, procs: vec![(1234, "bash".into()), (5678, "python".into())] }],
+            tabs: vec![memguard::BeatTab {
+                workspace: "my-app".into(),
+                tab: "shell".into(),
+                kind: "shell".into(),
+                mem: 20 << 30,
+                procs: vec![(1234, "bash".into()), (5678, "python".into())],
+            }],
         }
     }
 
     #[test]
     fn prompt_lines() {
         let when = |t: i64| format!("T{t}");
-        let u = Unclean { marker: Some(marker(1, 100)), beat: Some(beat(1, 100, 960)), rebooted: true, seen: 960, beat_seen: true, panic: None };
+        let u = Unclean {
+            marker: Some(marker(1, 100)),
+            beat: Some(beat(1, 100, 960)),
+            rebooted: true,
+            seen: 960,
+            beat_seen: true,
+            panic: None,
+        };
         assert_eq!(
             lines(&u, &[], &when),
-            ["throbac closed unexpectedly at T960, and the PC restarted.", "Last reading: the throbac app was using 31.0 GB; the biggest tab was my-app · shell at 20.0 GB."]
+            [
+                "throbac closed unexpectedly at T960, and the PC restarted.",
+                "Last reading: the throbac app was using 31.0 GB; the biggest tab was my-app · shell at 20.0 GB."
+            ]
         );
         let u = Unclean { beat: None, rebooted: false, seen: 100, beat_seen: false, panic: Some("panicked at x".into()), ..u };
         let left = [(1234, "claude".to_owned()), (5678, "python".to_owned())];
@@ -602,14 +659,21 @@ mod tests {
         // PC started after it did.
         let (next, _) = start(&dir, me, 5000, "1.0.0", Some(4500), &names);
         let (u2, left2) = next.unwrap();
-        assert_eq!((u2.rebooted, u2.beat_seen, u2.beat.is_none(), left2.len()), (true, false, true, 0), "PC restarted after its start; no heartbeat of its own");
+        assert_eq!(
+            (u2.rebooted, u2.beat_seen, u2.beat.is_none(), left2.len()),
+            (true, false, true, 0),
+            "PC restarted after its start; no heartbeat of its own"
+        );
         answered(&dir);
         // Another throbac runs under the marker: no prompt, its marker stays.
         std::fs::write(dir.join(MARKER), marker(1234, 6000).to_json().to_string()).unwrap();
         let names = HashMap::from([(me, "throbac".to_owned()), (1234, "throbac".to_owned())]);
         let (found, mine) = start(&dir, me, 6100, "1.0.0", boot, &names);
         assert!(found.is_none() && mine.is_none());
-        assert_eq!(Marker::from_json(&serde_json::from_str(&std::fs::read_to_string(dir.join(MARKER)).unwrap()).unwrap()).unwrap().pid, 1234);
+        assert_eq!(
+            Marker::from_json(&serde_json::from_str(&std::fs::read_to_string(dir.join(MARKER)).unwrap()).unwrap()).unwrap().pid,
+            1234
+        );
         // A marker that can't be read counts as unclean.
         std::fs::write(dir.join(MARKER), "").unwrap();
         assert!(start(&dir, me, 7000, "1.0.0", boot, &names).0.is_some());
@@ -618,7 +682,14 @@ mod tests {
 
     #[test]
     fn pending_round_trips() {
-        let u = Unclean { marker: Some(marker(1, 100)), beat: Some(beat(1, 100, 130)), rebooted: false, seen: 130, beat_seen: true, panic: Some("x".into()) };
+        let u = Unclean {
+            marker: Some(marker(1, 100)),
+            beat: Some(beat(1, 100, 130)),
+            rebooted: false,
+            seen: 130,
+            beat_seen: true,
+            panic: Some("x".into()),
+        };
         assert_eq!(Unclean::from_json(&u.to_json()), Some(u));
         assert_eq!(Unclean::from_json("{}"), None);
     }

@@ -24,18 +24,11 @@ const GAP: i32 = 1;
 /// with score 0.
 pub fn fuzzy(query: &str, cand: &str) -> Option<Match> {
     let low = |ch: char| {
-        if ch.is_ascii() {
-            ch.to_ascii_lowercase()
-        } else {
-            ch.to_lowercase().next().unwrap_or(ch)
-        }
+        if ch.is_ascii() { ch.to_ascii_lowercase() } else { ch.to_lowercase().next().unwrap_or(ch) }
     };
     let q: Vec<char> = query.chars().collect();
     if q.is_empty() {
-        return Some(Match {
-            score: 0,
-            pos: Vec::new(),
-        });
+        return Some(Match { score: 0, pos: Vec::new() });
     }
     let ql: Vec<char> = q.iter().map(|&c| low(c)).collect();
     // Cheap reject before building anything.
@@ -50,11 +43,7 @@ pub fn fuzzy(query: &str, cand: &str) -> Option<Match> {
             return FIRST;
         }
         let (p, ch) = (c[j - 1], c[j]);
-        if "/_-. :\\".contains(p) || (p.is_lowercase() && ch.is_uppercase()) {
-            WORD
-        } else {
-            0
-        }
+        if "/_-. :\\".contains(p) || (p.is_lowercase() && ch.is_uppercase()) { WORD } else { 0 }
     };
     let (n, m) = (q.len(), c.len());
     const NONE: i32 = i32::MIN / 2;
@@ -90,9 +79,7 @@ pub fn fuzzy(query: &str, cand: &str) -> Option<Match> {
         }
     }
     let last = (n - 1) * m;
-    let (mut j, score) = (0..m)
-        .map(|j| (j, s[last + j]))
-        .max_by_key(|&(j, v)| (v, std::cmp::Reverse(j)))?;
+    let (mut j, score) = (0..m).map(|j| (j, s[last + j])).max_by_key(|&(j, v)| (v, std::cmp::Reverse(j)))?;
     if score <= NONE {
         return None;
     }
@@ -130,11 +117,7 @@ pub fn claude_commands(response: &Value, skills: &[String]) -> Vec<Command> {
             } else {
                 Some("command".into())
             };
-            Some(Command {
-                description: c["description"].as_str().unwrap_or_default().to_owned(),
-                name,
-                tag,
-            })
+            Some(Command { description: c["description"].as_str().unwrap_or_default().to_owned(), name, tag })
         })
         .collect()
 }
@@ -168,46 +151,25 @@ pub struct Row {
 /// `/btw`, the aliases, the other throbac commands, then Claude's. A query ranks by `fuzzy`
 /// on the name.
 pub fn slash(claude: &[Command], aliases: &[Alias], tc: &[(&str, &str)], query: &str) -> Vec<Row> {
-    let row = |name: &str, description: String, tag: &str| Row {
-        name: name.to_owned(),
-        description,
-        tag: tag.to_owned(),
-        pos: Vec::new(),
-    };
-    let mut all: Vec<Row> = tc
-        .iter()
-        .take(1)
-        .map(|(n, d)| row(n, d.to_string(), "THROBAC"))
-        .collect();
+    let row = |name: &str, description: String, tag: &str| Row { name: name.to_owned(), description, tag: tag.to_owned(), pos: Vec::new() };
+    let mut all: Vec<Row> = tc.iter().take(1).map(|(n, d)| row(n, d.to_string(), "THROBAC")).collect();
     all.extend(aliases.iter().map(|a| {
-        let d = a
-            .description
-            .clone()
-            .unwrap_or_else(|| format!("→ {}", expand(a, &[]).join(" · ")));
+        let d = a.description.clone().unwrap_or_else(|| format!("→ {}", expand(a, &[]).join(" · ")));
         row(&a.name, d, "ALIAS")
     }));
-    all.extend(
-        tc.iter()
-            .skip(1)
-            .map(|(n, d)| row(n, d.to_string(), "THROBAC")),
-    );
+    all.extend(tc.iter().skip(1).map(|(n, d)| row(n, d.to_string(), "THROBAC")));
     // A Claude command throbac runs itself (/rewind, /resume) is listed once, as throbac's.
-    all.extend(claude.iter().filter(|c| !tc.iter().any(|(n, _)| *n == c.name)).map(|c| {
-        row(
-            &c.name,
-            c.description.clone(),
-            c.tag.as_deref().unwrap_or(""),
-        )
-    }));
+    all.extend(
+        claude
+            .iter()
+            .filter(|c| !tc.iter().any(|(n, _)| *n == c.name))
+            .map(|c| row(&c.name, c.description.clone(), c.tag.as_deref().unwrap_or(""))),
+    );
     rank(all, |r| fuzzy(query, &r.name), |r, m| r.pos = m.pos)
 }
 
 /// Keeps the matches, best first; ties keep the input order.
-fn rank<T>(
-    items: Vec<T>,
-    score: impl Fn(&T) -> Option<Match>,
-    set: impl Fn(&mut T, Match),
-) -> Vec<T> {
+fn rank<T>(items: Vec<T>, score: impl Fn(&T) -> Option<Match>, set: impl Fn(&mut T, Match)) -> Vec<T> {
     let mut hits: Vec<(i32, usize, T)> = items
         .into_iter()
         .enumerate()
@@ -241,16 +203,11 @@ pub fn palette(entries: &[Entry], query: &str) -> Vec<(usize, Vec<usize>)> {
             let e = &entries[*i];
             let text = format!("{} {}", e.group, e.label);
             let skip = e.group.chars().count() + 1;
-            let mut total = Match {
-                score: 0,
-                pos: Vec::new(),
-            };
+            let mut total = Match { score: 0, pos: Vec::new() };
             for w in &words {
                 let m = fuzzy(w, &text)?;
                 total.score += m.score;
-                total
-                    .pos
-                    .extend(m.pos.into_iter().filter(|p| *p >= skip).map(|p| p - skip));
+                total.pos.extend(m.pos.into_iter().filter(|p| *p >= skip).map(|p| p - skip));
             }
             total.pos.sort_unstable();
             total.pos.dedup();
@@ -284,16 +241,8 @@ mod tests {
     fn slash_menu_order_and_tags() {
         let (aliases, _) = parse(DEFAULT);
         let claude = [
-            Command {
-                name: "model".into(),
-                description: "Set the AI model".into(),
-                tag: None,
-            },
-            Command {
-                name: "review".into(),
-                description: "Review a PR".into(),
-                tag: Some("skill".into()),
-            },
+            Command { name: "model".into(), description: "Set the AI model".into(), tag: None },
+            Command { name: "review".into(), description: "Review a PR".into(), tag: Some("skill".into()) },
         ];
         let all = slash(&claude, &aliases, &TC_COMMANDS, "");
         let names: Vec<&str> = all.iter().map(|r| r.name.as_str()).collect();
@@ -317,28 +266,15 @@ mod tests {
             ]
         );
         assert_eq!(all[1].tag, "ALIAS");
-        assert_eq!(
-            all[1].description,
-            "→ /model claude-sonnet-5-5 · /effort high"
-        );
+        assert_eq!(all[1].description, "→ /model claude-sonnet-5-5 · /effort high");
         assert_eq!(all[5].description, "lint + test before a commit");
-        assert_eq!(
-            (
-                all[6].tag.as_str(),
-                all[12].tag.as_str(),
-                all[13].tag.as_str()
-            ),
-            ("THROBAC", "", "skill")
-        );
+        assert_eq!((all[6].tag.as_str(), all[12].tag.as_str(), all[13].tag.as_str()), ("THROBAC", "", "skill"));
         // throbac runs /rewind and /resume: in the menu, once each, even when Claude lists one.
         assert_eq!(slash(&claude, &aliases, &TC_COMMANDS, "rew")[0].name, "rewind");
         let listed = [Command { name: "resume".into(), description: "Resume a conversation".into(), tag: None }];
         let resume: Vec<Row> = slash(&listed, &aliases, &TC_COMMANDS, "resume").into_iter().filter(|r| r.name == "resume").collect();
         assert_eq!((resume.len(), resume[0].tag.as_str()), (1, "THROBAC"));
-        let tc: Vec<String> = slash(&claude, &aliases, &TC_COMMANDS, "tc n")
-            .into_iter()
-            .map(|r| r.name)
-            .collect();
+        let tc: Vec<String> = slash(&claude, &aliases, &TC_COMMANDS, "tc n").into_iter().map(|r| r.name).collect();
         assert_eq!(tc[0], "tc native");
         assert_eq!(slash(&claude, &aliases, &TC_COMMANDS, "rc")[0].name, "remote-control");
         let m = slash(&claude, &aliases, &TC_COMMANDS, "mo");
@@ -361,21 +297,9 @@ mod tests {
 
     #[test]
     fn palette_filter() {
-        let e = |g: &str, l: &str| Entry {
-            group: g.into(),
-            label: l.into(),
-            hint: String::new(),
-        };
-        let entries = [
-            e("View", "Right sidebar"),
-            e("Tab", "Split right"),
-            e("Tab", "Close split"),
-            e("Claude", "Model and effort…"),
-        ];
-        let got: Vec<usize> = palette(&entries, "split")
-            .into_iter()
-            .map(|x| x.0)
-            .collect();
+        let e = |g: &str, l: &str| Entry { group: g.into(), label: l.into(), hint: String::new() };
+        let entries = [e("View", "Right sidebar"), e("Tab", "Split right"), e("Tab", "Close split"), e("Claude", "Model and effort…")];
+        let got: Vec<usize> = palette(&entries, "split").into_iter().map(|x| x.0).collect();
         assert_eq!(got, [1, 2]);
         let got = palette(&entries, "tab right");
         assert_eq!(got.len(), 1);

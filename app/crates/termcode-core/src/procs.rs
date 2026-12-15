@@ -134,12 +134,15 @@ impl Sampler {
         let mut last = HashMap::with_capacity(raw.len());
         for r in raw {
             let cpu = match (wall, self.last.get(&r.pid)) {
-                (Some(w), Some(&before)) if w > Duration::ZERO && r.cpu >= before => (r.cpu - before).as_secs_f64() / (w.as_secs_f64() * self.cores) * 100.0,
+                (Some(w), Some(&before)) if w > Duration::ZERO && r.cpu >= before => {
+                    (r.cpu - before).as_secs_f64() / (w.as_secs_f64() * self.cores) * 100.0
+                }
                 _ => 0.0,
             };
             last.insert(r.pid, r.cpu);
             #[cfg(windows)]
-            let (g, v) = (gpu.as_ref().map(|m| m.get(&r.pid).copied().unwrap_or(0.0)), vram.as_ref().map(|m| m.get(&r.pid).copied().unwrap_or(0)));
+            let (g, v) =
+                (gpu.as_ref().map(|m| m.get(&r.pid).copied().unwrap_or(0.0)), vram.as_ref().map(|m| m.get(&r.pid).copied().unwrap_or(0)));
             #[cfg(not(windows))]
             let (g, v) = (None, None);
             procs.insert(r.pid, Proc { ppid: r.ppid, name: r.name, cpu: cpu.min(100.0), mem: r.mem, gpu: g, vram: v });
@@ -342,7 +345,11 @@ fn busy_pct(before: Ticks, after: Ticks) -> Option<f64> {
 /// All cores' use and each core's between two readings; a core missing from the first one (just
 /// brought online) or whose counters went back shows 0.
 fn cpu_use(before: &CpuTimes, after: &CpuTimes) -> (Option<f64>, Vec<f64>) {
-    let cores = after.cores.iter().map(|(n, t)| before.cores.iter().find(|(m, _)| m == n).and_then(|(_, b)| busy_pct(*b, *t)).unwrap_or(0.0)).collect();
+    let cores = after
+        .cores
+        .iter()
+        .map(|(n, t)| before.cores.iter().find(|(m, _)| m == n).and_then(|(_, b)| busy_pct(*b, *t)).unwrap_or(0.0))
+        .collect();
     (busy_pct(before.all, after.all), cores)
 }
 
@@ -401,7 +408,28 @@ struct Sensor {
 #[cfg(any(target_os = "linux", test))]
 fn not_cpu(chip: &str) -> bool {
     let c = chip.to_ascii_lowercase();
-    const NOT: [&str; 20] = ["amdgpu", "radeon", "nouveau", "nvidia", "i915", "xe", "nvme", "drivetemp", "iwlwifi", "ath", "mt7", "rtw", "brcm", "bat", "spd", "jc42", "pch_", "r8169", "igc", "ucsi"];
+    const NOT: [&str; 20] = [
+        "amdgpu",
+        "radeon",
+        "nouveau",
+        "nvidia",
+        "i915",
+        "xe",
+        "nvme",
+        "drivetemp",
+        "iwlwifi",
+        "ath",
+        "mt7",
+        "rtw",
+        "brcm",
+        "bat",
+        "spd",
+        "jc42",
+        "pch_",
+        "r8169",
+        "igc",
+        "ucsi",
+    ];
     NOT.iter().any(|p| c.starts_with(p))
 }
 
@@ -427,7 +455,8 @@ fn cpu_sensors(hwmon: &[Sensor], zones: &[Sensor]) -> Vec<std::path::PathBuf> {
         &|s| !not_cpu(&s.chip),
     ];
     let zone = |s: &Sensor| s.chip.to_ascii_lowercase();
-    let in_zones: [&dyn Fn(&Sensor) -> bool; 3] = [&|s| zone(s) == "x86_pkg_temp", &|s| ["cpu", "soc", "pkg"].iter().any(|w| zone(s).contains(w)), &|s| zone(s) == "acpitz"];
+    let in_zones: [&dyn Fn(&Sensor) -> bool; 3] =
+        [&|s| zone(s) == "x86_pkg_temp", &|s| ["cpu", "soc", "pkg"].iter().any(|w| zone(s).contains(w)), &|s| zone(s) == "acpitz"];
     let tries = sensors.iter().map(|t| (hwmon, t)).chain(in_zones.iter().map(|t| (zones, t)));
     for (list, keep) in tries {
         let v: Vec<std::path::PathBuf> = list.iter().filter(|s| keep(s)).map(|s| s.path.clone()).collect();
@@ -473,7 +502,11 @@ fn hwmon_sensors() -> Vec<Sensor> {
 #[cfg(target_os = "linux")]
 fn temp_inputs(dir: &std::path::Path) -> Vec<(std::path::PathBuf, String)> {
     let Ok(files) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut names: Vec<String> = files.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with("temp") && n.ends_with("_input")).collect();
+    let mut names: Vec<String> = files
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with("temp") && n.ends_with("_input"))
+        .collect();
     names.sort();
     names.into_iter().map(|n| (dir.join(&n), read_trim(dir.join(n.replace("_input", "_label"))).unwrap_or_default())).collect()
 }
@@ -522,7 +555,8 @@ fn sysfs_cards() -> Vec<Card> {
             if !dev.join("gpu_busy_percent").exists() && !dev.join("mem_info_vram_total").exists() {
                 return None;
             }
-            let mut temps: Vec<(std::path::PathBuf, String)> = std::fs::read_dir(dev.join("hwmon")).into_iter().flatten().flatten().flat_map(|h| temp_inputs(&h.path())).collect();
+            let mut temps: Vec<(std::path::PathBuf, String)> =
+                std::fs::read_dir(dev.join("hwmon")).into_iter().flatten().flatten().flat_map(|h| temp_inputs(&h.path())).collect();
             let edge = temps.iter().position(|(_, l)| l == "edge").unwrap_or(0);
             let temp = (!temps.is_empty()).then(|| temps.swap_remove(edge).0);
             let name = if read_trim(dev.join("vendor")).as_deref() == Some("0x1002") { format!("AMD ({key})") } else { key.clone() };
@@ -664,7 +698,11 @@ fn adapter_key(instance: &str) -> Option<String> {
 fn adapter_busy(items: &[(String, f64)]) -> HashMap<String, f64> {
     let mut engines: HashMap<(String, &str), f64> = HashMap::new();
     for (name, v) in items {
-        let (Some(adapter), Some(engine)) = (adapter_key(name), name.split_once("_phys_").map(|(_, e)| e.split_once("_engtype_").map_or(e, |(e, _)| e))) else { continue };
+        let (Some(adapter), Some(engine)) =
+            (adapter_key(name), name.split_once("_phys_").map(|(_, e)| e.split_once("_engtype_").map_or(e, |(e, _)| e)))
+        else {
+            continue;
+        };
         *engines.entry((adapter, engine)).or_default() += v;
     }
     let mut out: HashMap<String, f64> = HashMap::new();
@@ -1119,13 +1157,19 @@ mod win {
             let busy = if first {
                 HashMap::new()
             } else {
-                let items: Vec<(String, f64)> = array(self.engines, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100).unwrap_or_default().into_iter().map(|(n, v)| (n, f64::from_bits(v))).collect();
+                let items: Vec<(String, f64)> = array(self.engines, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(n, v)| (n, f64::from_bits(v)))
+                    .collect();
                 super::adapter_busy(&items)
             };
             let mut keys: Vec<&String> = used.keys().chain(busy.keys()).collect();
             keys.sort();
             keys.dedup();
-            keys.into_iter().map(|k| super::GpuStat { key: k.clone(), busy: busy.get(k).copied(), used: used.get(k).copied(), ..Default::default() }).collect()
+            keys.into_iter()
+                .map(|k| super::GpuStat { key: k.clone(), busy: busy.get(k).copied(), used: used.get(k).copied(), ..Default::default() })
+                .collect()
         }
     }
 
@@ -1156,7 +1200,8 @@ mod win {
         let mut written = 0u32;
         let size = std::mem::size_of::<ProcessorTimes>();
         // SAFETY: the buffer is owned and `len` bytes long; `written` says how much was filled.
-        let status = unsafe { NtQuerySystemInformation(PROCESSOR_PERFORMANCE, buf.as_mut_ptr().cast(), (buf.len() * size) as u32, &mut written) };
+        let status =
+            unsafe { NtQuerySystemInformation(PROCESSOR_PERFORMANCE, buf.as_mut_ptr().cast(), (buf.len() * size) as u32, &mut written) };
         if status < 0 {
             return None;
         }
@@ -1183,7 +1228,8 @@ mod win {
     }
 
     /// IDXGIFactory1.
-    const IID_DXGI_FACTORY1: Guid = Guid { data1: 0x770a_ae78, data2: 0xf26f, data3: 0x4dba, data4: [0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87] };
+    const IID_DXGI_FACTORY1: Guid =
+        Guid { data1: 0x770a_ae78, data2: 0xf26f, data3: 0x4dba, data4: [0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87] };
 
     /// DXGI_ADAPTER_DESC1.
     #[repr(C)]
@@ -1306,7 +1352,10 @@ mod tests {
     #[test]
     fn memory_levels() {
         let gb = 1u64 << 30;
-        let m = meminfo("MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    4000000 kB\nSwapTotal:  2000000 kB\nSwapFree: 1000000 kB\n").unwrap();
+        let m = meminfo(
+            "MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    4000000 kB\nSwapTotal:  2000000 kB\nSwapFree: 1000000 kB\n",
+        )
+        .unwrap();
         assert_eq!((m.free, m.limit, m.avail), (5_000_000 * 1024, 18_000_000 * 1024, 4_000_000 * 1024));
         assert!(!m.low() && m.recovered());
         // A 36 GB machine near its commit limit: 54.6 GB limit, 0.4 GB left.
@@ -1350,7 +1399,9 @@ mod tests {
 
     #[test]
     fn trees_and_totals() {
-        let s = Sample { procs: HashMap::from([(1, p(0, 1.0, 10)), (2, p(1, 2.0, 20)), (3, p(2, 3.0, 30)), (4, p(9, 4.0, 40)), (5, p(5, 0.0, 1))]) };
+        let s = Sample {
+            procs: HashMap::from([(1, p(0, 1.0, 10)), (2, p(1, 2.0, 20)), (3, p(2, 3.0, 30)), (4, p(9, 4.0, 40)), (5, p(5, 0.0, 1))]),
+        };
         assert_eq!(s.tree(1), [1, 2, 3]);
         assert_eq!(s.tree(4), [4]);
         assert!(s.tree(42).is_empty(), "not running");
@@ -1370,21 +1421,32 @@ mod tests {
         let mut v: Vec<_> = s.sample().procs.into_iter().filter(|(_, p)| p.gpu.unwrap_or(0.0) > 0.0 || p.vram.unwrap_or(0) > 0).collect();
         v.sort_by_key(|(_, p)| std::cmp::Reverse(p.vram));
         for (pid, p) in v.iter().take(12) {
-            println!("{pid:>6} {:<24} gpu {:>5.1}% vram {:>6} MB cpu {:>5.1}% mem {:>6} MB", p.name, p.gpu.unwrap_or(0.0), p.vram.unwrap_or(0) >> 20, p.cpu, p.mem >> 20);
+            println!(
+                "{pid:>6} {:<24} gpu {:>5.1}% vram {:>6} MB cpu {:>5.1}% mem {:>6} MB",
+                p.name,
+                p.gpu.unwrap_or(0.0),
+                p.vram.unwrap_or(0) >> 20,
+                p.cpu,
+                p.mem >> 20
+            );
         }
         assert!(!v.is_empty() || !cfg!(windows), "some process uses the GPU on Windows");
     }
 
     #[test]
     fn cpu_use_from_proc_stat() {
-        let a = proc_stat_cpu("cpu  100 0 100 800 0 0 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0 0 0\ncpu1 50 0 50 400 0 0 0 0 0 0\nintr 1 2\nbtime 1\n").unwrap();
+        let a = proc_stat_cpu(
+            "cpu  100 0 100 800 0 0 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0 0 0\ncpu1 50 0 50 400 0 0 0 0 0 0\nintr 1 2\nbtime 1\n",
+        )
+        .unwrap();
         assert_eq!((a.all, a.cores.len()), (Ticks { busy: 200, total: 1000 }, 2));
         // cpu0 busy all the time since, cpu1 idle (iowait counts as idle); guest time (the 9th
         // field) is inside user already, so not added again.
         let b = proc_stat_cpu("cpu  200 0 100 880 20 0 0 0 50 0\ncpu0 150 0 50 400 0 0 0 0 50 0\ncpu1 50 0 50 480 20 0 0 0 0 0\n").unwrap();
         assert_eq!(cpu_use(&a, &b), (Some(50.0), vec![100.0, 0.0]));
         // No time passed for a core, or a core just brought online: 0.
-        let c = proc_stat_cpu("cpu  300 0 100 980 20 0 0 0\ncpu0 150 0 50 400 0 0 0 0\ncpu1 50 0 50 480 20 0 0 0\ncpu7 1 0 0 1 0 0 0 0\n").unwrap();
+        let c = proc_stat_cpu("cpu  300 0 100 980 20 0 0 0\ncpu0 150 0 50 400 0 0 0 0\ncpu1 50 0 50 480 20 0 0 0\ncpu7 1 0 0 1 0 0 0 0\n")
+            .unwrap();
         assert_eq!(cpu_use(&b, &c), (Some(50.0), vec![0.0, 0.0, 0.0]));
         assert_eq!(busy_pct(Ticks { busy: 5, total: 10 }, Ticks { busy: 4, total: 20 }), None, "counters went back");
         assert!(proc_stat_cpu("intr 1\n").is_none());
@@ -1400,11 +1462,24 @@ mod tests {
         let mib = 1u64 << 20;
         // A real nvidia-smi line (a Quadro K2200, which printed no name), with a name added last
         // as throbac's query asks.
-        assert_eq!(nvidia("0, 790, 4096, 40, Quadro K2200\n"), [GpuStat { key: "nvidia 0".into(), name: "Quadro K2200".into(), busy: Some(0.0), used: Some(790 * mib), total: Some(4096 * mib), temp: Some(40.0) }]);
+        assert_eq!(
+            nvidia("0, 790, 4096, 40, Quadro K2200\n"),
+            [GpuStat {
+                key: "nvidia 0".into(),
+                name: "Quadro K2200".into(),
+                busy: Some(0.0),
+                used: Some(790 * mib),
+                total: Some(4096 * mib),
+                temp: Some(40.0)
+            }]
+        );
         assert_eq!(nvidia("0, 790, 4096, 40").first().map(|g| g.name.as_str()), Some(""), "no name");
         let two = nvidia("12, 1024, 8192, 65, NVIDIA GeForce RTX 3070\n[N/A], 300, 6144, [Not Supported], Quadro P2000, rev b\n");
         assert_eq!((two.len(), two[0].busy, two[0].name.as_str()), (2, Some(12.0), "NVIDIA GeForce RTX 3070"));
-        assert_eq!((two[1].busy, two[1].temp, two[1].used, two[1].name.as_str(), two[1].key.as_str()), (None, None, Some(300 * mib), "Quadro P2000, rev b", "nvidia 1"));
+        assert_eq!(
+            (two[1].busy, two[1].temp, two[1].used, two[1].name.as_str(), two[1].key.as_str()),
+            (None, None, Some(300 * mib), "Quadro P2000, rev b", "nvidia 1")
+        );
         assert!(nvidia("").is_empty());
         assert!(nvidia("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\n").is_empty());
         assert!(nvidia("[N/A], [N/A], [N/A], [N/A], Tesla\n").is_empty(), "nothing readable");
@@ -1416,9 +1491,16 @@ mod tests {
 
     #[test]
     fn cpu_temperature_sensor() {
-        let pick = |hw: &[Sensor], zones: &[Sensor]| cpu_sensors(hw, zones).into_iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let pick = |hw: &[Sensor], zones: &[Sensor]| {
+            cpu_sensors(hw, zones).into_iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>()
+        };
         let nvme = sensor("nvme", "Composite", "nvme");
-        let intel = [nvme.clone(), sensor("coretemp", "Core 0", "core0"), sensor("coretemp", "Package id 0", "package"), sensor("acpitz", "", "acpi")];
+        let intel = [
+            nvme.clone(),
+            sensor("coretemp", "Core 0", "core0"),
+            sensor("coretemp", "Package id 0", "package"),
+            sensor("acpitz", "", "acpi"),
+        ];
         assert_eq!(pick(&intel, &[]), ["package"]);
         let amd = [sensor("amdgpu", "edge", "gpu"), sensor("k10temp", "Tccd1", "ccd1"), sensor("k10temp", "Tctl", "tctl")];
         assert_eq!(pick(&amd, &[]), ["tctl"]);
@@ -1426,7 +1508,10 @@ mod tests {
         assert_eq!(pick(&[sensor("coretemp", "Core 0", "c0"), sensor("coretemp", "Core 1", "c1")], &[]), ["c0", "c1"]);
         // A board's CPU sensor; else any that isn't a drive's, a graphics card's or wifi's.
         assert_eq!(pick(&[nvme.clone(), sensor("nct6775", "SYSTIN", "sys"), sensor("nct6775", "CPUTIN", "cpu")], &[]), ["cpu"]);
-        assert_eq!(pick(&[nvme.clone(), sensor("amdgpu", "edge", "gpu"), sensor("iwlwifi_1", "", "wifi"), sensor("acpitz", "", "acpi")], &[]), ["acpi"]);
+        assert_eq!(
+            pick(&[nvme.clone(), sensor("amdgpu", "edge", "gpu"), sensor("iwlwifi_1", "", "wifi"), sensor("acpitz", "", "acpi")], &[]),
+            ["acpi"]
+        );
         // Only drives and cards in hwmon: the thermal zones, the CPU package's first.
         let zones = [sensor("acpitz", "", "zone0"), sensor("x86_pkg_temp", "", "zone1")];
         assert_eq!(pick(std::slice::from_ref(&nvme), &zones), ["zone1"]);
@@ -1463,11 +1548,24 @@ mod tests {
         let card = |key: &str, name: &str| GpuStat { key: key.into(), name: name.into(), ..GpuStat::default() };
         let by_name = |a: &GpuStat, b: &GpuStat| card_name(&a.name) == card_name(&b.name);
         // DXGI's cards, then the GPU counters' figures by adapter.
-        let mut cards = vec![GpuStat { total: Some(4 << 30), ..card("luid_a", "NVIDIA Quadro K2200") }, card("luid_b", "Intel(R) UHD Graphics 630")];
-        merge_cards(&mut cards, vec![GpuStat { busy: Some(12.0), used: Some(1 << 30), ..card("luid_a", "") }, card("luid_gone", "")], |a, b| a.key == b.key);
-        assert_eq!((cards.len(), cards[0].busy, cards[0].used), (2, Some(12.0), Some(1 << 30)), "a counter without a DXGI card isn't added");
+        let mut cards =
+            vec![GpuStat { total: Some(4 << 30), ..card("luid_a", "NVIDIA Quadro K2200") }, card("luid_b", "Intel(R) UHD Graphics 630")];
+        merge_cards(
+            &mut cards,
+            vec![GpuStat { busy: Some(12.0), used: Some(1 << 30), ..card("luid_a", "") }, card("luid_gone", "")],
+            |a, b| a.key == b.key,
+        );
+        assert_eq!(
+            (cards.len(), cards[0].busy, cards[0].used),
+            (2, Some(12.0), Some(1 << 30)),
+            "a counter without a DXGI card isn't added"
+        );
         // nvidia-smi by name: its temperature added, the counters' figures kept.
-        merge_cards(&mut cards, vec![GpuStat { busy: Some(99.0), temp: Some(51.0), total: Some(1), ..card("nvidia 0", "Quadro K2200") }], by_name);
+        merge_cards(
+            &mut cards,
+            vec![GpuStat { busy: Some(99.0), temp: Some(51.0), total: Some(1), ..card("nvidia 0", "Quadro K2200") }],
+            by_name,
+        );
         assert_eq!((cards[0].temp, cards[0].busy, cards[0].total, cards[1].temp), (Some(51.0), Some(12.0), Some(4 << 30), None));
         // DXGI failed: the other source's cards as they are.
         let mut none = Vec::new();
@@ -1475,7 +1573,14 @@ mod tests {
         assert_eq!(none.len(), 1);
         // Two of the same card: each nvidia-smi line to its own.
         let mut twins = vec![card("a", "NVIDIA RTX 4090"), card("b", "NVIDIA RTX 4090")];
-        merge_cards(&mut twins, vec![GpuStat { temp: Some(40.0), ..card("n0", "NVIDIA RTX 4090") }, GpuStat { temp: Some(60.0), ..card("n1", "NVIDIA RTX 4090") }], by_name);
+        merge_cards(
+            &mut twins,
+            vec![
+                GpuStat { temp: Some(40.0), ..card("n0", "NVIDIA RTX 4090") },
+                GpuStat { temp: Some(60.0), ..card("n1", "NVIDIA RTX 4090") },
+            ],
+            by_name,
+        );
         assert_eq!((twins[0].temp, twins[1].temp), (Some(40.0), Some(60.0)));
     }
 
@@ -1487,7 +1592,12 @@ mod tests {
         let mut s = PcSampler::new();
         std::thread::sleep(Duration::from_millis(500));
         let pc = s.read();
-        println!("cpu {:?} cores {:?} cpu temp {:?}", pc.cpu.map(|c| c.round()), pc.cores.iter().map(|c| c.round()).collect::<Vec<_>>(), pc.cpu_temp);
+        println!(
+            "cpu {:?} cores {:?} cpu temp {:?}",
+            pc.cpu.map(|c| c.round()),
+            pc.cores.iter().map(|c| c.round()).collect::<Vec<_>>(),
+            pc.cpu_temp
+        );
         for g in &pc.gpus {
             println!("{g:?}");
         }

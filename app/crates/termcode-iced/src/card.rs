@@ -23,7 +23,6 @@ pub const FOCUS_ID: &str = "chat-card";
 /// The card's own field for a question's "Other" answer.
 pub const OTHER_ID: &str = "card-other";
 
-
 const SKIPPED: &str = "The user skipped the question. Decide yourself.";
 
 #[derive(Debug)]
@@ -144,7 +143,9 @@ fn questions(input: &Value) -> Option<Vec<Question>> {
                 header: q.get("header").and_then(Value::as_str).unwrap_or("").to_owned(),
                 options: options
                     .iter()
-                    .map(|o| Some((o.get("label")?.as_str()?.to_owned(), o.get("description").and_then(Value::as_str).unwrap_or("").to_owned())))
+                    .map(|o| {
+                        Some((o.get("label")?.as_str()?.to_owned(), o.get("description").and_then(Value::as_str).unwrap_or("").to_owned()))
+                    })
                     .collect::<Option<_>>()?,
                 multi: q.get("multiSelect").and_then(Value::as_bool).unwrap_or(false),
             })
@@ -345,7 +346,9 @@ impl Card {
                     Key::Enter if q.multi && self.cursor < q.options.len() && !self.picks[self.question].contains(&self.cursor) => {
                         self.picks[self.question].push(self.cursor);
                     }
-                    Key::Enter | Key::Submit if !self.answered(self.question) && self.cursor + 1 == other => return self.key(Key::Pick(other)),
+                    Key::Enter | Key::Submit if !self.answered(self.question) && self.cursor + 1 == other => {
+                        return self.key(Key::Pick(other));
+                    }
                     Key::Enter | Key::Submit => {
                         if !self.answered(self.question) {
                             self.picks[self.question] = vec![self.cursor];
@@ -386,9 +389,16 @@ impl Card {
         let pick = move |k: usize| Message::CardClick(id, Key::Pick(k));
         // While the input box types for the card, say so under the buttons.
         let writing = self.writing.map(|w| {
-            text(if w == Write::Other { "Enter keeps this answer · Esc goes back to the options" } else { "Type below · Enter sends · Esc goes back to the card" }).size(11).color(p().dim)
+            text(if w == Write::Other {
+                "Enter keeps this answer · Esc goes back to the options"
+            } else {
+                "Type below · Enter sends · Esc goes back to the card"
+            })
+            .size(11)
+            .color(p().dim)
         });
-        let preview = || code_box(crate::chat::preview(&self.tool, &self.input, scale), if matches!(self.kind, Kind::Plan) { 300.0 } else { 240.0 });
+        let preview =
+            || code_box(crate::chat::preview(&self.tool, &self.input, scale), if matches!(self.kind, Kind::Plan) { 300.0 } else { 240.0 });
         let content: Element<'_, Message> = match &self.kind {
             Kind::Permission { title, note, always } => {
                 let mut labels = vec![("Allow once".to_owned(), 1)];
@@ -396,7 +406,8 @@ impl Card {
                     labels.push((l.clone(), 2));
                 }
                 labels.push(("Deny and explain".to_owned(), labels.len() + 1));
-                let buttons = row(labels.into_iter().enumerate().map(|(i, (l, k))| choice(l, &k.to_string(), i == self.cursor, pick(k)))).spacing(6);
+                let buttons =
+                    row(labels.into_iter().enumerate().map(|(i, (l, k))| choice(l, &k.to_string(), i == self.cursor, pick(k)))).spacing(6);
                 let mut col = column![text(title.as_str()).size(15).font(bold).color(p().strong), preview()].spacing(6);
                 if !note.is_empty() {
                     col = col.push(text(note.as_str()).size(12).color(p().muted));
@@ -405,7 +416,9 @@ impl Card {
             }
             Kind::Plan => {
                 let labels = ["Approve", "Approve + accept edits", "Keep planning"];
-                let buttons = row(labels.iter().enumerate().map(|(i, l)| choice(l.to_string(), &(i + 1).to_string(), i == self.cursor, pick(i + 1)))).spacing(6);
+                let buttons =
+                    row(labels.iter().enumerate().map(|(i, l)| choice(l.to_string(), &(i + 1).to_string(), i == self.cursor, pick(i + 1))))
+                        .spacing(6);
                 let hint = ["Mode back to MANUAL.", "Mode ACCEPT EDITS.", "Stays in PLAN."][self.cursor.min(2)];
                 column![
                     text(self.title()).size(15).font(bold).color(p().strong),
@@ -423,7 +436,13 @@ impl Card {
                     let done = self.answered(i);
                     let on = i == self.question;
                     let label = format!("{}{}", if done { "✔ " } else { "" }, q.header.to_uppercase());
-                    let (bg, fg) = if on { (p().fill, p().on_fill) } else if done { (p().ok, p().on_ok) } else { (p().element, p().muted) };
+                    let (bg, fg) = if on {
+                        (p().fill, p().on_fill)
+                    } else if done {
+                        (p().ok, p().on_ok)
+                    } else {
+                        (p().element, p().muted)
+                    };
                     container(text(label).size(10).font(bold).color(fg))
                         .padding([1, 6])
                         .style(move |_| container::Style {
@@ -435,7 +454,8 @@ impl Card {
                 }))
                 .spacing(6);
                 let q = &qs[self.question];
-                let mut head = row![text(q.text.as_str()).size(13.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong)].spacing(6);
+                let mut head =
+                    row![text(q.text.as_str()).size(13.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong)].spacing(6);
                 if q.multi {
                     head = head.push(text("(pick any: Enter or a click ticks, Next goes on)").size(13.5).color(p().dim));
                 }
@@ -444,7 +464,11 @@ impl Card {
                 let options = q.options.iter().cloned().chain([("Other…".to_owned(), other_desc)]);
                 let rows = column(options.enumerate().map(|(i, (label, desc))| {
                     // "Other…" shows as picked while its answer is being typed.
-                    let on = if i == q.options.len() { other.is_some() || self.writing == Some(Write::Other) } else { self.picks[self.question].contains(&i) };
+                    let on = if i == q.options.len() {
+                        other.is_some() || self.writing == Some(Write::Other)
+                    } else {
+                        self.picks[self.question].contains(&i)
+                    };
                     let mark = match (q.multi, on) {
                         (false, false) => "( )",
                         (false, true) => "(•)",
@@ -465,7 +489,11 @@ impl Card {
                         .on_press(pick(i + 1))
                         .style(move |_, _| button::Style {
                             background: cur.then_some(Background::Color(p().raised)),
-                            border: Border { color: if cur { p().mark } else { Color::TRANSPARENT }, width: 0.0, radius: shape().row.into() },
+                            border: Border {
+                                color: if cur { p().mark } else { Color::TRANSPARENT },
+                                width: 0.0,
+                                radius: shape().row.into(),
+                            },
                             ..button::Style::default()
                         })
                         .into()
@@ -486,7 +514,18 @@ impl Card {
                     choice("Skip, let Claude decide".to_owned(), "Esc", false, Message::CardClick(id, Key::Esc)),
                 ]
                 .spacing(6);
-                column![text(title).size(15).font(bold).color(p().strong), chips, head, rows, field, Space::new().height(4), buttons, writing].spacing(8).into()
+                column![
+                    text(title).size(15).font(bold).color(p().strong),
+                    chips,
+                    head,
+                    rows,
+                    field,
+                    Space::new().height(4),
+                    buttons,
+                    writing
+                ]
+                .spacing(8)
+                .into()
             }
         };
         let edge = container(Space::new()).width(2).height(Length::Fill).style(|_| fill(p().lavender));
@@ -510,11 +549,12 @@ impl Card {
 pub fn choice(label: String, key: &str, on: bool, msg: Message) -> Element<'static, Message> {
     let bold = Font { weight: Weight::Bold, ..UI_FONT };
     let fg = if on { p().on_fill } else { p().strong };
-    let kbd = container(text(key.to_owned()).font(FONT).size(10.5).color(fg).shaping(text::Shaping::Advanced))
-        .padding([0, 4])
-        .style(move |_| container::Style {
-            border: Border { color: if on { p().fill_edge } else { p().border_hi }, width: 1.0, radius: shape().key.into() },
-            ..Default::default()
+    let kbd =
+        container(text(key.to_owned()).font(FONT).size(10.5).color(fg).shaping(text::Shaping::Advanced)).padding([0, 4]).style(move |_| {
+            container::Style {
+                border: Border { color: if on { p().fill_edge } else { p().border_hi }, width: 1.0, radius: shape().key.into() },
+                ..Default::default()
+            }
         });
     let label = text(label).size(12.5).font(if on { bold } else { UI_FONT }).wrapping(text::Wrapping::None);
     button(row![label, kbd].spacing(8).align_y(iced::Alignment::Center))
@@ -523,7 +563,13 @@ pub fn choice(label: String, key: &str, on: bool, msg: Message) -> Element<'stat
         .style(move |_, status| {
             let hover = status == button::Status::Hovered;
             button::Style {
-                background: Some(Background::Color(if on { p().fill } else if hover { p().element } else { p().panel })),
+                background: Some(Background::Color(if on {
+                    p().fill
+                } else if hover {
+                    p().element
+                } else {
+                    p().panel
+                })),
                 text_color: if on { p().on_fill } else { p().strong },
                 border: Border { color: if on { p().fill } else { p().border_hi }, width: 1.0, radius: shape().control.into() },
                 ..button::Style::default()

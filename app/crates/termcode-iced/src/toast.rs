@@ -60,14 +60,42 @@ impl Toasts {
 
     /// Shows a toast; the oldest goes when there are more than three.
     pub fn push(&mut self, title: impl Into<String>, body: impl Into<String>, alert: bool) -> Task<Message> {
-        self.list.push(Toast { title: title.into(), body: body.into(), alert, born: Instant::now(), key: None, pre: None, action: None, link: None, icon: None });
+        self.list.push(Toast {
+            title: title.into(),
+            body: body.into(),
+            alert,
+            born: Instant::now(),
+            key: None,
+            pre: None,
+            action: None,
+            link: None,
+            icon: None,
+        });
         self.trim();
         after(SHOW, Message::ToastTick)
     }
 
     /// Shows or updates the toast `key`; it stays until `remove` (or its ×).
-    pub fn set(&mut self, key: &'static str, title: impl Into<String>, body: impl Into<String>, alert: bool, pre: Option<String>, action: Option<(String, Message)>) {
-        let t = Toast { title: title.into(), body: body.into(), alert, born: Instant::now(), key: Some(key), pre, action, link: None, icon: None };
+    pub fn set(
+        &mut self,
+        key: &'static str,
+        title: impl Into<String>,
+        body: impl Into<String>,
+        alert: bool,
+        pre: Option<String>,
+        action: Option<(String, Message)>,
+    ) {
+        let t = Toast {
+            title: title.into(),
+            body: body.into(),
+            alert,
+            born: Instant::now(),
+            key: Some(key),
+            pre,
+            action,
+            link: None,
+            icon: None,
+        };
         match self.list.iter_mut().find(|t| t.key == Some(key)) {
             Some(old) => *old = t,
             None => {
@@ -135,7 +163,12 @@ impl Toasts {
             }
             title = title.push(text(&t.title).size(13).font(bold).color(with(p().strong))).push(Space::new().width(Length::Fill));
             if let Some(key) = t.key {
-                title = title.push(button(text("×").size(13).color(p().muted)).padding([0, 4]).on_press(Message::ToastClose(key)).style(|_, _| button::Style::default()));
+                title = title.push(
+                    button(text("×").size(13).color(p().muted))
+                        .padding([0, 4])
+                        .on_press(Message::ToastClose(key))
+                        .style(|_, _| button::Style::default()),
+                );
             }
             let mut body = column![title].spacing(2);
             if !t.body.is_empty() {
@@ -147,31 +180,37 @@ impl Toasts {
             }
             let mut buttons = row![].spacing(10).align_y(Alignment::Center);
             if let Some((label, m)) = &t.action {
-                let b = button(text(label.clone()).size(12).font(bold).color(p().on_fill)).padding([4, 10]).on_press(m.clone()).style(|_, _| button::Style {
-                    background: Some(Background::Color(p().fill)),
-                    border: Border { radius: shape().control.into(), ..Border::default() },
-                    ..Default::default()
-                });
+                let b = button(text(label.clone()).size(12).font(bold).color(p().on_fill)).padding([4, 10]).on_press(m.clone()).style(
+                    |_, _| button::Style {
+                        background: Some(Background::Color(p().fill)),
+                        border: Border { radius: shape().control.into(), ..Border::default() },
+                        ..Default::default()
+                    },
+                );
                 buttons = buttons.push(b);
             }
             if let Some((label, m)) = &t.link {
-                let b = button(text(label.clone()).size(12).color(p().muted)).padding([4, 2]).on_press(m.clone()).style(|_, st| button::Style {
-                    text_color: if st == button::Status::Hovered { p().strong } else { p().muted },
-                    ..button::Style::default()
+                let b = button(text(label.clone()).size(12).color(p().muted)).padding([4, 2]).on_press(m.clone()).style(|_, st| {
+                    button::Style {
+                        text_color: if st == button::Status::Hovered { p().strong } else { p().muted },
+                        ..button::Style::default()
+                    }
                 });
                 buttons = buttons.push(b);
             }
             if t.action.is_some() || t.link.is_some() {
                 body = body.push(container(buttons).padding(Padding { top: 6.0, ..Padding::ZERO }));
             }
-            container(row![edge, container(body).padding(Padding { top: 9.0, right: 12.0, bottom: 9.0, left: 12.0 })].height(Length::Shrink))
-                .width(400)
-                .style(move |_| container::Style {
-                    background: Some(Background::Color(with(p().element))),
-                    border: Border { color: with(p().border_hi), width: 1.0, radius: shape().surface.into() },
-                    ..Default::default()
-                })
-                .into()
+            container(
+                row![edge, container(body).padding(Padding { top: 9.0, right: 12.0, bottom: 9.0, left: 12.0 })].height(Length::Shrink),
+            )
+            .width(400)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(with(p().element))),
+                border: Border { color: with(p().border_hi), width: 1.0, radius: shape().surface.into() },
+                ..Default::default()
+            })
+            .into()
         });
         let stack = column(cards).spacing(8).align_x(Alignment::End);
         Some(

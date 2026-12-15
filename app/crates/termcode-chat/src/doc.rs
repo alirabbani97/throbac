@@ -30,10 +30,7 @@ struct Stamp {
 
 fn stamp(path: &Path) -> Option<Stamp> {
     let m = fs::metadata(path).ok()?;
-    Some(Stamp {
-        modified: m.modified().ok(),
-        len: m.len(),
-    })
+    Some(Stamp { modified: m.modified().ok(), len: m.len() })
 }
 
 /// A text file open for viewing and editing. `text` is what the editor holds, with `\n` line
@@ -95,14 +92,7 @@ impl Doc {
         };
         let crlf = raw.contains("\r\n");
         let text = if crlf { raw.replace("\r\n", "\n") } else { raw };
-        Ok(Doc {
-            path: path.to_path_buf(),
-            saved: text.clone(),
-            text,
-            cut: cut.then_some(len),
-            crlf,
-            stamp: stamp(path),
-        })
+        Ok(Doc { path: path.to_path_buf(), saved: text.clone(), text, cut: cut.then_some(len), crlf, stamp: stamp(path) })
     }
 
     /// Edits not saved yet.
@@ -130,11 +120,7 @@ impl Doc {
         if !force && self.changed_on_disk() {
             return Err(SaveError::Changed);
         }
-        let out = if self.crlf {
-            self.text.replace('\n', "\r\n")
-        } else {
-            self.text.clone()
-        };
+        let out = if self.crlf { self.text.replace('\n', "\r\n") } else { self.text.clone() };
         atomic_write(&self.path, out.as_bytes()).map_err(SaveError::Io)?;
         self.saved = self.text.clone();
         self.stamp = stamp(&self.path);
@@ -147,13 +133,8 @@ impl Doc {
 /// so the link stays a link.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let dir = path
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let name = path
-        .file_name()
-        .map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
     let tmp = dir.join(format!(".{name}.throbac-{}.tmp", std::process::id()));
     let write = || -> io::Result<()> {
         let mut o = OpenOptions::new();
@@ -210,12 +191,7 @@ pub fn window(path: &Path, line: usize, around: usize) -> io::Result<Window> {
     let first = target.saturating_sub(around).max(1);
     let last = target + around;
     let mut r = BufReader::new(File::open(path)?);
-    let mut w = Window {
-        first,
-        lines: Vec::new(),
-        target,
-        total: None,
-    };
+    let mut w = Window { first, lines: Vec::new(), target, total: None };
     let (mut n, mut cur, mut long, mut started) = (1usize, Vec::new(), false, false);
     loop {
         let buf = r.fill_buf()?;
@@ -380,18 +356,12 @@ pub fn peek(w: &Window, path: &Path, cols: usize) -> Block {
             Some(t) => format!("line {} is past the end ({t} lines)", w.target),
             None => format!("line {} isn't in this window", w.target),
         };
-        b.deco_row(deco(
-            &format!("{:>digits$}  {note}", "⋯"),
-            Style::fg(style::DIM),
-        ));
+        b.deco_row(deco(&format!("{:>digits$}  {note}", "⋯"), Style::fg(style::DIM)));
     }
     for (i, l) in w.lines.iter().enumerate() {
         let n = w.first + i;
         let here = n == w.target;
-        let num = Style {
-            bold: here,
-            ..Style::fg(if here { style::WHITE } else { style::DIM })
-        };
+        let num = Style { bold: here, ..Style::fg(if here { style::WHITE } else { style::DIM }) };
         let mut gutter = deco(&format!("{n:>digits$}  "), num);
         let spans = syntax::spans(&expand_tabs(l), lang, &mut st, Style::default());
         let fill = here.then_some(style::HOVER);
@@ -417,8 +387,7 @@ mod tests {
 
     /// A scratch folder under the system temp dir (never the user's files).
     fn scratch(name: &str) -> PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("throbac-doc-test-{}-{name}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("throbac-doc-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
@@ -474,12 +443,7 @@ mod tests {
         fs::write(&f, numbered(1000)).unwrap();
         let w = window(&f, 500, 3).unwrap();
         assert_eq!((w.first, w.target, w.total), (497, 500, None));
-        assert_eq!(
-            w.lines,
-            [
-                "line 497", "line 498", "line 499", "line 500", "line 501", "line 502", "line 503"
-            ]
-        );
+        assert_eq!(w.lines, ["line 497", "line 498", "line 499", "line 500", "line 501", "line 502", "line 503"]);
         // Near the start and the end.
         let w = window(&f, 2, 3).unwrap();
         assert_eq!((w.first, w.lines.len()), (1, 5));
@@ -501,10 +465,7 @@ mod tests {
         // No final newline, CRLF, an over-long line, an empty file, a binary file.
         fs::write(&f, "a\r\nb\r\nc").unwrap();
         let w = window(&f, 3, 5).unwrap();
-        assert_eq!(
-            (w.lines.clone(), w.total),
-            (vec!["a".to_owned(), "b".into(), "c".into()], Some(3))
-        );
+        assert_eq!((w.lines.clone(), w.total), (vec!["a".to_owned(), "b".into(), "c".into()], Some(3)));
         fs::write(&f, format!("short\n{}\nend\n", "x".repeat(MAX_LINE * 3))).unwrap();
         let w = window(&f, 2, 1).unwrap();
         assert_eq!(w.lines[1].chars().count(), MAX_LINE + 1);
@@ -513,10 +474,7 @@ mod tests {
         fs::write(&f, "").unwrap();
         assert_eq!(window(&f, 1, 5).unwrap().total, Some(0));
         fs::write(&f, b"ok\n\0\x01\x02\n").unwrap();
-        assert_eq!(
-            window(&f, 1, 5).unwrap_err().kind(),
-            io::ErrorKind::InvalidData
-        );
+        assert_eq!(window(&f, 1, 5).unwrap_err().kind(), io::ErrorKind::InvalidData);
         assert!(window(&d.join("missing"), 1, 5).is_err());
         fs::remove_dir_all(&d).unwrap();
     }
@@ -534,20 +492,14 @@ mod tests {
         doc.save(false).unwrap();
         assert!(!doc.dirty());
         // CRLF kept; no temp file left behind.
-        assert_eq!(
-            fs::read_to_string(&f).unwrap(),
-            "# Title\r\n\r\nBody\r\nMore\r\n"
-        );
+        assert_eq!(fs::read_to_string(&f).unwrap(), "# Title\r\n\r\nBody\r\nMore\r\n");
         assert_eq!(fs::read_dir(&d).unwrap().count(), 1);
         // Someone else writes the file: a plain save refuses, a forced one overwrites.
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(&f, "theirs, longer than before\n").unwrap();
         doc.text = "mine\n".into();
         assert!(matches!(doc.save(false), Err(SaveError::Changed)));
-        assert_eq!(
-            fs::read_to_string(&f).unwrap(),
-            "theirs, longer than before\n"
-        );
+        assert_eq!(fs::read_to_string(&f).unwrap(), "theirs, longer than before\n");
         doc.save(true).unwrap();
         assert_eq!(fs::read_to_string(&f).unwrap(), "mine\r\n");
         doc.text = "edited\n".into();
@@ -569,17 +521,9 @@ mod tests {
         let mut doc = Doc::open(&link).unwrap();
         doc.text = "b\n".into();
         doc.save(false).unwrap();
-        assert!(
-            fs::symlink_metadata(&link)
-                .unwrap()
-                .file_type()
-                .is_symlink()
-        );
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(fs::read_to_string(&f).unwrap(), "b\n");
-        assert_eq!(
-            fs::metadata(&f).unwrap().permissions().mode() & 0o777,
-            0o640
-        );
+        assert_eq!(fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o640);
         fs::remove_dir_all(&d).unwrap();
     }
 
@@ -590,76 +534,44 @@ mod tests {
         fs::write(&f, vec![b'a'; MAX_DOC as usize + 1]).unwrap();
         assert_eq!(Doc::open(&f).unwrap().cut, Some(MAX_DOC + 1));
         fs::write(&f, [0xff, 0xfe, 0x00]).unwrap();
-        assert_eq!(
-            Doc::open(&f).unwrap_err().kind(),
-            io::ErrorKind::InvalidData
-        );
+        assert_eq!(Doc::open(&f).unwrap_err().kind(), io::ErrorKind::InvalidData);
         fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
     fn layouts() {
         let b = markdown("# Head\n\nSome `code` here.\n\n- one\n- two\n", 40);
-        let rows: Vec<String> = b
-            .rows
-            .iter()
-            .map(|r| {
-                r.cells
-                    .iter()
-                    .map(|c| c.ch)
-                    .collect::<String>()
-                    .trim_end()
-                    .to_owned()
-            })
-            .collect();
+        let rows: Vec<String> = b.rows.iter().map(|r| r.cells.iter().map(|c| c.ch).collect::<String>().trim_end().to_owned()).collect();
         assert!(rows.contains(&"Head".to_owned()), "{rows:?}");
         assert!(rows.iter().any(|r| r.contains("- one")), "{rows:?}");
         // Relative links point into the file's folder only when the file is there.
         let d = scratch("md-in");
         std::fs::write(d.join("a.rs"), "").unwrap();
         let name = d.file_name().unwrap().to_string_lossy().into_owned();
-        let b = markdown_in(&format!("See a.rs:9:3, src/codec.rs:9, /etc/hosts and https://x.dev/a, [the decoder](../{name}/a.rs:12)"), 60, &d);
+        let b =
+            markdown_in(&format!("See a.rs:9:3, src/codec.rs:9, /etc/hosts and https://x.dev/a, [the decoder](../{name}/a.rs:12)"), 60, &d);
         let t: Vec<&str> = b.links.iter().map(|l| l.target.as_str()).collect();
         let near = format!("{}:9:3", d.join("a.rs").display());
-        assert!(t.contains(&near.as_str()) && t.contains(&"src/codec.rs:9") && t.contains(&"/etc/hosts") && t.contains(&"https://x.dev/a"), "{t:?}");
+        assert!(
+            t.contains(&near.as_str()) && t.contains(&"src/codec.rs:9") && t.contains(&"/etc/hosts") && t.contains(&"https://x.dev/a"),
+            "{t:?}"
+        );
         let up = format!("{}:12", d.join("a.rs").display());
         assert!(t.contains(&up.as_str()), "a markdown link with a line, from the file's folder: {t:?}");
         std::fs::remove_dir_all(&d).unwrap();
-        let w = Window {
-            first: 9,
-            lines: vec!["let a = 1;".into(), "fn main() {}".into()],
-            target: 10,
-            total: None,
-        };
+        let w = Window { first: 9, lines: vec!["let a = 1;".into(), "fn main() {}".into()], target: 10, total: None };
         let b = peek(&w, Path::new("x.rs"), 60);
         let row = |i: usize| b.rows[i].cells.iter().map(|c| c.ch).collect::<String>();
         assert!(row(0).starts_with("   9  let a = 1;"));
         assert!(row(1).starts_with("  10  fn main()"));
         // The target row: grey background to the edge, a white bold number, dead gutter cells.
-        assert!(
-            b.rows[1]
-                .cells
-                .iter()
-                .all(|c| c.style.bg == Some(style::HOVER))
-        );
+        assert!(b.rows[1].cells.iter().all(|c| c.style.bg == Some(style::HOVER)));
         assert_eq!(b.rows[1].cells.len(), 60);
         assert!(b.rows[1].cells[3].style.bold && b.rows[1].cells[3].dead);
         assert_eq!(b.rows[1].cells[6].style.fg, style::SYN_KEYWORD);
         // Past the end: a note row.
-        let w = Window {
-            first: 1,
-            lines: vec![],
-            target: 50,
-            total: Some(3),
-        };
+        let w = Window { first: 1, lines: vec![], target: 50, total: Some(3) };
         let b = peek(&w, Path::new("x.rs"), 60);
-        assert!(
-            b.rows[0]
-                .cells
-                .iter()
-                .map(|c| c.ch)
-                .collect::<String>()
-                .contains("line 50 is past the end (3 lines)")
-        );
+        assert!(b.rows[0].cells.iter().map(|c| c.ch).collect::<String>().contains("line 50 is past the end (3 lines)"));
     }
 }

@@ -180,20 +180,42 @@ impl Problem {
     /// The toast: a title and what to do.
     pub fn says(self) -> (&'static str, &'static str) {
         match self {
-            Problem::NoLogin => ("Voice needs a Claude.ai login", "Run /login in a Claude tab and pick your Claude subscription, then try the mic again."),
-            Problem::Unavailable => ("Voice didn't start", "Claude Code's voice is off for this login (it needs a Claude.ai account), or Space isn't its push-to-talk key."),
-            Problem::NotStarted => ("Voice didn't start recording", "Claude Code took the hold, but its recorder didn't start. Check the microphone is free and allowed for apps, then try again. Settings → About → Open log has what it showed."),
+            Problem::NoLogin => {
+                ("Voice needs a Claude.ai login", "Run /login in a Claude tab and pick your Claude subscription, then try the mic again.")
+            }
+            Problem::Unavailable => (
+                "Voice didn't start",
+                "Claude Code's voice is off for this login (it needs a Claude.ai account), or Space isn't its push-to-talk key.",
+            ),
+            Problem::NotStarted => (
+                "Voice didn't start recording",
+                "Claude Code took the hold, but its recorder didn't start. Check the microphone is free and allowed for apps, then try again. Settings → About → Open log has what it showed.",
+            ),
             Problem::NoMic => ("No microphone found", "Plug one in (or pick it in your sound settings), then try again."),
-            Problem::NoRecorder => ("Voice needs SoX to record", if cfg!(windows) { "Claude Code couldn't find a recorder. Run /voice in a Native tab to see what it needs." } else { "Install the sox package (e.g. sudo apt install sox), then try again." }),
-            Problem::NoAudio => ("No sound from the microphone", "Check the input device in your sound settings and that apps may use the microphone."),
+            Problem::NoRecorder => (
+                "Voice needs SoX to record",
+                if cfg!(windows) {
+                    "Claude Code couldn't find a recorder. Run /voice in a Native tab to see what it needs."
+                } else {
+                    "Install the sox package (e.g. sudo apt install sox), then try again."
+                },
+            ),
+            Problem::NoAudio => {
+                ("No sound from the microphone", "Check the input device in your sound settings and that apps may use the microphone.")
+            }
             Problem::NoSpeech => ("No speech heard", "Speak while the mic is red; release when you're done."),
             Problem::Connection => ("Voice lost its connection", "Check your network, then press the mic again: voice starts afresh."),
-            Problem::LoginRefused => ("Voice's sign-in was refused", "Voice was still on an old login. Press the mic again: it starts afresh with your current one. If this repeats, run /login in a Claude tab."),
+            Problem::LoginRefused => (
+                "Voice's sign-in was refused",
+                "Voice was still on an old login. Press the mic again: it starts afresh with your current one. If this repeats, run /login in a Claude tab.",
+            ),
             Problem::MicLost => ("The microphone went away", "Check it's plugged in, then try again."),
             Problem::CantRecord => ("Couldn't record", "Check the microphone is free and allowed for apps, then try again."),
             Problem::NotReady => ("Voice is still loading", "Try again in a moment."),
             Problem::Paused => ("Voice paused after failures", "Check the microphone, then try again in a moment."),
-            Problem::Limit => ("Dictation stopped", "Claude stops after a minute without words, or ten minutes in all. The words so far are in."),
+            Problem::Limit => {
+                ("Dictation stopped", "Claude stops after a minute without words, or ten minutes in all. The words so far are in.")
+            }
         }
     }
 }
@@ -205,7 +227,9 @@ pub fn problem(text: &str) -> Option<Problem> {
     let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
     Some(if has(&["needs a claude.ai account", "needs a claude.ai login", "couldn't read your claude.ai sign-in"]) {
         Problem::NoLogin
-    } else if has(&["unauthorized", "oauth token", "invalid api key", "authentication_error", "authentication failed"]) || (t.contains("401") && has(&["error", "status", "failed", "auth"])) {
+    } else if has(&["unauthorized", "oauth token", "invalid api key", "authentication_error", "authentication failed"])
+        || (t.contains("401") && has(&["error", "status", "failed", "auth"]))
+    {
         Problem::LoginRefused
     } else if has(&["needs a microphone"]) {
         Problem::NoMic
@@ -651,7 +675,10 @@ impl Machine {
             }
             let w = self.wait.as_ref().expect("waiting");
             // Plain text with nothing dim (dim alone is the empty box's placeholder).
-            let settled = !recording && (prompt.text.is_empty() || !prompt.dim) && now.duration_since(w.since) >= AFTER_RELEASE && now.duration_since(w.changed) >= SETTLE;
+            let settled = !recording
+                && (prompt.text.is_empty() || !prompt.dim)
+                && now.duration_since(w.since) >= AFTER_RELEASE
+                && now.duration_since(w.changed) >= SETTLE;
             let late = now.duration_since(w.since) >= FINAL_WAIT;
             if settled || late {
                 if late && recording {
@@ -1182,7 +1209,10 @@ pub fn tick(app: &mut App) {
     if app.opened_at.elapsed() < BACKGROUND_DELAY {
         return;
     }
-    let working = app.tabs.iter().any(|t| matches!(&t.body, Body::Chat(s) if matches!(s.chat.conv.status, termcode_core::conversation::Status::Working)));
+    let working = app
+        .tabs
+        .iter()
+        .any(|t| matches!(&t.body, Body::Chat(s) if matches!(s.chat.conv.status, termcode_core::conversation::Status::Working)));
     if !working {
         let _ = app.voice.ensure(&app.voice_out);
     }
@@ -1427,8 +1457,20 @@ mod tests {
 
     #[test]
     fn logged_screen_leaves_out_the_prompt_and_addresses() {
-        let rows: Vec<String> =
-            ["Claude Code v2.1.336", "  Logged in as someone@example.com", "  Welcome back Sam!", "  Opus 4.5 · Claude Max · Sam's Organization", "", RULE, "❯ fix the bug in", "  main.rs please", RULE, "  ? for shortcuts"].map(str::to_owned).to_vec();
+        let rows: Vec<String> = [
+            "Claude Code v2.1.336",
+            "  Logged in as someone@example.com",
+            "  Welcome back Sam!",
+            "  Opus 4.5 · Claude Max · Sam's Organization",
+            "",
+            RULE,
+            "❯ fix the bug in",
+            "  main.rs please",
+            RULE,
+            "  ? for shortcuts",
+        ]
+        .map(str::to_owned)
+        .to_vec();
         let hidden = "| (a row about the account: not logged)";
         assert_eq!(
             redacted(&rows),
@@ -1453,7 +1495,12 @@ mod tests {
         let p = l.prompt.unwrap();
         assert_eq!((p.text.as_str(), p.all.as_str(), p.dim, l.phase), ("send the", "send the report today", true, Phase::Listening));
         // A rounded box (older Claude Code).
-        let boxed = ["╭──────────────────────────────────────╮", "│ > hi there                           │", "╰──────────────────────────────────────╯", "  ? for shortcuts"];
+        let boxed = [
+            "╭──────────────────────────────────────╮",
+            "│ > hi there                           │",
+            "╰──────────────────────────────────────╯",
+            "  ? for shortcuts",
+        ];
         let l = look(&screen(&boxed));
         assert_eq!(l.prompt.unwrap().text, "hi there");
     }
@@ -1497,7 +1544,11 @@ mod tests {
 
     #[test]
     fn screens_before_the_prompt() {
-        let trust = look(&screen(&["Quick safety check: Is this a project you created or one you trust?", "❯ 1. Yes, I trust this folder", "  2. No, exit"]));
+        let trust = look(&screen(&[
+            "Quick safety check: Is this a project you created or one you trust?",
+            "❯ 1. Yes, I trust this folder",
+            "  2. No, exit",
+        ]));
         assert!(trust.trust && trust.prompt.is_none());
         let login = look(&screen(&["Select login method:", "❯ 1. Claude account with subscription"]));
         assert!(login.login && !login.trust);
@@ -1716,20 +1767,35 @@ mod tests {
     fn start_up_trust_login_and_timeout() {
         let t = t0();
         let mut m = Machine::new(t);
-        let trust = look(&screen(&["Quick safety check: Is this a project you created or one you trust?", "❯ 1. Yes, I trust this folder"]));
+        let trust =
+            look(&screen(&["Quick safety check: Is this a project you created or one you trust?", "❯ 1. Yes, I trust this folder"]));
         assert!(trust.trust_yes);
         // Claude 2.1.336 selects "No, exit" first: Down, never Enter, until "Yes" is selected.
-        let no_first = look(&screen(&["Quick safety check: Is this a project you created or one you trust?", "❯ No, exit", "  Yes, I trust this folder"]));
+        let no_first = look(&screen(&[
+            "Quick safety check: Is this a project you created or one you trust?",
+            "❯ No, exit",
+            "  Yes, I trust this folder",
+        ]));
         assert!(no_first.trust && !no_first.trust_yes);
         let mut n = Machine::new(t);
         assert_eq!(keys(&n.step(t, &no_first)), [Key::Down]);
         assert!(keys(&n.step(ms(t, 100), &no_first)).is_empty(), "waits for the redraw");
         assert_eq!(keys(&n.step(ms(t, 600), &no_first)), [Key::Down], "still on No: never Enter");
-        let yes_now = look(&screen(&["Quick safety check: Is this a project you created or one you trust?", "  No, exit", "❯ Yes, I trust this folder"]));
+        let yes_now = look(&screen(&[
+            "Quick safety check: Is this a project you created or one you trust?",
+            "  No, exit",
+            "❯ Yes, I trust this folder",
+        ]));
         assert_eq!(keys(&n.step(ms(t, 1200), &yes_now)), [Key::Enter]);
         // Boxed between rules, its first row the selected answer: still the question, not a prompt.
         let rule = "─".repeat(60);
-        let boxed = look(&screen(&[&rule, "❯ 1. Yes, I trust this folder", "  2. No, continue without these permissions", &rule, "Quick safety check: Is this a project you created or one you trust?"]));
+        let boxed = look(&screen(&[
+            &rule,
+            "❯ 1. Yes, I trust this folder",
+            "  2. No, continue without these permissions",
+            &rule,
+            "Quick safety check: Is this a project you created or one you trust?",
+        ]));
         assert!(boxed.trust && boxed.prompt.is_none());
         assert_eq!(keys(&m.step(t, &trust)), [Key::Enter]);
         assert!(keys(&m.step(ms(t, 300), &trust)).is_empty(), "one key per 500 ms");

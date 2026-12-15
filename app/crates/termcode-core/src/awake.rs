@@ -105,7 +105,14 @@ mod imp {
     unsafe extern "system" {
         fn SetThreadExecutionState(flags: u32) -> u32;
         fn CreateWaitableTimerW(attrs: *const c_void, manual_reset: i32, name: *const u16) -> *mut c_void;
-        fn SetWaitableTimer(timer: *mut c_void, due: *const i64, period: i32, routine: *const c_void, arg: *const c_void, resume: i32) -> i32;
+        fn SetWaitableTimer(
+            timer: *mut c_void,
+            due: *const i64,
+            period: i32,
+            routine: *const c_void,
+            arg: *const c_void,
+            resume: i32,
+        ) -> i32;
         fn CancelWaitableTimer(timer: *mut c_void) -> i32;
     }
 

@@ -65,7 +65,14 @@ pub fn esc_does(writing: bool, layer: bool, md_asking: bool, peek: bool, busy: b
 /// Esc Esc: this Esc did nothing in tab `tab` with an empty input, and so did the one before it,
 /// in the same tab, under `DOUBLE_ESC` ago, with Esc `released` in between (a held Esc repeats
 /// without one). Returns (open the rewind, the press to remember).
-pub fn esc_esc(prev: Option<(u64, Instant)>, tab: u64, now: Instant, does: EscDoes, empty: bool, released: bool) -> (bool, Option<(u64, Instant)>) {
+pub fn esc_esc(
+    prev: Option<(u64, Instant)>,
+    tab: u64,
+    now: Instant,
+    does: EscDoes,
+    empty: bool,
+    released: bool,
+) -> (bool, Option<(u64, Instant)>) {
     if does != EscDoes::Nothing || !empty {
         return (false, None);
     }
@@ -143,7 +150,11 @@ pub fn dry_summary(r: &Rewound) -> String {
 
 /// A changed file as the dialog lists it: relative to the tab's folder when inside it.
 pub fn shown_path(path: &str, cwd: &Path) -> String {
-    Path::new(path).strip_prefix(cwd).ok().filter(|r| !r.as_os_str().is_empty()).map_or_else(|| path.to_owned(), |r| r.to_string_lossy().into_owned())
+    Path::new(path)
+        .strip_prefix(cwd)
+        .ok()
+        .filter(|r| !r.as_os_str().is_empty())
+        .map_or_else(|| path.to_owned(), |r| r.to_string_lossy().into_owned())
 }
 
 /// The code dry run: asked, or Claude's answer.
@@ -161,7 +172,9 @@ pub fn code_state(dry: &Dry) -> Result<(), String> {
         Dry::Answer(Err(e)) => Err(format!("Can't restore code: {e}")),
         Dry::Answer(Ok(r)) if !r.can_rewind => Err(format!(
             "Can't restore code: {}",
-            r.error.as_deref().unwrap_or("Claude Code has no file checkpoint for this message (sent before checkpoints were on, or while Claude was working).")
+            r.error.as_deref().unwrap_or(
+                "Claude Code has no file checkpoint for this message (sent before checkpoints were on, or while Claude was working)."
+            )
         )),
         Dry::Answer(Ok(_)) => Ok(()),
     }
@@ -170,8 +183,12 @@ pub fn code_state(dry: &Dry) -> Result<(), String> {
 /// What restoring the conversation does for this message, or why it can't.
 pub fn conversation_state(parent: &Parent) -> Result<&'static str, &'static str> {
     match parent {
-        Parent::Message(_) => Ok("Restoring the conversation restarts Claude in this tab at the message before this one, and puts this message back in the input."),
-        Parent::First => Ok("This is the conversation's first message: restoring the conversation starts a new session in this tab, with this message in the input."),
+        Parent::Message(_) => Ok(
+            "Restoring the conversation restarts Claude in this tab at the message before this one, and puts this message back in the input.",
+        ),
+        Parent::First => Ok(
+            "This is the conversation's first message: restoring the conversation starts a new session in this tab, with this message in the input.",
+        ),
         Parent::Unknown => Err("throbac doesn't know which message came before this one, so the conversation can't be restored to it."),
     }
 }
@@ -344,7 +361,10 @@ impl Rewind {
         });
         let head = row![
             text("Rewind").size(14).font(semi).color(p().strong),
-            text("Pick a message to restore the conversation or the code to before it").size(11.5).color(p().dim).wrapping(text::Wrapping::None),
+            text("Pick a message to restore the conversation or the code to before it")
+                .size(11.5)
+                .color(p().dim)
+                .wrapping(text::Wrapping::None),
             Space::new().width(Length::Fill),
             close
         ]
@@ -367,17 +387,25 @@ impl Rewind {
                 (true, None) => String::new(),
             };
             let line = row![
-                container(text(crate::sidebar::ellipsize_end(&pt.label(), 90)).size(13).color(fg).wrapping(text::Wrapping::None)).width(Length::Fill).clip(true),
+                container(text(crate::sidebar::ellipsize_end(&pt.label(), 90)).size(13).color(fg).wrapping(text::Wrapping::None))
+                    .width(Length::Fill)
+                    .clip(true),
                 text(meta).size(11).font(semi).color(dim).wrapping(text::Wrapping::None),
             ]
             .spacing(12)
             .align_y(Alignment::Center);
             let face = container(line).padding([5, 12]).height(ROW_H).width(Length::Fill).align_y(Alignment::Center);
-            list = list.push(button(face).padding(0).width(Length::Fill).on_press_maybe(ok.then_some(msg(Msg::Click(k)))).style(move |_, st| button::Style {
-                background: if on { Some(Background::Color(p().picked)) } else { (st == button::Status::Hovered).then_some(Background::Color(p().hover)) },
-                border: Border { radius: shape().row.into(), ..Border::default() },
-                ..button::Style::default()
-            }));
+            list = list.push(button(face).padding(0).width(Length::Fill).on_press_maybe(ok.then_some(msg(Msg::Click(k)))).style(
+                move |_, st| button::Style {
+                    background: if on {
+                        Some(Background::Color(p().picked))
+                    } else {
+                        (st == button::Status::Hovered).then_some(Background::Color(p().hover))
+                    },
+                    border: Border { radius: shape().row.into(), ..Border::default() },
+                    ..button::Style::default()
+                },
+            ));
         }
         let n = self.points.len();
         let list = mouse_area(list).on_scroll(|d| {
@@ -386,13 +414,26 @@ impl Rewind {
                 ScrollDelta::Pixels { y, .. } => -y / ROW_H,
             }))
         });
-        let count = if n > ROWS { format!("{}–{} of {n}", self.top + 1, (self.top + ROWS).min(n)) } else { format!("{n} {}", if n == 1 { "message" } else { "messages" }) };
-        let foot = row![text("↑↓ move · Enter picks · Esc closes").size(11).color(p().dim), Space::new().width(Length::Fill), text(count).size(11).color(p().dim)].padding([0, 4]);
+        let count = if n > ROWS {
+            format!("{}–{} of {n}", self.top + 1, (self.top + ROWS).min(n))
+        } else {
+            format!("{n} {}", if n == 1 { "message" } else { "messages" })
+        };
+        let foot = row![
+            text("↑↓ move · Enter picks · Esc closes").size(11).color(p().dim),
+            Space::new().width(Length::Fill),
+            text(count).size(11).color(p().dim)
+        ]
+        .padding([0, 4]);
         let panel = container(column![head, container(list).height(ROW_H * n.clamp(1, ROWS) as f32), foot].spacing(8))
             .padding(8)
             .width(Length::Fill)
             .max_width(720)
-            .style(|_| container::Style { background: Some(Background::Color(p().element)), border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() }, ..Default::default() });
+            .style(|_| container::Style {
+                background: Some(Background::Color(p().element)),
+                border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },
+                ..Default::default()
+            });
         // A click on the dim backdrop closes; the panel (opaque) keeps its own clicks.
         let scrim = container(opaque(panel))
             .width(Length::Fill)
@@ -409,10 +450,25 @@ impl Rewind {
         // The message, its first lines.
         let shown: String = pt.text.lines().take(4).collect::<Vec<_>>().join("\n");
         let more = pt.text.lines().count() > 4;
-        let quote = container(text(if more { format!("{shown}\n…") } else if shown.is_empty() { pt.label() } else { shown }).size(13).color(p().strong).shaping(text::Shaping::Advanced))
-            .padding([8, 12])
-            .width(Length::Fill)
-            .style(|_| container::Style { background: Some(Background::Color(p().element)), border: Border { radius: shape().control.into(), ..Border::default() }, ..Default::default() });
+        let quote = container(
+            text(if more {
+                format!("{shown}\n…")
+            } else if shown.is_empty() {
+                pt.label()
+            } else {
+                shown
+            })
+            .size(13)
+            .color(p().strong)
+            .shaping(text::Shaping::Advanced),
+        )
+        .padding([8, 12])
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(p().element)),
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..Default::default()
+        });
         let mut code = column![label("CODE")].spacing(6);
         match (dry, code_state(dry)) {
             (Dry::Answer(Ok(r)), Ok(())) if r.files.is_empty() => code = code.push(note(dry_summary(r))),
@@ -426,7 +482,13 @@ impl Rewind {
                 .spacing(6);
                 code = code.push(counts);
                 for f in r.files.iter().take(FILES_SHOWN) {
-                    code = code.push(text(crate::sidebar::ellipsize_start(&shown_path(f, cwd), 70)).size(12).font(crate::FONT).color(p().muted).wrapping(text::Wrapping::None));
+                    code = code.push(
+                        text(crate::sidebar::ellipsize_start(&shown_path(f, cwd), 70))
+                            .size(12)
+                            .font(crate::FONT)
+                            .color(p().muted)
+                            .wrapping(text::Wrapping::None),
+                    );
                 }
                 if r.files.len() > FILES_SHOWN {
                     code = code.push(text(format!("and {} more", r.files.len() - FILES_SHOWN)).size(12).color(p().dim));
@@ -439,7 +501,11 @@ impl Rewind {
         let conversation = column![label("CONVERSATION"), note(conversation_state(&pt.parent).unwrap_or_else(|e| e).to_owned())].spacing(6);
         let mut body = column![quote, code, conversation].spacing(16);
         if busy {
-            body = body.push(text("Claude is working in this tab. Wait for it to finish (or press Esc in the input to stop it), then rewind.").size(12.5).color(p().warn));
+            body = body.push(
+                text("Claude is working in this tab. Wait for it to finish (or press Esc in the input to stop it), then rewind.")
+                    .size(12.5)
+                    .color(p().warn),
+            );
         }
         let code_ok = !busy && code_state(dry).is_ok();
         let conv_ok = !busy && conversation_state(&pt.parent).is_ok();
@@ -501,7 +567,8 @@ mod tests {
         let parents = HashMap::from([("u1".to_owned(), Parent::First), ("u3".to_owned(), Parent::Message("a1".into()))]);
         let times = HashMap::from([("u1".to_owned(), 1000)]);
         let pts = points(&items, &parents, &times);
-        let got: Vec<(String, Option<&str>, &Parent, Option<i64>)> = pts.iter().map(|p| (p.label(), p.uuid.as_deref(), &p.parent, p.at)).collect();
+        let got: Vec<(String, Option<&str>, &Parent, Option<i64>)> =
+            pts.iter().map(|p| (p.label(), p.uuid.as_deref(), &p.parent, p.at)).collect();
         assert_eq!(
             got,
             [
@@ -517,7 +584,13 @@ mod tests {
     /// The dialog's code line: the counts, nothing changed, or why the code can't be restored.
     #[test]
     fn dry_run_texts() {
-        let r = |files: &[&str], can: bool| Rewound { can_rewind: can, files: files.iter().map(|f| f.to_string()).collect(), insertions: 3, deletions: 1, ..Rewound::default() };
+        let r = |files: &[&str], can: bool| Rewound {
+            can_rewind: can,
+            files: files.iter().map(|f| f.to_string()).collect(),
+            insertions: 3,
+            deletions: 1,
+            ..Rewound::default()
+        };
         assert_eq!(dry_summary(&r(&["/w/a.rs", "/w/b.rs"], true)), "2 files · +3 −1");
         assert_eq!(dry_summary(&r(&["/w/a.rs"], true)), "1 file · +3 −1");
         assert_eq!(dry_summary(&r(&[], true)), "No file changes since this message");
@@ -537,9 +610,15 @@ mod tests {
 
     #[test]
     fn code_restore_results() {
-        assert_eq!(code_done(&Ok(Rewound { can_rewind: true, ..Rewound::default() })), Ok("Files Claude edited are back to their state before your message.".into()));
+        assert_eq!(
+            code_done(&Ok(Rewound { can_rewind: true, ..Rewound::default() })),
+            Ok("Files Claude edited are back to their state before your message.".into())
+        );
         assert!(code_done(&Ok(Rewound { can_rewind: true, skipped: 2, ..Rewound::default() })).unwrap().contains("2 linked files"));
-        assert_eq!(code_done(&Ok(Rewound { error: Some("No file checkpoint found for this message.".into()), ..Rewound::default() })), Err("No file checkpoint found for this message.".into()));
+        assert_eq!(
+            code_done(&Ok(Rewound { error: Some("No file checkpoint found for this message.".into()), ..Rewound::default() })),
+            Err("No file checkpoint found for this message.".into())
+        );
         assert_eq!(code_done(&Err("refused".into())), Err("refused".into()));
     }
 
@@ -548,7 +627,8 @@ mod tests {
     #[test]
     fn list_and_dialog_keys() {
         let pt = |u: Option<&str>, parent: Parent| Point { uuid: u.map(str::to_owned), parent, text: "x".into(), images: 0, at: None };
-        let mut r = Rewind::new(7, vec![pt(Some("u3"), Parent::Message("a2".into())), pt(None, Parent::Unknown), pt(Some("u1"), Parent::First)]);
+        let mut r =
+            Rewind::new(7, vec![pt(Some("u3"), Parent::Message("a2".into())), pt(None, Parent::Unknown), pt(Some("u1"), Parent::First)]);
         assert!(matches!(on_key(&Key::Named(Named::Enter), Modifiers::empty()), Some(Msg::Enter)));
         assert!(on_key(&Key::Named(Named::Escape), Modifiers::empty()).is_none(), "Esc comes as the app's Escape");
         assert!(on_key(&Key::Named(Named::ArrowUp), Modifiers::SHIFT).is_none());

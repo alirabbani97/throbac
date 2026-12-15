@@ -80,10 +80,15 @@ fn user_status_line(claude_config: &Path) -> Option<Value> {
 pub fn run(claude_config: &Path) -> ! {
     let mut input = Vec::new();
     let _ = std::io::stdin().take(MAX_IN).read_to_end(&mut input);
-    if let Some(session) = serde_json::from_slice::<Value>(&input).ok().as_ref().and_then(|v| v["session_id"].as_str()).filter(|s| safe_id(s)) {
+    if let Some(session) =
+        serde_json::from_slice::<Value>(&input).ok().as_ref().and_then(|v| v["session_id"].as_str()).filter(|s| safe_id(s))
+    {
         save(session, &input);
     }
-    let choice = termcode_chat::settings::default_path().and_then(|p| termcode_chat::settings::Settings::load(&p).ok()).map(|(s, _)| s.native_line).unwrap_or_default();
+    let choice = termcode_chat::settings::default_path()
+        .and_then(|p| termcode_chat::settings::Settings::load(&p).ok())
+        .map(|(s, _)| s.native_line)
+        .unwrap_or_default();
     let cmd = match choice {
         NativeLine::Ccstatusline => layout_file().zip(ccstatusline()).map(|(layout, mut argv)| {
             argv.extend(["--config".to_owned(), layout.to_string_lossy().into_owned()]);
@@ -167,7 +172,14 @@ impl Hook {
     fn parse(text: &str) -> Option<Hook> {
         let v: Value = serde_json::from_str(text).ok()?;
         let s = |k: &str| v[k].as_str().unwrap_or_default().to_owned();
-        Some(Hook { tab: v["tab"].as_u64()?, event: s("event"), kind: s("kind"), message: s("message"), reply: v["reply"].as_str().map(str::to_owned), session: v["session"].as_str().map(str::to_owned) })
+        Some(Hook {
+            tab: v["tab"].as_u64()?,
+            event: s("event"),
+            kind: s("kind"),
+            message: s("message"),
+            reply: v["reply"].as_str().map(str::to_owned),
+            session: v["session"].as_str().map(str::to_owned),
+        })
     }
 
     pub fn turn(&self) -> Turn {
@@ -176,7 +188,9 @@ impl Hook {
             ("StopFailure", "rate_limit") => Turn::Limit(self.reply.clone()),
             ("Stop" | "StopFailure", _) => Turn::Done(self.reply.clone()),
             ("Notification", "permission_prompt" | "worker_permission_prompt") => Turn::NeedsYou(true, self.message.clone()),
-            ("Notification", "elicitation_dialog" | "elicitation_url_dialog" | "agent_needs_input") => Turn::NeedsYou(false, self.message.clone()),
+            ("Notification", "elicitation_dialog" | "elicitation_url_dialog" | "agent_needs_input") => {
+                Turn::NeedsYou(false, self.message.clone())
+            }
             _ => Turn::Nothing,
         }
     }
@@ -304,7 +318,8 @@ fn run_user(cmd: &str, input: &[u8]) -> Option<i32> {
         c.arg("-c").arg(cmd);
         c
     };
-    let mut child = termcode_core::platform::background(&mut c).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut child =
+        termcode_core::platform::background(&mut c).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut stdin = child.stdin.take()?;
     let input = input.to_vec();
     std::thread::spawn(move || {
@@ -348,7 +363,11 @@ impl Status {
         let size = window["context_window_size"].as_u64();
         // Tokens in the last request (what the window holds now); else the percentage Claude gives.
         let usage = &window["current_usage"];
-        let in_use = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].iter().map(|k| usage[*k].as_u64()).collect::<Option<Vec<_>>>().map(|v| v.iter().sum::<u64>());
+        let in_use = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+            .iter()
+            .map(|k| usage[*k].as_u64())
+            .collect::<Option<Vec<_>>>()
+            .map(|v| v.iter().sum::<u64>());
         let used = in_use.or_else(|| Some((window["used_percentage"].as_f64()? * size? as f64 / 100.0) as u64));
         Status {
             model: v["model"]["id"].as_str().map(str::to_owned),
@@ -387,10 +406,15 @@ mod tests {
         )
         .unwrap();
         let s = Status::parse(&v);
-        assert_eq!((s.model.as_deref(), s.effort.as_deref(), s.version.as_deref()), (Some("claude-opus-5-5"), Some("xhigh"), Some("2.1.332")));
+        assert_eq!(
+            (s.model.as_deref(), s.effort.as_deref(), s.version.as_deref()),
+            (Some("claude-opus-5-5"), Some("xhigh"), Some("2.1.332"))
+        );
         assert_eq!((s.cost, s.lines, s.ctx), (Some(0.42), (12, 3), Some((50_010, 1_000_000))));
         // Before the first message: no usage yet, so no context figure.
-        let fresh: Value = serde_json::from_str(r#"{"context_window":{"context_window_size":1000000,"current_usage":null,"used_percentage":null}}"#).unwrap();
+        let fresh: Value =
+            serde_json::from_str(r#"{"context_window":{"context_window_size":1000000,"current_usage":null,"used_percentage":null}}"#)
+                .unwrap();
         assert_eq!(Status::parse(&fresh).ctx, None);
         // Only a percentage: tokens from it.
         let pct: Value = serde_json::from_str(r#"{"context_window":{"context_window_size":200000,"used_percentage":25}}"#).unwrap();
@@ -401,7 +425,11 @@ mod tests {
     fn settings_keep_the_users_line_options() {
         let tmp = std::env::temp_dir().join(format!("throbac-relay-test-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
-        std::fs::write(tmp.join("settings.json"), r#"{"statusLine":{"type":"command","command":"ccstatusline","padding":0,"refreshInterval":10}}"#).unwrap();
+        std::fs::write(
+            tmp.join("settings.json"),
+            r#"{"statusLine":{"type":"command","command":"ccstatusline","padding":0,"refreshInterval":10}}"#,
+        )
+        .unwrap();
         let s: Value = serde_json::from_str(&settings(Path::new(r"C:\Program Files\throbac\throbac.exe"), &tmp)).unwrap();
         assert_eq!(s["statusLine"]["command"], "\"C:/Program Files/throbac/throbac.exe\" --statusline");
         assert_eq!((s["statusLine"]["padding"].as_i64(), s["statusLine"]["refreshInterval"].as_i64()), (Some(0), Some(10)));
@@ -426,7 +454,14 @@ mod tests {
     /// notification_type; Stop: last_assistant_message), through the file and back.
     #[test]
     fn hook_events() {
-        let h = |event: &str, kind: &str| Hook { tab: 7, event: event.into(), kind: kind.into(), message: "Claude needs your permission to use Bash".into(), reply: Some("Done.".into()), session: Some("2cf63b85".into()) };
+        let h = |event: &str, kind: &str| Hook {
+            tab: 7,
+            event: event.into(),
+            kind: kind.into(),
+            message: "Claude needs your permission to use Bash".into(),
+            reply: Some("Done.".into()),
+            session: Some("2cf63b85".into()),
+        };
         let perm = h("Notification", "permission_prompt");
         assert_eq!(Hook::parse(&perm.to_json()), Some(perm.clone()));
         assert_eq!(perm.turn(), Turn::NeedsYou(true, "Claude needs your permission to use Bash".into()));

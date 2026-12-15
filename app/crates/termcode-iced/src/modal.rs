@@ -38,7 +38,13 @@ pub fn action_maybe(label: &str, on: Option<Message>, kind: Kind) -> Element<'_,
                 Kind::Primary => (if hover { p().fill_hover } else { p().fill }, p().on_fill),
                 Kind::Danger => (if hover { p().danger_hi } else { p().danger }, p().on_danger),
             };
-            button::Style { background: Some(Background::Color(bg)), text_color: fg, border: Border { radius: shape().control.into(), ..Border::default() }, shadow: Default::default(), snap: true }
+            button::Style {
+                background: Some(Background::Color(bg)),
+                text_color: fg,
+                border: Border { radius: shape().control.into(), ..Border::default() },
+                shadow: Default::default(),
+                snap: true,
+            }
         })
         .into()
 }
@@ -55,22 +61,27 @@ pub fn segmented<'a, M: Clone + 'a>(items: Vec<Segment<'a, M>>) -> Element<'a, M
         let semibold = Font { weight: Weight::Semibold, ..UI_FONT };
         let words = text(label).size(12.5).font(if picked { semibold } else { UI_FONT }).wrapping(text::Wrapping::None);
         let inner: Element<'a, M> = match icon {
-            Some((icon, colour)) => row![crate::icons::icon(icon, 12.0, if picked { p().on_fill } else { colour }), words].spacing(6).align_y(Alignment::Center).into(),
+            Some((icon, colour)) => row![crate::icons::icon(icon, 12.0, if picked { p().on_fill } else { colour }), words]
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .into(),
             None => words.into(),
         };
-        let b = button(container(inner).center_x(Length::Fill))
-            .padding([6, 8])
-            .width(Length::Fill)
-            .on_press(on)
-            .style(move |_, status| {
-                let hover = status == button::Status::Hovered;
-                let (bg, fg) = match (picked, hover) {
-                    (true, _) => (p().fill, p().on_fill),
-                    (false, true) => (p().hover, p().strong),
-                    (false, false) => (p().element, p().text),
-                };
-                button::Style { background: Some(Background::Color(bg)), text_color: fg, border: Border::default(), shadow: Default::default(), snap: true }
-            });
+        let b = button(container(inner).center_x(Length::Fill)).padding([6, 8]).width(Length::Fill).on_press(on).style(move |_, status| {
+            let hover = status == button::Status::Hovered;
+            let (bg, fg) = match (picked, hover) {
+                (true, _) => (p().fill, p().on_fill),
+                (false, true) => (p().hover, p().strong),
+                (false, false) => (p().element, p().text),
+            };
+            button::Style {
+                background: Some(Background::Color(bg)),
+                text_color: fg,
+                border: Border::default(),
+                shadow: Default::default(),
+                snap: true,
+            }
+        });
         // A 1 px line between two segments.
         let line = (i + 1 < n).then(|| container(Space::new()).width(1).height(Length::Fill).style(|_| fill(p().border_hi)).into());
         std::iter::once(Element::from(b)).chain(line)
@@ -78,13 +89,21 @@ pub fn segmented<'a, M: Clone + 'a>(items: Vec<Segment<'a, M>>) -> Element<'a, M
     container(row(segments).height(Length::Shrink))
         .padding(1)
         .clip(true)
-        .style(|_| container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..fill(p().element) })
+        .style(|_| container::Style {
+            border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+            ..fill(p().element)
+        })
         .into()
 }
 
 /// The four profiles as a segmented row, each with its coloured icon (`segmented`).
 pub fn profile_picker<'a, M: Clone + 'a>(picked: workspace::Profile, on: impl Fn(workspace::Profile) -> M) -> Element<'a, M> {
-    segmented(workspace::Profile::ALL.iter().map(|&x| (Some((crate::profile_icon(x), crate::profile_colour(x))), x.title(), x == picked, on(x))).collect())
+    segmented(
+        workspace::Profile::ALL
+            .iter()
+            .map(|&x| (Some((crate::profile_icon(x), crate::profile_colour(x))), x.title(), x == picked, on(x)))
+            .collect(),
+    )
 }
 
 /// A profile's description, the same everywhere: who it is for, then what it sets as bullet rows
@@ -97,7 +116,9 @@ pub fn profile_blurb<'a, M: 'a>(profile: workspace::Profile, with_icon: bool) ->
         who = who.push(crate::icons::icon(crate::profile_icon(profile), 13.0, crate::profile_colour(profile)));
     }
     let who = who.push(words);
-    let rows = crate::profile::bullets(profile).iter().map(|b| row![text("•").size(12).color(p().dim), text(*b).size(12).line_height(1.4).color(p().muted)].spacing(7).into());
+    let rows = crate::profile::bullets(profile)
+        .iter()
+        .map(|b| row![text("•").size(12).color(p().dim), text(*b).size(12).line_height(1.4).color(p().muted)].spacing(7).into());
     column![who, column(rows).spacing(2).padding(Padding { left: 4.0, ..Padding::ZERO })].spacing(4).into()
 }
 
@@ -107,7 +128,11 @@ const FEATURE_W: f32 = 150.0;
 /// The profiles table (Settings → Workspace profiles, the profile dialog): a column per profile
 /// with what it's for above its header, a row per setting it changes (`profile::table`), and the
 /// picked one's summary below. `on` gives what clicking a header sends (None: not clickable).
-pub fn profile_table<'a, M: Clone + 'a>(picked: workspace::Profile, globals: crate::profile::Globals, on: impl Fn(workspace::Profile) -> Option<M>) -> Element<'a, M> {
+pub fn profile_table<'a, M: Clone + 'a>(
+    picked: workspace::Profile,
+    globals: crate::profile::Globals,
+    on: impl Fn(workspace::Profile) -> Option<M>,
+) -> Element<'a, M> {
     use workspace::Profile;
     let semibold = Font { weight: Weight::Semibold, ..UI_FONT };
     let heads = Profile::ALL.map(|x| {
@@ -119,27 +144,43 @@ pub fn profile_table<'a, M: Clone + 'a>(picked: workspace::Profile, globals: cra
         ]
         .spacing(6)
         .align_y(Alignment::Center);
-        let head = button(container(label).center_x(Length::Fill)).padding([6, 8]).width(Length::Fill).on_press_maybe(on(x)).style(move |_, status| {
-            let (bg, fg) = match (is, status) {
-                (true, _) => (p().fill, p().on_fill),
-                (false, button::Status::Hovered) => (p().hover, p().strong),
-                _ => (p().element, p().text),
-            };
-            button::Style { background: Some(Background::Color(bg)), text_color: fg, border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..button::Style::default() }
-        });
+        let head = button(container(label).center_x(Length::Fill)).padding([6, 8]).width(Length::Fill).on_press_maybe(on(x)).style(
+            move |_, status| {
+                let (bg, fg) = match (is, status) {
+                    (true, _) => (p().fill, p().on_fill),
+                    (false, button::Status::Hovered) => (p().hover, p().strong),
+                    _ => (p().element, p().text),
+                };
+                button::Style {
+                    background: Some(Background::Color(bg)),
+                    text_color: fg,
+                    border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+                    ..button::Style::default()
+                }
+            },
+        );
         column![container(tags).height(30).align_y(Alignment::End), head].spacing(4).width(Length::Fill).into()
     });
     let mut table = column![row![Space::new().width(FEATURE_W)].extend(heads).spacing(6)].spacing(0);
     for (name, cells) in crate::profile::table(globals) {
         let cells = Profile::ALL.into_iter().zip(cells).map(|(x, (words, follows))| {
-            let colour = if follows { p().dim } else if x == picked { p().strong } else { p().text };
+            let colour = if follows {
+                p().dim
+            } else if x == picked {
+                p().strong
+            } else {
+                p().text
+            };
             container(text(words).size(12).line_height(1.35).color(colour).center().width(Length::Fill))
                 .padding([7, 4])
                 .width(Length::Fill)
                 .style(move |_| if x == picked { fill(p().element) } else { container::Style::default() })
                 .into()
         });
-        let line = row![container(text(name).size(12).color(p().muted)).width(FEATURE_W).padding([7, 0])].extend(cells).spacing(6).align_y(Alignment::Center);
+        let line = row![container(text(name).size(12).color(p().muted)).width(FEATURE_W).padding([7, 0])]
+            .extend(cells)
+            .spacing(6)
+            .align_y(Alignment::Center);
         table = table.push(line).push(container(Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border)));
     }
     let who = row![
@@ -165,13 +206,26 @@ pub fn sized<'a>(width: f32, title: String, body: Element<'a, Message>, buttons:
 }
 
 /// `sized`, with × and the scrim sending `close` (a dialog with its own Esc handling).
-pub fn sized_on<'a>(width: f32, title: String, body: Element<'a, Message>, buttons: Vec<Element<'a, Message>>, close: Message) -> Element<'a, Message> {
+pub fn sized_on<'a>(
+    width: f32,
+    title: String,
+    body: Element<'a, Message>,
+    buttons: Vec<Element<'a, Message>>,
+    close: Message,
+) -> Element<'a, Message> {
     framed(width, None, title, body, buttons, Some(close))
 }
 
 /// `sized_on` at a fixed height too (a big pop-up, as Resources): the body fills what the title
 /// and buttons leave.
-pub fn large<'a>(width: f32, height: f32, title: String, body: Element<'a, Message>, buttons: Vec<Element<'a, Message>>, close: Message) -> Element<'a, Message> {
+pub fn large<'a>(
+    width: f32,
+    height: f32,
+    title: String,
+    body: Element<'a, Message>,
+    buttons: Vec<Element<'a, Message>>,
+    close: Message,
+) -> Element<'a, Message> {
     framed(width, Some(height), title, body, buttons, Some(close))
 }
 
@@ -180,7 +234,14 @@ pub fn must_answer<'a>(width: f32, title: String, body: Element<'a, Message>, bu
     framed(width, None, title, body, buttons, None)
 }
 
-fn framed<'a>(width: f32, height: Option<f32>, title: String, body: Element<'a, Message>, buttons: Vec<Element<'a, Message>>, close: Option<Message>) -> Element<'a, Message> {
+fn framed<'a>(
+    width: f32,
+    height: Option<f32>,
+    title: String,
+    body: Element<'a, Message>,
+    buttons: Vec<Element<'a, Message>>,
+    close: Option<Message>,
+) -> Element<'a, Message> {
     let close_x: Element<'a, Message> = match close.clone() {
         Some(close) => button(text("×").size(20))
             .padding([0, 6])
@@ -194,19 +255,22 @@ fn framed<'a>(width: f32, height: Option<f32>, title: String, body: Element<'a, 
         None => Space::new().into(),
     };
     let title = text(title).size(24).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong);
-    let head = row![title, Space::new().width(Length::Fill), close_x]
-        .align_y(Alignment::Center)
-        .padding(Padding { top: 22.0, right: 24.0, bottom: 14.0, left: 24.0 });
+    let head = row![title, Space::new().width(Length::Fill), close_x].align_y(Alignment::Center).padding(Padding {
+        top: 22.0,
+        right: 24.0,
+        bottom: 14.0,
+        left: 24.0,
+    });
     let rule = container(Space::new()).width(Length::Fill).height(1).style(|_| fill(p().border));
     let buttons = row![Space::new().width(Length::Fill)].extend(buttons).spacing(8);
     let body = container(column![body, buttons].spacing(16).height(if height.is_some() { Length::Fill } else { Length::Shrink }))
         .padding(Padding { top: 18.0, right: 24.0, bottom: 22.0, left: 24.0 });
-    let card = container(column![head, rule, body]).width(width).height(height.map_or(Length::Shrink, Length::Fixed)).style(|_| container::Style {
-        border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },
-        ..fill(p().panel)
+    let card = container(column![head, rule, body]).width(width).height(height.map_or(Length::Shrink, Length::Fixed)).style(|_| {
+        container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() }, ..fill(p().panel) }
     });
     // Holds the pointer, so nothing under the dialog opens its tooltip over it.
-    let scrim = mouse_area(container(opaque(card)).center(Length::Fill).style(|_| fill(p().scrim))).interaction(iced::mouse::Interaction::Idle);
+    let scrim =
+        mouse_area(container(opaque(card)).center(Length::Fill).style(|_| fill(p().scrim))).interaction(iced::mouse::Interaction::Idle);
     match close {
         Some(close) => scrim.on_press(close).into(),
         None => opaque(scrim),
@@ -311,7 +375,8 @@ impl NewWorkspace {
             .style(field);
         // Browse…: the desktop's own folder picker (pick_folder in main.rs).
         // One picker at a time: it is its own window, and throbac can't hold it in front.
-        let browse = if browsing { action_maybe("Browsing…", None, Kind::Plain) } else { action("Browse…", Message::NewWsBrowse, Kind::Plain) };
+        let browse =
+            if browsing { action_maybe("Browsing…", None, Kind::Plain) } else { action("Browse…", Message::NewWsBrowse, Kind::Plain) };
         let folder = row![folder, browse].spacing(6).align_y(Alignment::Center);
         let mut col = column![label("FOLDER"), folder].spacing(6);
         if !self.matches.is_empty() {
@@ -319,22 +384,26 @@ impl NewWorkspace {
                 let on = Some(i) == self.highlight;
                 let fg = if on { p().on_picked } else { p().muted };
                 let tag = if *taken { "workspace" } else { "" };
-                button(row![text(m.as_str()).font(FONT).size(12).color(fg), Space::new().width(Length::Fill), text(tag).size(11).color(if on { p().on_picked } else { p().dim })])
-                    .padding([3, 10])
-                    .width(Length::Fill)
-                    .on_press(Message::NewWsPick(m.clone()))
-                    .style(move |_, status| button::Style {
-                        // The list's element fill is the box behind the rows.
-                        background: if on {
-                            Some(Background::Color(p().picked))
-                        } else {
-                            (status == button::Status::Hovered).then_some(Background::Color(p().hover))
-                        },
-                        text_color: fg,
-                        border: Border { radius: shape().row.into(), ..Border::default() },
-                        ..button::Style::default()
-                    })
-                    .into()
+                button(row![
+                    text(m.as_str()).font(FONT).size(12).color(fg),
+                    Space::new().width(Length::Fill),
+                    text(tag).size(11).color(if on { p().on_picked } else { p().dim })
+                ])
+                .padding([3, 10])
+                .width(Length::Fill)
+                .on_press(Message::NewWsPick(m.clone()))
+                .style(move |_, status| button::Style {
+                    // The list's element fill is the box behind the rows.
+                    background: if on {
+                        Some(Background::Color(p().picked))
+                    } else {
+                        (status == button::Status::Hovered).then_some(Background::Color(p().hover))
+                    },
+                    text_color: fg,
+                    border: Border { radius: shape().row.into(), ..Border::default() },
+                    ..button::Style::default()
+                })
+                .into()
             });
             let list = container(column(rows)).padding(shape().inset / 2.0).style(|_| container::Style {
                 border: Border { radius: shape().control.into(), ..Border::default() },
@@ -343,10 +412,16 @@ impl NewWorkspace {
             col = col.push(list);
         }
         // Several workspaces may share a folder: say so, and allow it.
-        if let Some(w) = (!self.folder.trim().is_empty()).then(|| store.workspace_at(&workspace::expand(self.folder.trim(), &home))).flatten() {
+        if let Some(w) =
+            (!self.folder.trim().is_empty()).then(|| store.workspace_at(&workspace::expand(self.folder.trim(), &home))).flatten()
+        {
             col = col.push(text(format!("Also the folder of {}.", w.name)).size(12).color(p().muted));
         }
-        let hint = if cfg!(windows) { "Type a folder (C:\\… or ~\\…) · Tab completes · Browse… picks one · Enter creates" } else { "Tab completes folders under ~ · Browse… picks one · Enter creates" };
+        let hint = if cfg!(windows) {
+            "Type a folder (C:\\… or ~\\…) · Tab completes · Browse… picks one · Enter creates"
+        } else {
+            "Tab completes folders under ~ · Browse… picks one · Enter creates"
+        };
         col = col.push(text(hint).size(11).color(p().dim));
         let recent = store.recent_folders();
         if !recent.is_empty() {

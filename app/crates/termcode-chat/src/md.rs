@@ -104,10 +104,7 @@ fn render_with(b: &mut Builder, text: &str, col: usize, bullet: bool) {
 /// coming is closed, and a table whose header and delimiter rows aren't both in yet waits.
 /// Open code fences need nothing: the parser already draws them as code.
 pub fn close_open(text: &str) -> std::borrow::Cow<'_, str> {
-    let fences = text
-        .lines()
-        .filter(|l| l.trim_start().starts_with("```") || l.trim_start().starts_with("~~~"))
-        .count();
+    let fences = text.lines().filter(|l| l.trim_start().starts_with("```") || l.trim_start().starts_with("~~~")).count();
     if fences % 2 == 1 {
         return text.into();
     }
@@ -143,10 +140,7 @@ pub fn close_open(text: &str) -> std::borrow::Cow<'_, str> {
                 }
             }
             '*' | '~' if !code => {
-                let bullet = c == '*'
-                    && run == 1
-                    && (before.is_none() || before == Some('\n'))
-                    && after == Some(' ');
+                let bullet = c == '*' && run == 1 && (before.is_none() || before == Some('\n')) && after == Some(' ');
                 let marks: &[&str] = match (c, run) {
                     ('*', 1) => &["*"],
                     ('*', 2) => &["**"],
@@ -225,10 +219,7 @@ impl Md<'_> {
             Tag::Paragraph | Tag::HtmlBlock => self.begin_block(),
             Tag::Table(aligns) => {
                 self.begin_block();
-                self.table = Some(Table {
-                    aligns,
-                    rows: Vec::new(),
-                });
+                self.table = Some(Table { aligns, rows: Vec::new() });
             }
             Tag::TableHead | Tag::TableRow => {
                 self.heading = matches!(tag, Tag::TableHead);
@@ -249,9 +240,7 @@ impl Md<'_> {
             Tag::CodeBlock(kind) => {
                 self.begin_block();
                 let lang = match kind {
-                    CodeBlockKind::Fenced(info) => {
-                        syntax::lang(info.split_whitespace().next().unwrap_or_default())
-                    }
+                    CodeBlockKind::Fenced(info) => syntax::lang(info.split_whitespace().next().unwrap_or_default()),
                     CodeBlockKind::Indented => None,
                 };
                 self.code = Some((String::new(), lang));
@@ -262,10 +251,7 @@ impl Md<'_> {
                 } else {
                     self.flush();
                 }
-                self.lists.push(List {
-                    next: start,
-                    width: 2,
-                });
+                self.lists.push(List { next: start, width: 2 });
             }
             Tag::Item => {
                 self.flush();
@@ -285,11 +271,7 @@ impl Md<'_> {
             Tag::Strong => self.bold += 1,
             Tag::Strikethrough => self.strike += 1,
             Tag::Link { dest_url, .. } => {
-                let kind = if dest_url.starts_with("http://") || dest_url.starts_with("https://") {
-                    LinkKind::Url
-                } else {
-                    LinkKind::Path
-                };
+                let kind = if dest_url.starts_with("http://") || dest_url.starts_with("https://") { LinkKind::Url } else { LinkKind::Path };
                 self.link = Some(self.b.link(kind, dest_url.to_string()));
             }
             _ => {}
@@ -341,14 +323,7 @@ impl Md<'_> {
             self.flush();
         }
         // Nested blocks (a quote's paragraph) start together: one blank row, not two.
-        if self.lists.is_empty()
-            && self
-                .b
-                .block
-                .rows
-                .last()
-                .is_some_and(|r| !r.cells.is_empty())
-        {
+        if self.lists.is_empty() && self.b.block.rows.last().is_some_and(|r| !r.cells.is_empty()) {
             self.b.blank();
         }
     }
@@ -365,19 +340,9 @@ impl Md<'_> {
         } else {
             style::TEXT
         };
-        let st = Style {
-            bold: self.heading || self.bold > 0,
-            italic: self.italic > 0,
-            strike: self.strike > 0,
-            ..Style::fg(fg)
-        };
+        let st = Style { bold: self.heading || self.bold > 0, italic: self.italic > 0, strike: self.strike > 0, ..Style::fg(fg) };
         let link = self.link;
-        self.line.extend(t.chars().map(|c| {
-            (
-                if c == '\n' || c == '\t' { ' ' } else { c },
-                Attr { style: st, link },
-            )
-        }));
+        self.line.extend(t.chars().map(|c| (if c == '\n' || c == '\t' { ' ' } else { c }, Attr { style: st, link })));
     }
 
     /// The first-row and continuation-row prefixes at the current nesting.
@@ -403,12 +368,7 @@ impl Md<'_> {
         if let Some(l) = self.lists.last() {
             match self.marker.take() {
                 // List markers are text (copy keeps "- "); their hanging indent is not.
-                Some(m) => first.extend(m.chars().map(|ch| Cell {
-                    ch,
-                    style: Style::fg(style::TEXT),
-                    dead: false,
-                    link: None,
-                })),
+                Some(m) => first.extend(m.chars().map(|ch| Cell { ch, style: Style::fg(style::TEXT), dead: false, link: None })),
                 None => first.extend(pad(l.width)),
             }
             cont.extend(pad(l.width));
@@ -437,20 +397,8 @@ impl Md<'_> {
     fn draw_table(&mut self, t: Table) {
         let n = t.rows.iter().map(Vec::len).max().unwrap_or(0);
         let cell_w = |c: &[Span]| c.iter().map(|s| width(s.0)).sum::<usize>();
-        let natural: Vec<usize> = (0..n)
-            .map(|i| {
-                t.rows
-                    .iter()
-                    .filter_map(|r| r.get(i))
-                    .map(|c| cell_w(c))
-                    .max()
-                    .unwrap_or(0)
-            })
-            .collect();
-        let indent = self.col
-            + self.slot
-            + 2 * self.quote
-            + self.lists.iter().map(|l| l.width).sum::<usize>();
+        let natural: Vec<usize> = (0..n).map(|i| t.rows.iter().filter_map(|r| r.get(i)).map(|c| cell_w(c)).max().unwrap_or(0)).collect();
+        let indent = self.col + self.slot + 2 * self.quote + self.lists.iter().map(|l| l.width).sum::<usize>();
         let room = self.b.cols.saturating_sub(indent);
         let avail = room.saturating_sub(3 * n.saturating_sub(1));
         let fitted = fit_columns(&natural, avail, 4);
@@ -531,34 +479,16 @@ impl Md<'_> {
         let (first, cont) = self.prefix();
         let bg = Some(style::CODE_BG);
         let bar = |mut v: Vec<Cell>| {
-            v.extend(deco(
-                "▎ ",
-                Style {
-                    bg,
-                    ..Style::fg(style::BORDER_HI)
-                },
-            ));
+            v.extend(deco("▎ ", Style { bg, ..Style::fg(style::BORDER_HI) }));
             v
         };
         // The bullet column stays blank beside code (first's ⏺ became the prefix's first cells).
-        let (first, cont) = (
-            bar(cont.clone().into_iter().take(first.len()).collect()),
-            bar(cont),
-        );
+        let (first, cont) = (bar(cont.clone().into_iter().take(first.len()).collect()), bar(cont));
         let code = code.strip_suffix('\n').unwrap_or(code);
         let mut st = syntax::State::default();
         for (i, l) in code.split('\n').enumerate() {
-            let s = syntax::spans(
-                l,
-                lang,
-                &mut st,
-                Style {
-                    bg,
-                    ..Style::fg(style::TEXT)
-                },
-            );
-            self.b
-                .line(if i == 0 { &first } else { &cont }, &cont, &s, bg);
+            let s = syntax::spans(l, lang, &mut st, Style { bg, ..Style::fg(style::TEXT) });
+            self.b.line(if i == 0 { &first } else { &cont }, &cont, &s, bg);
         }
     }
 }
@@ -571,9 +501,7 @@ fn fit_columns(natural: &[usize], avail: usize, floor: usize) -> Option<Vec<usiz
     if total(usize::MAX) <= avail {
         return Some(natural.to_vec());
     }
-    let cap = (floor..=natural.iter().copied().max().unwrap_or(0))
-        .rev()
-        .find(|&c| total(c) <= avail)?;
+    let cap = (floor..=natural.iter().copied().max().unwrap_or(0)).rev().find(|&c| total(c) <= avail)?;
     let mut widths: Vec<usize> = natural.iter().map(|&w| w.min(cap)).collect();
     let mut left = avail - total(cap);
     for (w, &nat) in widths.iter_mut().zip(natural) {
@@ -603,19 +531,10 @@ mod tests {
 
     #[test]
     fn plain_lines() {
-        assert_eq!(
-            plain_line("## Done: `decode` now **waits** for the _whole_ header"),
-            "Done: decode now waits for the whole header"
-        );
-        assert_eq!(
-            plain_line("- see [the docs](https://x.dev/a) and *src/codec.rs:9*"),
-            "see the docs and src/codec.rs:9"
-        );
+        assert_eq!(plain_line("## Done: `decode` now **waits** for the _whole_ header"), "Done: decode now waits for the whole header");
+        assert_eq!(plain_line("- see [the docs](https://x.dev/a) and *src/codec.rs:9*"), "see the docs and src/codec.rs:9");
         assert_eq!(plain_line("> 1. quoted ~~old~~ item"), "quoted old item");
-        assert_eq!(
-            plain_line("12. snake_case_name stays"),
-            "snake_case_name stays"
-        );
+        assert_eq!(plain_line("12. snake_case_name stays"), "snake_case_name stays");
         assert_eq!(plain_line("   "), "");
     }
 }

@@ -7,8 +7,8 @@
 /// no child windows, so when the drop is on it, that's the one.
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn pointer() -> Option<(f32, f32)> {
-    use x11rb::protocol::xproto::ConnectionExt;
     use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::ConnectionExt;
     std::env::var_os("DISPLAY")?;
     let (conn, screen) = x11rb::connect(None).ok()?;
     let mut window = conn.setup().roots.get(screen)?.root;

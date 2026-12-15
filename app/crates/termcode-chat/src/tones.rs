@@ -102,10 +102,7 @@ fn osc(wave: Wave, phase: f32) -> f32 {
 /// The tone as samples in -1..1 at 44.1 kHz.
 pub fn samples(tone: Tone) -> Vec<f32> {
     let notes = tone.notes();
-    let len = notes
-        .iter()
-        .map(|(_, at, dur)| at + dur + TAIL)
-        .fold(0.0, f32::max);
+    let len = notes.iter().map(|(_, at, dur)| at + dur + TAIL).fold(0.0, f32::max);
     let n = (len * RATE as f32).ceil() as usize;
     (0..n)
         .map(|i| {
@@ -124,10 +121,7 @@ pub fn samples(tone: Tone) -> Vec<f32> {
 
 /// A mono 16-bit PCM WAV file of the tone.
 pub fn wav(tone: Tone) -> Vec<u8> {
-    let pcm: Vec<u8> = samples(tone)
-        .into_iter()
-        .flat_map(|s| ((s * i16::MAX as f32) as i16).to_le_bytes())
-        .collect();
+    let pcm: Vec<u8> = samples(tone).into_iter().flat_map(|s| ((s * i16::MAX as f32) as i16).to_le_bytes()).collect();
     let mut out = Vec::with_capacity(44 + pcm.len());
     let u32le = |v: u32| v.to_le_bytes();
     out.extend_from_slice(b"RIFF");
@@ -178,12 +172,7 @@ pub fn player() -> Option<(PathBuf, &'static [&'static str])> {
     }
     const PLAYERS: [(&str, &[&str]); 3] = [("pw-play", &[]), ("paplay", &[]), ("aplay", &["-q"])];
     let path = std::env::var_os("PATH")?;
-    PLAYERS.into_iter().find_map(|(name, args)| {
-        std::env::split_paths(&path)
-            .map(|d| d.join(name))
-            .find(|p| p.is_file())
-            .map(|p| (p, args))
-    })
+    PLAYERS.into_iter().find_map(|(name, args)| std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file()).map(|p| (p, args)))
 }
 
 /// Plays the tone from the cache dir. Returns at once; the player runs on its own.
@@ -220,8 +209,7 @@ pub fn play_file(path: &Path) -> io::Result<()> {
 /// Plays any sound file (the custom sound). Returns at once.
 #[cfg(not(windows))]
 pub fn play_file(path: &Path) -> io::Result<()> {
-    let (bin, args) =
-        player().ok_or_else(|| io::Error::other("no player: install pw-play, paplay or aplay"))?;
+    let (bin, args) = player().ok_or_else(|| io::Error::other("no player: install pw-play, paplay or aplay"))?;
     let mut child = termcode_core::platform::command(bin)
         .args(args)
         .arg(path)
@@ -353,11 +341,7 @@ impl Alert {
 
     /// When `tick` next needs calling: the next repeat, or the end when muted.
     pub fn next(&self) -> Instant {
-        if self.mute {
-            self.started + self.max
-        } else {
-            self.started + self.every * self.played
-        }
+        if self.mute { self.started + self.max } else { self.started + self.every * self.played }
     }
 
     /// Call at or after `next()`. `Some(true)`: play now; `Some(false)`: nothing yet;
@@ -423,10 +407,7 @@ mod tests {
             assert_eq!(&w[8..16], b"WAVEfmt ");
             let len = u32::from_le_bytes(w[40..44].try_into().unwrap()) as usize;
             assert_eq!(w.len(), 44 + len);
-            assert_eq!(
-                u32::from_le_bytes(w[4..8].try_into().unwrap()) as usize,
-                w.len() - 8
-            );
+            assert_eq!(u32::from_le_bytes(w[4..8].try_into().unwrap()) as usize, w.len() - 8);
             assert_eq!(Tone::from_name(t.name()), Some(t));
         }
         // Lengths: last note end + 50 ms tail.
@@ -435,17 +416,11 @@ mod tests {
         assert!((secs(Tone::Bell) - 1.15).abs() < 0.001);
         // Peak .22 per note (the bell's two notes add up), reached after the 12 ms attack.
         let peak = |t| samples(t).iter().fold(0f32, |m, s| m.max(s.abs()));
-        assert!(
-            (peak(Tone::Knock) - PEAK).abs() < 0.01,
-            "{}",
-            peak(Tone::Knock)
-        );
+        assert!((peak(Tone::Knock) - PEAK).abs() < 0.01, "{}", peak(Tone::Knock));
         assert!((peak(Tone::Ping) - PEAK).abs() < 0.01);
         assert!(peak(Tone::Bell) > PEAK && peak(Tone::Bell) <= 0.44);
         let ping = samples(Tone::Ping);
-        let early = ping[..(0.005 * RATE as f32) as usize]
-            .iter()
-            .fold(0f32, |m, s| m.max(s.abs()));
+        let early = ping[..(0.005 * RATE as f32) as usize].iter().fold(0f32, |m, s| m.max(s.abs()));
         assert!(early < 0.05, "attack ramps up: {early}");
         // The knock is two bursts with silence between (60 ms + tail, then at 150 ms).
         let k = samples(Tone::Knock);
@@ -455,19 +430,13 @@ mod tests {
         let c = samples(Tone::Chime);
         let from = (0.3 * RATE as f32) as usize;
         let win = &c[from..from + RATE as usize / 100];
-        let crossings = win
-            .windows(2)
-            .filter(|p| (p[0] < 0.0) != (p[1] < 0.0))
-            .count();
+        let crossings = win.windows(2).filter(|p| (p[0] < 0.0) != (p[1] < 0.0)).count();
         assert!((25..=28).contains(&crossings), "{crossings}");
     }
 
     #[test]
     fn cache_file_is_written_once() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "../../target/test-tmp/tones-{}",
-            std::process::id()
-        ));
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/test-tmp/tones-{}", std::process::id()));
         let p = file_in(&dir, Tone::Ping).unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), wav(Tone::Ping));
         let t = std::fs::metadata(&p).unwrap().modified().unwrap();
@@ -530,10 +499,7 @@ mod tests {
         assert!(!a.input(3, t0 + Duration::from_millis(300)));
         assert!(a.input(3, t0 + Duration::from_millis(500)) && !a.input(4, t0 + GRACE * 2));
         // Muted: never plays, still ends at max.
-        let m = Settings {
-            mute: true,
-            ..s.clone()
-        };
+        let m = Settings { mute: true, ..s.clone() };
         let (mut a, now) = Alert::start(&m, 3, t0, false);
         assert!(!now);
         assert_eq!(a.next(), t0 + m.max);
@@ -543,13 +509,6 @@ mod tests {
         assert!(done_chime(&s, false, true));
         assert!(!done_chime(&s, true, true));
         assert!(!done_chime(&m, false, false));
-        assert!(!done_chime(
-            &Settings {
-                done_chime: false,
-                ..s
-            },
-            false,
-            false
-        ));
+        assert!(!done_chime(&Settings { done_chime: false, ..s }, false, false));
     }
 }

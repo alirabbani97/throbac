@@ -9,11 +9,21 @@ use crate::claude::{Block, Delta, Event, Kind, Request};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     /// A prompt we sent. `uuid` dedupes it if Claude echoes it back.
-    User { text: String, images: usize, uuid: Option<String> },
+    User {
+        text: String,
+        images: usize,
+        uuid: Option<String>,
+    },
     /// Grows from deltas; `done` once the full message replaced it.
-    Assistant { text: String, done: bool },
+    Assistant {
+        text: String,
+        done: bool,
+    },
     /// Drawn collapsed.
-    Thinking { text: String, done: bool },
+    Thinking {
+        text: String,
+        done: bool,
+    },
     Tool(Tool),
     /// A question Claude is waiting on (permission, AskUserQuestion, ExitPlanMode).
     /// `tool_use_id` pairs it with its Tool item; `reply` is what we answered (the updatedInput on
@@ -28,7 +38,9 @@ pub enum Item {
     },
     /// The context was compacted here (/compact or auto): `trigger` is "manual" / "auto" when
     /// Claude says.
-    Compacted { trigger: Option<String> },
+    Compacted {
+        trigger: Option<String>,
+    },
 }
 
 /// When an item started and when it was done (Unix milliseconds; 0 = not known): when its first
@@ -338,7 +350,10 @@ impl Conversation {
     /// Adds an item, started now; a message or a compaction is done as it comes.
     fn push(&mut self, item: Item) {
         self.align();
-        let done = matches!(item, Item::User { .. } | Item::Compacted { .. } | Item::Assistant { done: true, .. } | Item::Thinking { done: true, .. });
+        let done = matches!(
+            item,
+            Item::User { .. } | Item::Compacted { .. } | Item::Assistant { done: true, .. } | Item::Thinking { done: true, .. }
+        );
         self.items.push(item);
         self.stamps.push(Stamp { at: self.now, end: if done { self.now } else { 0 } });
     }
@@ -389,7 +404,8 @@ impl Conversation {
                         self.signed_out = true;
                     }
                     if ev.raw.get("error").and_then(Value::as_str) == Some("rate_limit") {
-                        let text: String = m.content.iter().filter_map(|b| if let Block::Text(t) = b { Some(t.as_str()) } else { None }).collect();
+                        let text: String =
+                            m.content.iter().filter_map(|b| if let Block::Text(t) = b { Some(t.as_str()) } else { None }).collect();
                         self.limit_text = Some(text);
                     }
                 }
@@ -427,7 +443,8 @@ impl Conversation {
                     // Sent while a turn runs: where it lands in the transcript isn't known, and
                     // resuming at the last message seen would cut that turn in half.
                     if let Some(u) = &m.uuid {
-                        let parent = if matches!(self.status, Status::Working | Status::Waiting) { Parent::Unknown } else { self.tip.clone() };
+                        let parent =
+                            if matches!(self.status, Status::Working | Status::Waiting) { Parent::Unknown } else { self.tip.clone() };
                         self.parents.insert(u.clone(), parent);
                     }
                     self.push(Item::User { text, images, uuid: m.uuid.clone() });
@@ -511,7 +528,10 @@ impl Conversation {
                 self.live.clear();
                 // The limit stopped this turn: its reply said so, or Claude Code said the limit is
                 // reached and the turn ended in an error.
-                let text = self.limit_text.take().or_else(|| (out.is_error && self.rejected.is_some()).then(|| out.result.clone().unwrap_or_default()));
+                let text = self
+                    .limit_text
+                    .take()
+                    .or_else(|| (out.is_error && self.rejected.is_some()).then(|| out.result.clone().unwrap_or_default()));
                 self.limit = text.map(|text| Limit { resets_at: self.rejected.flatten(), text });
                 if out.is_error && out.result.as_deref().is_some_and(login_error) {
                     self.signed_out = true;
@@ -708,9 +728,17 @@ mod tests {
     #[test]
     fn notices_a_lost_login() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
-        feed(&mut c, &mut r, r#"{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Invalid API key · Please run /login"}]},"error":"authentication_failed","session_id":"s"}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Invalid API key · Please run /login"}]},"error":"authentication_failed","session_id":"s"}"#,
+        );
         assert!(std::mem::take(&mut c.signed_out));
-        feed(&mut c, &mut r, r#"{"type":"result","subtype":"success","is_error":true,"result":"OAuth token has expired · Please run /login","session_id":"s"}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"result","subtype":"success","is_error":true,"result":"OAuth token has expired · Please run /login","session_id":"s"}"#,
+        );
         assert!(c.signed_out);
         assert!(login_error("API Error: 401 {\"type\":\"authentication_error\"}") && !login_error("API Error: 529 Overloaded"));
     }
@@ -732,20 +760,48 @@ mod tests {
     fn background_tasks() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
         let sys = |rest: &str| format!(r#"{{"type":"system","uuid":"u","session_id":"s",{rest}}}"#);
-        feed(&mut c, &mut r, &sys(r#""subtype":"task_started","task_id":"b1","tool_use_id":"toolu_1","description":"Download the dataset","task_type":"local_bash","is_backgrounded":false"#));
+        feed(
+            &mut c,
+            &mut r,
+            &sys(
+                r#""subtype":"task_started","task_id":"b1","tool_use_id":"toolu_1","description":"Download the dataset","task_type":"local_bash","is_backgrounded":false"#,
+            ),
+        );
         feed(&mut c, &mut r, &sys(r#""subtype":"task_started","task_id":"h","description":"housekeeping","skip_transcript":true"#));
         assert_eq!(c.tasks.len(), 1, "housekeeping isn't kept");
         c.status = Status::Working;
         assert_eq!(c.background().count(), 0, "the turn waits on it");
         feed(&mut c, &mut r, &sys(r#""subtype":"task_updated","task_id":"b1","patch":{"is_backgrounded":true}"#));
         let t = c.background().next().unwrap();
-        assert_eq!((t.description.as_str(), t.kind.as_deref(), t.tool_use_id.as_deref()), ("Download the dataset", Some("local_bash"), Some("toolu_1")));
-        feed(&mut c, &mut r, &sys(r#""subtype":"task_progress","task_id":"b1","description":"Download the dataset","usage":{"total_tokens":0,"tool_uses":0,"duration_ms":5},"summary":"62% done""#));
+        assert_eq!(
+            (t.description.as_str(), t.kind.as_deref(), t.tool_use_id.as_deref()),
+            ("Download the dataset", Some("local_bash"), Some("toolu_1"))
+        );
+        feed(
+            &mut c,
+            &mut r,
+            &sys(
+                r#""subtype":"task_progress","task_id":"b1","description":"Download the dataset","usage":{"total_tokens":0,"tool_uses":0,"duration_ms":5},"summary":"62% done""#,
+            ),
+        );
         assert_eq!(c.tasks[0].summary.as_deref(), Some("62% done"));
-        feed(&mut c, &mut r, &sys(r#""subtype":"task_notification","task_id":"b1","status":"completed","output_file":"/tmp/b1.out","summary":"Downloaded 1.2 GB""#));
-        assert_eq!((c.tasks[0].state, c.tasks[0].summary.as_deref(), c.background().count()), (TaskState::Done, Some("Downloaded 1.2 GB"), 0));
+        feed(
+            &mut c,
+            &mut r,
+            &sys(
+                r#""subtype":"task_notification","task_id":"b1","status":"completed","output_file":"/tmp/b1.out","summary":"Downloaded 1.2 GB""#,
+            ),
+        );
+        assert_eq!(
+            (c.tasks[0].state, c.tasks[0].summary.as_deref(), c.background().count()),
+            (TaskState::Done, Some("Downloaded 1.2 GB"), 0)
+        );
         // Running while Claude is idle: in the background, whatever it was started as.
-        feed(&mut c, &mut r, &sys(r#""subtype":"task_started","task_id":"f1","description":"ping -n 60 localhost","task_type":"local_bash""#));
+        feed(
+            &mut c,
+            &mut r,
+            &sys(r#""subtype":"task_started","task_id":"f1","description":"ping -n 60 localhost","task_type":"local_bash""#),
+        );
         assert_eq!(c.background().count(), 0, "Claude works on");
         c.status = Status::Idle;
         assert_eq!(c.background().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["f1"]);
@@ -755,7 +811,10 @@ mod tests {
         assert_eq!(c.background().count(), 1);
         c.end_tasks();
         assert_eq!((c.background().count(), c.tasks[2].state), (0, TaskState::Stopped));
-        assert_eq!(claude::stop_task("7", "b2"), r#"{"request":{"subtype":"stop_task","task_id":"b2"},"request_id":"7","type":"control_request"}"#);
+        assert_eq!(
+            claude::stop_task("7", "b2"),
+            r#"{"request":{"subtype":"stop_task","task_id":"b2"},"request_id":"7","type":"control_request"}"#
+        );
     }
 
     /// The usage limit stopping a turn, in the shapes Claude Code 2.1.332 builds: the rejected
@@ -765,7 +824,8 @@ mod tests {
     #[test]
     fn usage_limit_stops_a_turn() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
-        let prompt = r#"{"type":"user","message":{"role":"user","content":"go on"},"uuid":"p1","session_id":"s","parent_tool_use_id":null}"#;
+        let prompt =
+            r#"{"type":"user","message":{"role":"user","content":"go on"},"uuid":"p1","session_id":"s","parent_tool_use_id":null}"#;
         let rejected = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1767632400,"rateLimitType":"five_hour"},"uuid":"r1","session_id":"s"}"#;
         let hit = r#"{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"You've hit your limit · resets 5pm"}]},"error":"rate_limit","parent_tool_use_id":null,"uuid":"a1","session_id":"s"}"#;
         let end = r#"{"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit · resets 5pm","session_id":"s"}"#;
@@ -817,8 +877,13 @@ mod tests {
         assert!(c.session_id.is_some());
         assert_eq!(c.permission_mode.as_deref(), Some("default"));
 
-        let [Item::User { text, .. }, Item::Tool(tool), Item::Request { tool_name, state, tool_use_id, reply, .. }, Item::Thinking { done: true, .. }, Item::Assistant { text: answer, done: true }] =
-            &c.items[..]
+        let [
+            Item::User { text, .. },
+            Item::Tool(tool),
+            Item::Request { tool_name, state, tool_use_id, reply, .. },
+            Item::Thinking { done: true, .. },
+            Item::Assistant { text: answer, done: true },
+        ] = &c.items[..]
         else {
             panic!("unexpected items: {:#?}", c.items)
         };
@@ -839,7 +904,11 @@ mod tests {
     fn rename_sets_the_title() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
         feed(&mut c, &mut r, r#"{"type":"system","subtype":"session_title_changed","title":"test-name","session_id":"s1","uuid":"u1"}"#);
-        feed(&mut c, &mut r, r#"{"type":"assistant","message":{"id":"m1","model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Session renamed to: test-name"}]},"session_id":"s1"}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"assistant","message":{"id":"m1","model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Session renamed to: test-name"}]},"session_id":"s1"}"#,
+        );
         assert_eq!(c.title.as_deref(), Some("test-name"));
         assert!(matches!(&c.items[0], Item::Assistant { text, .. } if text == "Session renamed to: test-name"));
     }
@@ -862,8 +931,16 @@ mod tests {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
         feed(&mut c, &mut r, r#"{"type":"user","message":{"role":"user","content":"hi"}}"#);
         feed(&mut c, &mut r, r#"{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}"#);
-        feed(&mut c, &mut r, r#"{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}"#);
-        feed(&mut c, &mut r, r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"12345678"}}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}"#,
+        );
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"12345678"}}}"#,
+        );
         assert_eq!(c.turn_tokens(), 2);
         feed(&mut c, &mut r, r#"{"type":"stream_event","event":{"type":"message_delta","delta":{},"usage":{"output_tokens":5}}}"#);
         assert_eq!(c.turn_tokens(), 5);
@@ -924,10 +1001,22 @@ mod tests {
         feed(&mut c, &mut r, &p1);
         assert_eq!(c.parents[&uuid_of(&p1)], Parent::First, "a new session's first prompt");
         feed(&mut c, &mut r, r#"{"type":"system","subtype":"init","session_id":"s","model":"m","uuid":"sys-1"}"#);
-        feed(&mut c, &mut r, r#"{"type":"assistant","uuid":"a-1","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}"#);
-        feed(&mut c, &mut r, r#"{"type":"user","uuid":"r-1","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"assistant","uuid":"a-1","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}"#,
+        );
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"user","uuid":"r-1","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
+        );
         // A subagent's messages are on their own chain.
-        feed(&mut c, &mut r, r#"{"type":"assistant","uuid":"sub-1","parent_tool_use_id":"t9","message":{"id":"m2","content":[{"type":"text","text":"inside"}]}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"assistant","uuid":"sub-1","parent_tool_use_id":"t9","message":{"id":"m2","content":[{"type":"text","text":"inside"}]}}"#,
+        );
         feed(&mut c, &mut r, r#"{"type":"result","subtype":"success","is_error":false,"uuid":"res-1"}"#);
         assert_eq!(c.tip, Parent::Message("r-1".into()));
         let p2 = claude::user_message("second", None);
@@ -959,8 +1048,16 @@ mod tests {
     fn settle_after_a_restart() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
         feed(&mut c, &mut r, &claude::user_message("go", None));
-        feed(&mut c, &mut r, r#"{"type":"system","subtype":"task_started","task_id":"b1","description":"npm run dev","is_backgrounded":true,"uuid":"u","session_id":"s"}"#);
-        feed(&mut c, &mut r, r#"{"type":"control_request","request_id":"p1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"system","subtype":"task_started","task_id":"b1","description":"npm run dev","is_backgrounded":true,"uuid":"u","session_id":"s"}"#,
+        );
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"control_request","request_id":"p1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}"#,
+        );
         assert_eq!((c.status, c.pending(), c.background().count()), (Status::Waiting, true, 1));
         c.settle();
         assert_eq!((c.status, c.pending(), c.background().count()), (Status::Idle, false, 0));
@@ -979,27 +1076,55 @@ mod tests {
         feed(&mut c, &mut r, r#"{"type":"result","subtype":"success","is_error":false}"#);
         assert_eq!(c.status, Status::Idle);
         // A background agent's messages and stream after the turn ended.
-        feed(&mut c, &mut r, r#"{"type":"assistant","uuid":"s1","parent_tool_use_id":"t9","message":{"id":"m9","content":[{"type":"text","text":"still digging"}]}}"#);
-        feed(&mut c, &mut r, r#"{"type":"stream_event","parent_tool_use_id":"t9","event":{"type":"message_start","message":{"id":"m10"}}}"#);
-        feed(&mut c, &mut r, r#"{"type":"user","uuid":"s2","parent_tool_use_id":"t9","message":{"content":"Look in src/ for the parser"}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"assistant","uuid":"s1","parent_tool_use_id":"t9","message":{"id":"m9","content":[{"type":"text","text":"still digging"}]}}"#,
+        );
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"stream_event","parent_tool_use_id":"t9","event":{"type":"message_start","message":{"id":"m10"}}}"#,
+        );
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"user","uuid":"s2","parent_tool_use_id":"t9","message":{"content":"Look in src/ for the parser"}}"#,
+        );
         assert_eq!(c.status, Status::Idle, "a subagent working isn't the conversation working");
         // Its permission request: waiting for you, then idle again once answered (or withdrawn).
-        feed(&mut c, &mut r, r#"{"type":"control_request","request_id":"b1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"control_request","request_id":"b1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}"#,
+        );
         assert_eq!(c.status, Status::Waiting);
         feed(&mut c, &mut r, &claude::allow("b1", &serde_json::json!({})));
         assert_eq!(c.status, Status::Idle);
-        feed(&mut c, &mut r, r#"{"type":"control_request","request_id":"b2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"control_request","request_id":"b2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}"#,
+        );
         feed(&mut c, &mut r, r#"{"type":"control_cancel_request","request_id":"b2"}"#);
         assert_eq!(c.status, Status::Idle);
         // The main conversation's own events still make it work.
-        feed(&mut c, &mut r, r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start","message":{"id":"m11"}}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start","message":{"id":"m11"}}}"#,
+        );
         assert_eq!(c.status, Status::Working);
     }
 
     #[test]
     fn compact_boundary() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
-        feed(&mut c, &mut r, r#"{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"manual","pre_tokens":51234}}"#);
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"manual","pre_tokens":51234}}"#,
+        );
         feed(&mut c, &mut r, r#"{"type":"system","subtype":"compact_boundary","session_id":"s"}"#);
         feed(&mut c, &mut r, r#"{"type":"system","subtype":"compact_boundary","compactMetadata":{"trigger":"auto"}}"#);
         feed(&mut c, &mut r, r#"{"type":"system","subtype":"status"}"#);
@@ -1007,7 +1132,11 @@ mod tests {
         assert_eq!(c.permission_mode.as_deref(), Some("acceptEdits"), "a status event carries the mode");
         assert_eq!(
             c.items,
-            [Item::Compacted { trigger: Some("manual".into()) }, Item::Compacted { trigger: None }, Item::Compacted { trigger: Some("auto".into()) }]
+            [
+                Item::Compacted { trigger: Some("manual".into()) },
+                Item::Compacted { trigger: None },
+                Item::Compacted { trigger: Some("auto".into()) }
+            ]
         );
     }
 
@@ -1015,7 +1144,9 @@ mod tests {
     fn requests_resolve_on_our_reply() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
         let ask = |id: &str, tool: &str| {
-            format!(r#"{{"type":"control_request","request_id":"{id}","request":{{"subtype":"can_use_tool","tool_name":"{tool}","input":{{}}}}}}"#)
+            format!(
+                r#"{{"type":"control_request","request_id":"{id}","request":{{"subtype":"can_use_tool","tool_name":"{tool}","input":{{}}}}}}"#
+            )
         };
         // On a turn: the prompt, then Claude's tool calls asking.
         feed(&mut c, &mut r, &claude::user_message("plan it", None));
@@ -1026,14 +1157,14 @@ mod tests {
         assert_eq!(c.status, Status::Waiting, "one still pending");
         feed(&mut c, &mut r, &claude::deny("p1", "keep planning"));
         assert_eq!(c.status, Status::Working);
-        let states: Vec<_> =
-            c.items.iter().filter_map(|i| if let Item::Request { state, reply, .. } = i { Some((*state, reply.clone())) } else { None }).collect();
+        let states: Vec<_> = c
+            .items
+            .iter()
+            .filter_map(|i| if let Item::Request { state, reply, .. } = i { Some((*state, reply.clone())) } else { None })
+            .collect();
         assert_eq!(
             states,
-            [
-                (RequestState::Allowed, Some(serde_json::json!({"answers": {}}))),
-                (RequestState::Denied, Some(Value::from("keep planning")))
-            ],
+            [(RequestState::Allowed, Some(serde_json::json!({"answers": {}}))), (RequestState::Denied, Some(Value::from("keep planning")))],
             "the reply is what we answered"
         );
 
@@ -1056,12 +1187,51 @@ mod tests {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
         let at = |t: &str| format!("2026-12-03T10:00:{t}Z");
         feed(&mut c, &mut r, &format!(r#"{{"type":"user","timestamp":"{}","uuid":"p1","message":{{"content":"go"}}}}"#, at("00.000")));
-        feed(&mut c, &mut r, &format!(r#"{{"type":"assistant","timestamp":"{}","message":{{"id":"m1","content":[{{"type":"tool_use","id":"t1","name":"Bash","input":{{"command":"make"}}}}]}}}}"#, at("02.500")));
-        feed(&mut c, &mut r, &format!(r#"{{"type":"system","subtype":"task_started","timestamp":"{}","task_id":"b1","tool_use_id":"t1","description":"make","is_backgrounded":true,"session_id":"s"}}"#, at("03.000")));
-        feed(&mut c, &mut r, &format!(r#"{{"type":"user","timestamp":"{}","message":{{"content":[{{"type":"tool_result","tool_use_id":"t1","content":"started"}}]}}}}"#, at("04.000")));
-        feed(&mut c, &mut r, &format!(r#"{{"type":"assistant","timestamp":"{}","message":{{"id":"m2","content":[{{"type":"text","text":"Done."}}]}}}}"#, at("09.000")));
-        feed(&mut c, &mut r, &format!(r#"{{"type":"result","subtype":"success","is_error":false,"duration_ms":9100,"timestamp":"{}"}}"#, at("09.200")));
-        feed(&mut c, &mut r, &format!(r#"{{"type":"system","subtype":"task_notification","timestamp":"{}","task_id":"b1","status":"completed","session_id":"s"}}"#, at("40.000")));
+        feed(
+            &mut c,
+            &mut r,
+            &format!(
+                r#"{{"type":"assistant","timestamp":"{}","message":{{"id":"m1","content":[{{"type":"tool_use","id":"t1","name":"Bash","input":{{"command":"make"}}}}]}}}}"#,
+                at("02.500")
+            ),
+        );
+        feed(
+            &mut c,
+            &mut r,
+            &format!(
+                r#"{{"type":"system","subtype":"task_started","timestamp":"{}","task_id":"b1","tool_use_id":"t1","description":"make","is_backgrounded":true,"session_id":"s"}}"#,
+                at("03.000")
+            ),
+        );
+        feed(
+            &mut c,
+            &mut r,
+            &format!(
+                r#"{{"type":"user","timestamp":"{}","message":{{"content":[{{"type":"tool_result","tool_use_id":"t1","content":"started"}}]}}}}"#,
+                at("04.000")
+            ),
+        );
+        feed(
+            &mut c,
+            &mut r,
+            &format!(
+                r#"{{"type":"assistant","timestamp":"{}","message":{{"id":"m2","content":[{{"type":"text","text":"Done."}}]}}}}"#,
+                at("09.000")
+            ),
+        );
+        feed(
+            &mut c,
+            &mut r,
+            &format!(r#"{{"type":"result","subtype":"success","is_error":false,"duration_ms":9100,"timestamp":"{}"}}"#, at("09.200")),
+        );
+        feed(
+            &mut c,
+            &mut r,
+            &format!(
+                r#"{{"type":"system","subtype":"task_notification","timestamp":"{}","task_id":"b1","status":"completed","session_id":"s"}}"#,
+                at("40.000")
+            ),
+        );
         let base = rfc3339_ms(&at("00.000")).unwrap();
         let rel: Vec<(i64, i64)> = c.stamps.iter().map(|s| (s.at - base, if s.end == 0 { -1 } else { s.end - base })).collect();
         assert_eq!(rel, [(0, 0), (2500, 4000), (9000, 9000)]);
@@ -1081,5 +1251,4 @@ mod tests {
         assert_eq!(rfc3339_ms("2026-12-03T18:58:33.7+05:00"), Some(1_796_306_313_700));
         assert_eq!(rfc3339_ms("yesterday"), None);
     }
-
 }

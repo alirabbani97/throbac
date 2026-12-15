@@ -13,9 +13,7 @@ pub struct Attr {
 pub type Span = (char, Attr);
 
 pub fn spans(text: &str, style: Style) -> Vec<Span> {
-    text.chars()
-        .map(|c| (if c == '\t' { ' ' } else { c }, Attr { style, link: None }))
-        .collect()
+    text.chars().map(|c| (if c == '\t' { ' ' } else { c }, Attr { style, link: None })).collect()
 }
 
 /// `n` dead blank cells.
@@ -25,14 +23,7 @@ pub fn pad(n: usize) -> Vec<Cell> {
 
 /// Dead cells drawing `text` (bullets, gutters, markers that copy must skip), one cell per char.
 pub fn deco(text: &str, style: Style) -> Vec<Cell> {
-    text.chars()
-        .map(|ch| Cell {
-            ch,
-            style,
-            dead: true,
-            link: None,
-        })
-        .collect()
+    text.chars().map(|ch| Cell { ch, style, dead: true, link: None }).collect()
 }
 
 pub struct Builder {
@@ -42,19 +33,11 @@ pub struct Builder {
 
 impl Builder {
     pub fn new(cols: usize) -> Self {
-        Builder {
-            block: Block::default(),
-            cols: cols.max(1),
-        }
+        Builder { block: Block::default(), cols: cols.max(1) }
     }
 
     pub fn link(&mut self, kind: LinkKind, target: String) -> u16 {
-        if let Some(i) = self
-            .block
-            .links
-            .iter()
-            .position(|l| l.kind == kind && l.target == target)
-        {
+        if let Some(i) = self.block.links.iter().position(|l| l.kind == kind && l.target == target) {
             return i as u16;
         }
         self.block.links.push(Link { kind, target });
@@ -82,36 +65,15 @@ impl Builder {
         debug_assert_eq!(first.len(), cont.len());
         let width = self.cols.saturating_sub(first.len()).max(1);
         for (k, (cells, wrapped)) in wrap(content, width).into_iter().enumerate() {
-            let mut row = Row {
-                cells: if k == 0 {
-                    first.to_vec()
-                } else {
-                    cont.to_vec()
-                },
-                wrapped,
-                rule: None,
-            };
+            let mut row = Row { cells: if k == 0 { first.to_vec() } else { cont.to_vec() }, wrapped, rule: None };
             let from = row.cells.len();
-            row.cells.extend(cells.into_iter().map(|(ch, a)| Cell {
-                ch,
-                style: a.style,
-                dead: false,
-                link: a.link,
-            }));
+            row.cells.extend(cells.into_iter().map(|(ch, a)| Cell { ch, style: a.style, dead: false, link: a.link }));
             if let Some(bg) = fill {
                 for c in &mut row.cells[from..] {
                     c.style.bg.get_or_insert(bg);
                 }
                 while row.cells.len() < self.cols {
-                    row.cells.push(Cell {
-                        ch: ' ',
-                        style: Style {
-                            bg: Some(bg),
-                            ..Style::default()
-                        },
-                        dead: true,
-                        link: None,
-                    });
+                    row.cells.push(Cell { ch: ' ', style: Style { bg: Some(bg), ..Style::default() }, dead: true, link: None });
                 }
             }
             self.block.rows.push(row);
@@ -122,11 +84,7 @@ impl Builder {
     pub fn deco_row(&mut self, cells: Vec<Cell>) {
         let mut cells = cells;
         cells.truncate(self.cols);
-        self.block.rows.push(Row {
-            cells,
-            wrapped: false,
-            rule: None,
-        });
+        self.block.rows.push(Row { cells, wrapped: false, rule: None });
     }
 
     pub fn blank(&mut self) {

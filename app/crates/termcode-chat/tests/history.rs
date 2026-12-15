@@ -10,18 +10,11 @@ fn fixture() -> PathBuf {
 }
 
 fn user(text: &str, images: usize, uuid: &str) -> Item {
-    Item::User {
-        text: text.into(),
-        images,
-        uuid: Some(uuid.into()),
-    }
+    Item::User { text: text.into(), images, uuid: Some(uuid.into()) }
 }
 
 fn said(text: &str) -> Item {
-    Item::Assistant {
-        text: text.into(),
-        done: true,
-    }
+    Item::Assistant { text: text.into(), done: true }
 }
 
 #[test]
@@ -32,41 +25,14 @@ fn transcript_to_items() {
         name: "Read".into(),
         input: json!({"file_path": "/home/user/project/src/main.rs"}),
         partial: String::new(),
-        result: Some(ToolResult {
-            content: json!("     1→fn main() {}\n"),
-            is_error: false,
-        }),
+        result: Some(ToolResult { content: json!("     1→fn main() {}\n"), is_error: false }),
     };
-    let Item::Tool(bash) = &h.items[6] else {
-        panic!("{:#?}", h.items)
-    };
+    let Item::Tool(bash) = &h.items[6] else { panic!("{:#?}", h.items) };
+    assert_eq!((bash.id.as_str(), bash.result.as_ref().map(|r| r.is_error)), ("toolu_2", Some(true)));
+    let Item::Request { tool_name, state, tool_use_id, reply, .. } = &h.items[7] else { panic!("{:#?}", h.items) };
     assert_eq!(
-        (bash.id.as_str(), bash.result.as_ref().map(|r| r.is_error)),
-        ("toolu_2", Some(true))
-    );
-    let Item::Request {
-        tool_name,
-        state,
-        tool_use_id,
-        reply,
-        ..
-    } = &h.items[7]
-    else {
-        panic!("{:#?}", h.items)
-    };
-    assert_eq!(
-        (
-            tool_name.as_str(),
-            *state,
-            tool_use_id.as_deref(),
-            reply.as_ref()
-        ),
-        (
-            "Bash",
-            RequestState::Denied,
-            Some("toolu_2"),
-            Some(&json!("keep the build folder"))
-        )
+        (tool_name.as_str(), *state, tool_use_id.as_deref(), reply.as_ref()),
+        ("Bash", RequestState::Denied, Some("toolu_2"), Some(&json!("keep the build folder")))
     );
     // Hidden: summary, snapshot, meta caveat, /model echo and output, sidechain, hook system line,
     // the interrupt marker, the compaction summary.
@@ -74,17 +40,12 @@ fn transcript_to_items() {
         [&h.items[..6], &h.items[8..]].concat(),
         [
             user("Count the lines in src/main.rs", 0, "u-2"),
-            Item::Thinking {
-                text: "I should read the file first.".into(),
-                done: true
-            },
+            Item::Thinking { text: "I should read the file first.".into(), done: true },
             said("I'll read it."),
             Item::Tool(read),
             said("It has **1** line."),
             user("What is in this picture?", 1, "u-10"),
-            Item::Compacted {
-                trigger: Some("manual".into())
-            },
+            Item::Compacted { trigger: Some("manual".into()) },
             user("Thanks", 0, "u-16"),
             said("You're welcome."),
         ]
@@ -100,17 +61,7 @@ fn rejected_call_draws_like_a_live_denial() {
     let mut d = Doc::new();
     d.sync(&c, 80);
     let text = |d: &Doc| -> Vec<String> {
-        (0..d.len())
-            .map(|l| {
-                d.row(l)
-                    .unwrap()
-                    .cells
-                    .iter()
-                    .map(|c| c.ch)
-                    .filter(|&c| c != '\0')
-                    .collect()
-            })
-            .collect()
+        (0..d.len()).map(|l| d.row(l).unwrap().cells.iter().map(|c| c.ch).filter(|&c| c != '\0').collect()).collect()
     };
     let flow = text(&d);
     assert!(flow.iter().any(|r| r == "     ⏺ Conversation compacted"));
@@ -119,31 +70,17 @@ fn rejected_call_draws_like_a_live_denial() {
     let mut s = Doc::steps(d.turn_of(bash).expect("a step"));
     s.sync(&c, 80);
     let rows = text(&s);
-    let call = rows
-        .iter()
-        .position(|r| r.contains("⏺ Bash(rm -rf build)"))
-        .expect("bash row");
-    assert_eq!(
-        rows[call + 1].trim(),
-        "⎿  No (tell Claude what to do differently)"
-    );
+    let call = rows.iter().position(|r| r.contains("⏺ Bash(rm -rf build)")).expect("bash row");
+    assert_eq!(rows[call + 1].trim(), "⎿  No (tell Claude what to do differently)");
     assert_eq!(rows[call + 2].trim(), "keep the build folder");
-    assert!(
-        !rows
-            .iter()
-            .chain(&flow)
-            .any(|r| r.contains("Denied:") || r.contains("Subagent"))
-    );
+    assert!(!rows.iter().chain(&flow).any(|r| r.contains("Denied:") || r.contains("Subagent")));
 }
 
 #[test]
 fn tail_loads_the_last_turns() {
     let p = fixture();
     let tail = |n| history::load_tail(&p, n).unwrap().items;
-    assert_eq!(
-        tail(1),
-        [user("Thanks", 0, "u-16"), said("You're welcome.")]
-    );
+    assert_eq!(tail(1), [user("Thanks", 0, "u-16"), said("You're welcome.")]);
     let two = tail(2);
     assert_eq!(two[0], user("What is in this picture?", 1, "u-10"));
     assert_eq!(two.len(), 6);
@@ -167,18 +104,13 @@ fn tail_reads_a_big_file_from_the_end() {
     assert_eq!(items.len(), 4);
     assert_eq!(items[0], user("prompt 2998", 0, "p2998"));
     let many = history::load_tail(&path, 1500).unwrap().items;
-    assert_eq!(
-        (many.len(), &many[0]),
-        (3000, &user("prompt 1500", 0, "p1500"))
-    );
+    assert_eq!((many.len(), &many[0]), (3000, &user("prompt 1500", 0, "p1500")));
     assert_eq!(history::load(&path).unwrap().items.len(), 6000);
 }
 
 #[test]
 fn junk_and_missing_files() {
-    let h = history::parse(
-        "not json\n{\"type\":\"user\"}\n{\"type\":\"assistant\",\"message\":{\"content\":7}}\n\n",
-    );
+    let h = history::parse("not json\n{\"type\":\"user\"}\n{\"type\":\"assistant\",\"message\":{\"content\":7}}\n\n");
     assert!(h.items.is_empty());
     assert_eq!(h.skipped, 3);
     assert!(history::load(Path::new("/nonexistent/x.jsonl")).is_err());
@@ -189,12 +121,8 @@ fn junk_and_missing_files() {
 #[test]
 fn follows_the_live_branch() {
     use termcode_core::conversation::Parent;
-    let line = |id: &str, parent: &str, text: &str| {
-        json!({"type": "user", "uuid": id, "parentUuid": parent, "isSidechain": false, "timestamp": "2026-11-18T10:00:00.000Z", "message": {"role": "user", "content": text}})
-    };
-    let answer = |id: &str, parent: &str, text: &str| {
-        json!({"type": "assistant", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"id": format!("m-{id}"), "role": "assistant", "content": [{"type": "text", "text": text}]}})
-    };
+    let line = |id: &str, parent: &str, text: &str| json!({"type": "user", "uuid": id, "parentUuid": parent, "isSidechain": false, "timestamp": "2026-11-18T10:00:00.000Z", "message": {"role": "user", "content": text}});
+    let answer = |id: &str, parent: &str, text: &str| json!({"type": "assistant", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"id": format!("m-{id}"), "role": "assistant", "content": [{"type": "text", "text": text}]}});
     let lines = [
         json!({"type": "attachment", "uuid": "at-0", "parentUuid": null, "isSidechain": false}),
         line("u1", "at-0", "First question"),
@@ -291,16 +219,10 @@ fn tail_window_edge_is_not_a_break() {
 /// abandoned branch still stays hidden.
 #[test]
 fn parallel_tool_results_stay() {
-    let call = |id: &str, parent: &str, tool: &str| {
-        json!({"type": "assistant", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"id": "m1", "content": [{"type": "tool_use", "id": tool, "name": "Read", "input": {"file_path": format!("/w/{tool}")}}]}})
-    };
-    let result = |id: &str, parent: &str, tool: &str| {
-        json!({"type": "user", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tool, "content": "ok"}]}})
-    };
+    let call = |id: &str, parent: &str, tool: &str| json!({"type": "assistant", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"id": "m1", "content": [{"type": "tool_use", "id": tool, "name": "Read", "input": {"file_path": format!("/w/{tool}")}}]}});
+    let result = |id: &str, parent: &str, tool: &str| json!({"type": "user", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tool, "content": "ok"}]}});
     let prompt = |id: &str, parent: Value, text: &str| json!({"type": "user", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"role": "user", "content": text}});
-    let reply = |id: &str, parent: &str, msg: &str, text: &str| {
-        json!({"type": "assistant", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"id": msg, "content": [{"type": "text", "text": text}]}})
-    };
+    let reply = |id: &str, parent: &str, msg: &str, text: &str| json!({"type": "assistant", "uuid": id, "parentUuid": parent, "isSidechain": false, "message": {"id": msg, "content": [{"type": "text", "text": text}]}});
     let lines = [
         prompt("u1", Value::Null, "Read both"),
         call("a1", "u1", "t1"),
@@ -336,7 +258,8 @@ fn resumed_turns_fold_their_steps() {
         c.items = items;
         let mut d = Doc::new();
         d.sync(&c, 80);
-        let rows: Vec<String> = (0..d.len()).map(|l| d.row(l).unwrap().cells.iter().map(|c| c.ch).filter(|&c| c != '\0').collect()).collect();
+        let rows: Vec<String> =
+            (0..d.len()).map(|l| d.row(l).unwrap().cells.iter().map(|c| c.ch).filter(|&c| c != '\0').collect()).collect();
         let dump = rows.join("\n");
         if std::env::var_os("DUMP").is_some() {
             println!("{dump}\n----");

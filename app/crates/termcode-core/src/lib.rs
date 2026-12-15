@@ -9,12 +9,12 @@ pub mod claude;
 pub mod conversation;
 mod frame;
 pub mod gpu;
-pub mod machine;
-pub mod select;
 mod input;
+pub mod machine;
 pub mod palette;
 pub mod platform;
 pub mod procs;
+pub mod select;
 pub mod view;
 pub mod workspace;
 
@@ -31,8 +31,8 @@ use std::time::{Duration, Instant};
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line};
-use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::sync::FairMutex;
+use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
 use anyhow::Result;
@@ -73,12 +73,7 @@ impl Dimensions for Size {
 
 impl Size {
     fn pty(self) -> PtySize {
-        PtySize {
-            rows: self.rows,
-            cols: self.cols,
-            pixel_width: self.cols * self.cell_width,
-            pixel_height: self.rows * self.cell_height,
-        }
+        PtySize { rows: self.rows, cols: self.cols, pixel_width: self.cols * self.cell_width, pixel_height: self.rows * self.cell_height }
     }
 }
 
@@ -107,12 +102,7 @@ impl EventListener for Listener {
             Event::ColorRequest(index, format) => self.write(format(palette::default(index)).as_bytes()),
             Event::TextAreaSizeRequest(format) => {
                 let s = *self.size.lock().unwrap();
-                let ws = WindowSize {
-                    num_lines: s.rows,
-                    num_cols: s.cols,
-                    cell_width: s.cell_width,
-                    cell_height: s.cell_height,
-                };
+                let ws = WindowSize { num_lines: s.rows, num_cols: s.cols, cell_width: s.cell_width, cell_height: s.cell_height };
                 self.write(format(ws).as_bytes());
             }
             Event::Title(t) => (self.notify)(Notice::Title(t)),
@@ -147,11 +137,8 @@ impl Terminal {
 
         let mut reader = pair.master.try_clone_reader()?;
         let notify: Notify = Arc::new(notify);
-        let listener = Listener {
-            writer: Arc::new(Mutex::new(pair.master.take_writer()?)),
-            size: Arc::new(Mutex::new(size)),
-            notify: notify.clone(),
-        };
+        let listener =
+            Listener { writer: Arc::new(Mutex::new(pair.master.take_writer()?)), size: Arc::new(Mutex::new(size)), notify: notify.clone() };
         let term = Arc::new(FairMutex::new(Term::new(config(launch.scrollback.unwrap_or(SCROLLBACK)), &size, listener.clone())));
 
         // Reader thread: blocking PTY reads → channel. Kept separate from parsing so the parser can
@@ -655,10 +642,7 @@ mod tests {
         let mut parser: Processor = Processor::new();
         // 14 chars soft-wrap over two rows; the screen is 3 rows, so this already scrolls.
         parser.advance(&mut term, b"abcdefghijklmn\r\nkeep\r\n");
-        let sel = Selection {
-            pieces: vec![Piece::Text(Pos { line: 0, col: 0 }, Pos { line: 2, col: 9 })],
-            lasso: Vec::new(),
-        };
+        let sel = Selection { pieces: vec![Piece::Text(Pos { line: 0, col: 0 }, Pos { line: 2, col: 9 })], lasso: Vec::new() };
         assert_eq!(sel.text(&TermGrid(&term)), "abcdefghijklmn\nkeep");
         parser.advance(&mut term, b"x\r\ny\r\nz\r\n");
         assert_eq!(sel.text(&TermGrid(&term)), "abcdefghijklmn\nkeep", "same text after more output scrolled");
@@ -691,7 +675,12 @@ mod tests {
     fn launch_commands() {
         use workspace::Launch;
         let dir = std::env::temp_dir();
-        let cmd = command(&Launch { program: Some("claude".into()), args: vec!["--resume".into(), "abc".into()], cwd: dir.clone(), ..Default::default() });
+        let cmd = command(&Launch {
+            program: Some("claude".into()),
+            args: vec!["--resume".into(), "abc".into()],
+            cwd: dir.clone(),
+            ..Default::default()
+        });
         // Windows names the claude it found (claude.exe on PATH, ~\.local\bin, npm's claude.cmd),
         // or `claude` when there's none (as on CI).
         let argv: Vec<String> = cmd.get_argv().iter().map(|a| a.to_string_lossy().into_owned()).collect();

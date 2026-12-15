@@ -134,7 +134,13 @@ pub enum Newer {
 }
 
 fn git(source: &Path, args: &[&str]) -> Result<String, String> {
-    let out = termcode_core::platform::command("git").arg("-C").arg(source).args(args).stdin(Stdio::null()).output().map_err(|e| format!("git: {e}"))?;
+    let out = termcode_core::platform::command("git")
+        .arg("-C")
+        .arg(source)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(if why.is_empty() { format!("git {} failed ({})", args.join(" "), out.status) } else { why });
@@ -169,11 +175,8 @@ fn check_folder(version: &str, source: &Path) -> Result<Newer, String> {
     }
     let range = format!("{version}..HEAD");
     let log = git(source, &["log", "--format=%h%x1f%s", &range, "--", "app", "launcher"])?;
-    let commits: Vec<Commit> = log
-        .lines()
-        .filter_map(|l| l.split_once('\u{1f}'))
-        .map(|(h, s)| Commit { hash: h.to_owned(), subject: s.to_owned() })
-        .collect();
+    let commits: Vec<Commit> =
+        log.lines().filter_map(|l| l.split_once('\u{1f}')).map(|(h, s)| Commit { hash: h.to_owned(), subject: s.to_owned() }).collect();
     Ok(if commits.is_empty() { Newer::Nothing } else { Newer::Commits(commits) })
 }
 
@@ -264,7 +267,10 @@ pub fn run(i: &Install, send: impl Fn(Progress) + Send + Sync + 'static) {
         Origin::Folder(source) => {
             let mut cmd = if cfg!(windows) {
                 let mut c = termcode_core::platform::command(system_tool(r"WindowsPowerShell\v1.0\powershell.exe"));
-                c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(source.join(r"launcher\install.ps1")).arg("-Dir").arg(&i.lib);
+                c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+                    .arg(source.join(r"launcher\install.ps1"))
+                    .arg("-Dir")
+                    .arg(&i.lib);
                 c
             } else {
                 let mut c = termcode_core::platform::command("bash");
@@ -387,7 +393,11 @@ fn install_linux(i: &Install, repo: &str, say: &dyn Fn(&str)) -> Result<(), Stri
         let file = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from).join(DEB);
         std::fs::write(&file, fetch(&release_url(repo, DEB), 600)?).map_err(|e| format!("{}: {e}", file.display()))?;
         say("Installing: enter your password in the box that opens…");
-        let out = termcode_core::platform::command("pkexec").args(["apt-get", "install", "-y", "--allow-downgrades"]).arg(&file).stdin(Stdio::null()).output();
+        let out = termcode_core::platform::command("pkexec")
+            .args(["apt-get", "install", "-y", "--allow-downgrades"])
+            .arg(&file)
+            .stdin(Stdio::null())
+            .output();
         let _ = std::fs::remove_file(&file);
         let out = out.map_err(|e| format!("pkexec: {e}. Install {DEB} from the releases page by hand."))?;
         return match out.status.code() {
@@ -420,7 +430,14 @@ fn install_linux(i: &Install, repo: &str, say: &dyn Fn(&str)) -> Result<(), Stri
 // shortcut: only the binary is replaced, not the launcher command or menu entry; rerun
 // throbac/launcher/install.sh from a new download if those ever change.
 fn unpack_tar(tar: &Path, work: &Path, binary: &Path) -> Result<(), String> {
-    let out = termcode_core::platform::command("tar").arg("-xzf").arg(tar).arg("-C").arg(work).stdin(Stdio::null()).output().map_err(|e| format!("tar: {e}"))?;
+    let out = termcode_core::platform::command("tar")
+        .arg("-xzf")
+        .arg(tar)
+        .arg("-C")
+        .arg(work)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("tar: {e}"))?;
     if !out.status.success() {
         return Err(format!("The download didn't unpack: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -496,7 +513,9 @@ mod tests {
         let (src, lib) = (tmp.join("src"), tmp.join("prefix/lib/throbac"));
         std::fs::create_dir_all(src.join("app")).unwrap();
         std::fs::create_dir_all(&lib).unwrap();
-        let g = |args: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(&src).args(args).output().unwrap().status.success(), "{args:?}");
+        let g = |args: &[&str]| {
+            assert!(std::process::Command::new("git").arg("-C").arg(&src).args(args).output().unwrap().status.success(), "{args:?}")
+        };
         g(&["init", "-q"]);
         g(&["config", "user.email", "t@t"]);
         g(&["config", "user.name", "t"]);
@@ -559,7 +578,9 @@ mod tests {
         std::fs::create_dir_all(&work).unwrap();
         std::fs::write(&bin, "old").unwrap();
         let tar = tmp.join(TAR);
-        let make = || assert!(std::process::Command::new("tar").arg("-czf").arg(&tar).arg("-C").arg(&pack).arg("throbac").status().unwrap().success());
+        let make = || {
+            assert!(std::process::Command::new("tar").arg("-czf").arg(&tar).arg("-C").arg(&pack).arg("throbac").status().unwrap().success())
+        };
         make();
         assert!(unpack_tar(&tar, &work, &bin).is_err(), "no binary in it");
         assert_eq!(std::fs::read_to_string(&bin).unwrap(), "old");
@@ -567,7 +588,12 @@ mod tests {
         make();
         unpack_tar(&tar, &work, &bin).unwrap();
         assert_eq!(std::fs::metadata(&bin).unwrap().len(), 1_000_000);
-        assert!(deb(&Install { lib: "/usr/lib/throbac".into(), version: String::new(), origin: Origin::Release(RELEASES), binary: "/usr/lib/throbac/throbac".into() }));
+        assert!(deb(&Install {
+            lib: "/usr/lib/throbac".into(),
+            version: String::new(),
+            origin: Origin::Release(RELEASES),
+            binary: "/usr/lib/throbac/throbac".into()
+        }));
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

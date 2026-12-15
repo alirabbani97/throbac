@@ -164,7 +164,11 @@ impl Workspaces {
     }
 
     fn name(&self, id: u64) -> String {
-        self.0.iter().find(|w| w["id"].as_u64() == Some(id)).and_then(|w| w["name"].as_str()).map_or_else(|| "(no workspace)".to_owned(), str::to_owned)
+        self.0
+            .iter()
+            .find(|w| w["id"].as_u64() == Some(id))
+            .and_then(|w| w["name"].as_str())
+            .map_or_else(|| "(no workspace)".to_owned(), str::to_owned)
     }
 
     fn list(&self) -> String {
@@ -187,7 +191,12 @@ impl Workspaces {
                     format!("{name} ({kind})")
                 })
                 .collect();
-            out.push_str(&format!("- {} · {} · {profile} profile · {state}\n  tabs: {}\n", s("name"), s("root"), if tabs.is_empty() { "none".to_owned() } else { tabs.join(", ") }));
+            out.push_str(&format!(
+                "- {} · {} · {profile} profile · {state}\n  tabs: {}\n",
+                s("name"),
+                s("root"),
+                if tabs.is_empty() { "none".to_owned() } else { tabs.join(", ") }
+            ));
         }
         out
     }
@@ -240,7 +249,14 @@ fn notes(data: &Path, ws: &Workspaces, q: &str) -> String {
             continue;
         }
         let title = if n.title.is_empty() { "(untitled)" } else { &n.title };
-        out.push(format!("- \"{title}\" · {} / {}{}\n  file: {}\n  {}", ws.name(n.origin.workspace), n.tab, when(n.time), file.display(), snippet(&text, q)));
+        out.push(format!(
+            "- \"{title}\" · {} / {}{}\n  file: {}\n  {}",
+            ws.name(n.origin.workspace),
+            n.tab,
+            when(n.time),
+            file.display(),
+            snippet(&text, q)
+        ));
         if out.len() == HITS {
             break;
         }
@@ -250,7 +266,13 @@ fn notes(data: &Path, ws: &Workspaces, q: &str) -> String {
 
 fn pins(data: &Path, ws: &Workspaces, q: &str) -> String {
     let pins: Vec<Pin> = sidebar::load(&list(data, "pins.json"));
-    let out: Vec<String> = pins.iter().rev().filter(|p| p.matches(q)).take(HITS).map(|p| format!("- {} / {}{}\n  {}", ws.name(p.origin.workspace), p.tab, when(p.time), snippet(&p.text, q))).collect();
+    let out: Vec<String> = pins
+        .iter()
+        .rev()
+        .filter(|p| p.matches(q))
+        .take(HITS)
+        .map(|p| format!("- {} / {}{}\n  {}", ws.name(p.origin.workspace), p.tab, when(p.time), snippet(&p.text, q)))
+        .collect();
     found(out, "pins", q)
 }
 
@@ -327,20 +349,36 @@ mod tests {
     #[test]
     fn handshake_and_tools() {
         let d = data();
-        let r = rpc(&d, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "c", "version": "1"}}));
+        let r = rpc(
+            &d,
+            "initialize",
+            json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "c", "version": "1"}}),
+        );
         assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(r["result"]["capabilities"], json!({"tools": {}}));
-        assert_eq!(rpc(&d, "initialize", json!({"protocolVersion": "2099-01-01"}))["result"]["protocolVersion"], VERSIONS[0], "unknown: our newest");
+        assert_eq!(
+            rpc(&d, "initialize", json!({"protocolVersion": "2099-01-01"}))["result"]["protocolVersion"],
+            VERSIONS[0],
+            "unknown: our newest"
+        );
         assert!(handle(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}), &d).is_none(), "no reply to a notification");
         // A newer client's probe gets an ordinary error, so it falls back to initialize.
         assert_eq!(rpc(&d, "server/discover", json!({}))["error"]["code"], -32601);
         assert_eq!(rpc(&d, "ping", json!({}))["result"], json!({}));
-        let names: Vec<String> = rpc(&d, "tools/list", json!({}))["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect();
+        let names: Vec<String> = rpc(&d, "tools/list", json!({}))["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_owned())
+            .collect();
         assert_eq!(names, ["list_workspaces", "search_notes", "search_pins", "search_assets"]);
         assert_eq!(rpc(&d, "tools/call", json!({"name": "nope"}))["error"]["code"], -32602);
 
         let ws = text(&d, "list_workspaces", json!({}));
-        assert!(ws.contains("demo-app · /p/demo · heavy profile · open") && ws.contains("logs (shell)") && ws.contains("claude (Claude)"), "{ws}");
+        assert!(
+            ws.contains("demo-app · /p/demo · heavy profile · open") && ws.contains("logs (shell)") && ws.contains("claude (Claude)"),
+            "{ws}"
+        );
         let n = text(&d, "search_notes", json!({"query": "FRAME limit"}));
         assert!(n.contains("\"Codec plan\" · demo-app / claude · 2026-12-15") && n.contains("n1.md") && !n.contains("Shopping"), "{n}");
         assert!(text(&d, "search_notes", json!({"query": "zebra"})).starts_with("No notes match"));

@@ -79,15 +79,7 @@ impl Widget {
 
     /// Hidden on a shell tab.
     fn claude_only(self) -> bool {
-        matches!(
-            self,
-            Widget::Mode
-                | Widget::Model
-                | Widget::Effort
-                | Widget::Ctx
-                | Widget::Cost
-                | Widget::Diff
-        )
+        matches!(self, Widget::Mode | Widget::Model | Widget::Effort | Widget::Ctx | Widget::Cost | Widget::Diff)
     }
 }
 
@@ -107,12 +99,7 @@ impl Default for Config {
     /// The default: usage, version and diff hidden, "│", labels on.
     fn default() -> Self {
         use Widget::*;
-        Config {
-            order: Widget::ALL.to_vec(),
-            on: vec![Mode, Model, Effort, Ctx, Cost, Branch, Time],
-            sep: "│".into(),
-            labels: true,
-        }
+        Config { order: Widget::ALL.to_vec(), on: vec![Mode, Model, Effort, Ctx, Cost, Branch, Time], sep: "│".into(), labels: true }
     }
 }
 
@@ -141,12 +128,7 @@ impl Config {
     /// The file's text: every widget in order, then the hidden ones.
     pub fn to_toml(&self) -> String {
         let list = |all: bool| {
-            self.order
-                .iter()
-                .filter(|w| all || !self.shown(**w))
-                .map(|w| format!("\"{}\"", w.key()))
-                .collect::<Vec<_>>()
-                .join(", ")
+            self.order.iter().filter(|w| all || !self.shown(**w)).map(|w| format!("\"{}\"", w.key())).collect::<Vec<_>>().join(", ")
         };
         format!(
             "# ~/.config/throbac/statusline.toml: throbac's built-in status line\nseparator = \"{}\"\nlabels = {}\nwidgets = [{}]\nhidden = [{}]\n",
@@ -230,9 +212,7 @@ impl Config {
     pub fn load(path: &Path) -> std::io::Result<(Config, Vec<String>)> {
         match std::fs::read_to_string(path) {
             Ok(src) => Ok(Config::parse(&src)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Ok((Config::default(), Vec::new()))
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Config::default(), Vec::new())),
             Err(e) => Err(e),
         }
     }
@@ -292,14 +272,7 @@ pub struct Segment {
 /// The segments for a tab, in order.
 pub fn segments(c: &Config, s: &State) -> Vec<Segment> {
     let ws: Vec<Widget> = if s.shell {
-        std::iter::once(Widget::Folder)
-            .chain(
-                c.order
-                    .iter()
-                    .copied()
-                    .filter(|w| c.shown(*w) && !w.claude_only()),
-            )
-            .collect()
+        std::iter::once(Widget::Folder).chain(c.order.iter().copied().filter(|w| c.shown(*w) && !w.claude_only())).collect()
     } else {
         c.order.iter().copied().filter(|w| c.shown(*w)).collect()
     };
@@ -310,11 +283,7 @@ const UNKNOWN: &str = "–";
 
 fn segment(c: &Config, s: &State, w: Widget) -> Segment {
     let label = |l: &str| {
-        if c.labels {
-            format!("{l}: ")
-        } else {
-            String::new()
-        }
+        if c.labels { format!("{l}: ") } else { String::new() }
     };
     let (label, text, fg) = match w {
         Widget::Mode => (String::new(), mode_label(&s.mode), mode_color(&s.mode)),
@@ -327,71 +296,33 @@ fn segment(c: &Config, s: &State, w: Widget) -> Segment {
             };
             (label("Model"), text, model_color(&s.model))
         }
-        Widget::Effort => (
-            label("Effort"),
-            or_unknown(&s.effort),
-            effort_color(&s.effort),
-        ),
+        Widget::Effort => (label("Effort"), or_unknown(&s.effort), effort_color(&s.effort)),
         Widget::Ctx => match s.ctx {
             Some((used, window)) if window > 0 => {
                 let p = used as f64 * 100.0 / window as f64;
-                (
-                    label("Ctx"),
-                    format!("{}% · {:.1}k{}", p.round(), used as f64 / 1000.0, if s.ctx_auto { " ↻" } else { "" }),
-                    ramp(p),
-                )
+                (label("Ctx"), format!("{}% · {:.1}k{}", p.round(), used as f64 / 1000.0, if s.ctx_auto { " ↻" } else { "" }), ramp(p))
             }
             _ => (label("Ctx"), UNKNOWN.into(), TEXT),
         },
-        Widget::Usage => (
-            label("5h"),
-            s.usage
-                .map_or(UNKNOWN.into(), |u| format!("{}%", u.round())),
-            TEXT,
-        ),
-        Widget::Cost => (
-            label("Cost"),
-            s.cost.map_or(UNKNOWN.into(), |c| format!("${c:.2}")),
-            TEXT,
-        ),
-        Widget::Branch => (
-            String::new(),
-            format!("⎇ {}", s.branch.as_deref().unwrap_or("no git")),
-            TEXT,
-        ),
+        Widget::Usage => (label("5h"), s.usage.map_or(UNKNOWN.into(), |u| format!("{}%", u.round())), TEXT),
+        Widget::Cost => (label("Cost"), s.cost.map_or(UNKNOWN.into(), |c| format!("${c:.2}")), TEXT),
+        Widget::Branch => (String::new(), format!("⎇ {}", s.branch.as_deref().unwrap_or("no git")), TEXT),
         Widget::Time => (label("Session"), duration(s.session), TEXT),
-        Widget::Version => (
-            String::new(),
-            format!("CC {}", s.version.as_deref().unwrap_or(UNKNOWN)),
-            TEXT,
-        ),
+        Widget::Version => (String::new(), format!("CC {}", s.version.as_deref().unwrap_or(UNKNOWN)), TEXT),
         Widget::Diff => (String::new(), format!("+{} −{}", s.diff.0, s.diff.1), TEXT),
         Widget::Folder => (label("Folder"), or_unknown(&s.folder), TEXT),
     };
-    Segment {
-        widget: w,
-        label,
-        text,
-        fg,
-    }
+    Segment { widget: w, label, text, fg }
 }
 
 fn or_unknown(s: &str) -> String {
-    if s.is_empty() {
-        UNKNOWN.into()
-    } else {
-        s.into()
-    }
+    if s.is_empty() { UNKNOWN.into() } else { s.into() }
 }
 
 /// "4m 07s", "1h 0m 05s".
 pub fn duration(d: Duration) -> String {
     let s = d.as_secs();
-    let h = if s >= 3600 {
-        format!("{}h ", s / 3600)
-    } else {
-        String::new()
-    };
+    let h = if s >= 3600 { format!("{}h ", s / 3600) } else { String::new() };
     format!("{h}{}m {:02}s", s / 60 % 60, s % 60)
 }
 
@@ -410,15 +341,10 @@ pub enum Family {
 /// The family named in a model id or alias ("claude-opus-5-5", "opus", "claude-3-5-haiku-…").
 pub fn model_family(id: &str) -> Option<Family> {
     let id = id.to_lowercase();
-    [
-        ("fable", Family::Fable),
-        ("opus", Family::Opus),
-        ("sonnet", Family::Sonnet),
-        ("haiku", Family::Haiku),
-    ]
-    .into_iter()
-    .find(|(k, _)| id.contains(k))
-    .map(|(_, f)| f)
+    [("fable", Family::Fable), ("opus", Family::Opus), ("sonnet", Family::Sonnet), ("haiku", Family::Haiku)]
+        .into_iter()
+        .find(|(k, _)| id.contains(k))
+        .map(|(_, f)| f)
 }
 
 /// The model's colour; TEXT for an unknown family.
@@ -442,10 +368,7 @@ pub fn model_name(id: &str) -> String {
     };
     let mut name: String = fam[..1].to_uppercase() + &fam[1..].to_lowercase();
     // Version parts are short numbers; an 8-digit date is not one.
-    let version: Vec<&str> = base
-        .split('-')
-        .filter(|p| !p.is_empty() && p.len() <= 2 && p.chars().all(|c| c.is_ascii_digit()))
-        .collect();
+    let version: Vec<&str> = base.split('-').filter(|p| !p.is_empty() && p.len() <= 2 && p.chars().all(|c| c.is_ascii_digit())).collect();
     if !version.is_empty() {
         name += " ";
         name += &version.join(".");
@@ -534,10 +457,7 @@ mod tests {
     }
 
     fn texts(c: &Config, s: &State) -> Vec<String> {
-        segments(c, s)
-            .into_iter()
-            .map(|g| g.label + &g.text)
-            .collect()
+        segments(c, s).into_iter().map(|g| g.label + &g.text).collect()
     }
 
     #[test]
@@ -545,32 +465,14 @@ mod tests {
         let c = Config::default();
         assert_eq!(
             texts(&c, &claude()),
-            [
-                "MANUAL",
-                "Model: Opus 5.5",
-                "Effort: high",
-                "Ctx: 24% · 48.4k",
-                "Cost: $1.28",
-                "⎇ fix/partial-frames",
-                "Session: 3m 07s"
-            ]
+            ["MANUAL", "Model: Opus 5.5", "Effort: high", "Ctx: 24% · 48.4k", "Cost: $1.28", "⎇ fix/partial-frames", "Session: 3m 07s"]
         );
         // Auto-compact on: the context figure ends in ↻.
         let auto = State { ctx_auto: true, ..claude() };
         assert!(texts(&c, &auto).contains(&"Ctx: 24% · 48.4k ↻".to_owned()));
-        let shell = State {
-            shell: true,
-            branch: None,
-            ..claude()
-        };
-        assert_eq!(
-            texts(&c, &shell),
-            ["Folder: ~/code/ferry", "⎇ no git", "Session: 3m 07s"]
-        );
-        let mut all = Config {
-            labels: false,
-            ..Config::default()
-        };
+        let shell = State { shell: true, branch: None, ..claude() };
+        assert_eq!(texts(&c, &shell), ["Folder: ~/code/ferry", "⎇ no git", "Session: 3m 07s"]);
+        let mut all = Config { labels: false, ..Config::default() };
         for w in Widget::ALL {
             all.set_shown(w, true);
         }
@@ -578,10 +480,7 @@ mod tests {
         assert_eq!(t[1], "Opus 5.5");
         assert_eq!(&t[7..], ["3m 07s", "CC 2.1.320", "+12 −3"]);
         assert_eq!(t[4], "64%");
-        assert_eq!(
-            texts(&all, &State::default())[..4],
-            ["MANUAL", "–", "–", "–"]
-        );
+        assert_eq!(texts(&all, &State::default())[..4], ["MANUAL", "–", "–", "–"]);
         let segs = segments(&c, &claude());
         assert_eq!(segs[0].fg, hex(0x999999));
         assert_eq!(segs[1].fg, hex(0xff7a2f));
@@ -598,10 +497,7 @@ mod tests {
         assert_eq!(model_name("sonnet"), "Sonnet");
         assert_eq!(model_name("gpt-x"), "gpt-x");
         assert_eq!(model_color("claude-haiku-5-5"), hex(0x4ade80));
-        let fable = State {
-            model: "claude-fable-5-1".into(),
-            ..claude()
-        };
+        let fable = State { model: "claude-fable-5-1".into(), ..claude() };
         assert_eq!(segments(&Config::default(), &fable)[1].text, "✦ Fable 5.1");
         assert_eq!(effort_color("max"), hex(0xc38bff));
         assert_eq!(ramp(10.0), (242, 242, 242));
@@ -624,26 +520,14 @@ mod tests {
         let (back, errs) = Config::parse(&c.to_toml());
         assert!(errs.is_empty(), "{errs:?}");
         assert_eq!(back.order, c.order);
-        assert_eq!(
-            (back.sep.as_str(), back.labels, back.shown(Widget::Diff)),
-            ("·", false, true)
-        );
+        assert_eq!((back.sep.as_str(), back.labels, back.shown(Widget::Diff)), ("·", false, true));
         // A multi-line list; missing widgets are hidden at the end.
-        let (p, errs) = Config::parse(
-            "separator = \"▏\"\nlabels = maybe\nwidgets = [\n  \"ctx\",\n  \"mode\", \"nope\",\n]\ncolour = 1",
-        );
+        let (p, errs) = Config::parse("separator = \"▏\"\nlabels = maybe\nwidgets = [\n  \"ctx\",\n  \"mode\", \"nope\",\n]\ncolour = 1");
         assert_eq!(p.on, [Widget::Ctx, Widget::Mode]);
         assert_eq!(p.order[..3], [Widget::Ctx, Widget::Mode, Widget::Model]);
         assert_eq!(p.order.len(), 10);
         assert_eq!(p.sep, "▏");
-        assert_eq!(
-            errs,
-            [
-                "line 2: labels must be true or false",
-                "line 3: unknown widget \"nope\"",
-                "line 7: not understood: colour = 1"
-            ]
-        );
+        assert_eq!(errs, ["line 2: labels must be true or false", "line 3: unknown widget \"nope\"", "line 7: not understood: colour = 1"]);
         let (d, errs) = Config::load(Path::new("/nonexistent/throbac/statusline.toml")).unwrap();
         assert_eq!((d, errs.len()), (Config::default(), 0));
     }

@@ -36,23 +36,13 @@ pub fn reorder<T>(list: &mut Vec<T>, from: usize, to: usize) {
 
 /// A message's first non-empty line, at most `max` chars (with "…" when cut): a bookmark's label.
 pub fn label(text: &str, max: usize) -> String {
-    let line = text
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty())
-        .unwrap_or("");
-    if line.chars().count() <= max {
-        line.to_owned()
-    } else {
-        line.chars().take(max.saturating_sub(1)).collect::<String>() + "…"
-    }
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    if line.chars().count() <= max { line.to_owned() } else { line.chars().take(max.saturating_sub(1)).collect::<String>() + "…" }
 }
 
 /// Now, in Unix seconds (the `time` fields).
 pub fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 fn s(v: &Value, k: &str) -> Option<String> {
@@ -66,12 +56,7 @@ fn t(v: &Value) -> u64 {
 /// `v`'s keys other than `known`.
 fn extra(v: &Value, known: &[&str]) -> Extra {
     v.as_object()
-        .map(|o| {
-            o.iter()
-                .filter(|(k, _)| !known.contains(&k.as_str()))
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect()
-        })
+        .map(|o| o.iter().filter(|(k, _)| !known.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect())
         .unwrap_or_default()
 }
 
@@ -124,7 +109,9 @@ impl Origin {
         match scope {
             Scope::All => true,
             Scope::Tab => self.made_in(here.tab_id, here.session_id.as_deref()),
-            Scope::Workspace => self.workspace == here.workspace || here.tabs.iter().any(|(id, sid)| self.made_in(Some(*id), sid.as_deref())),
+            Scope::Workspace => {
+                self.workspace == here.workspace || here.tabs.iter().any(|(id, sid)| self.made_in(Some(*id), sid.as_deref()))
+            }
         }
     }
 
@@ -521,7 +508,10 @@ mod tests {
         let mut pins = Vec::new();
         let names = ["a", "b", "c"];
         for n in names {
-            assert!(add_pin(&mut pins, Pin { text: n.into(), origin: Origin { session_id: Some("s".into()), ..Origin::default() }, ..Pin::default() }));
+            assert!(add_pin(
+                &mut pins,
+                Pin { text: n.into(), origin: Origin { session_id: Some("s".into()), ..Origin::default() }, ..Pin::default() }
+            ));
         }
         reorder(&mut pins, 2, 0);
         reorder(&mut pins, 0, 99);
@@ -537,7 +527,12 @@ mod tests {
         assert_eq!(pins.len(), 5);
 
         // A message pin toggles; junk in the list stays put.
-        let msg = |u: &str| Pin { text: "Fix it".into(), origin: Origin { session_id: Some("s".into()), ..Origin::default() }, target: Some(Target::Uuid(u.into())), ..Pin::default() };
+        let msg = |u: &str| Pin {
+            text: "Fix it".into(),
+            origin: Origin { session_id: Some("s".into()), ..Origin::default() },
+            target: Some(Target::Uuid(u.into())),
+            ..Pin::default()
+        };
         let mut marks = vec![json!("junk")];
         assert!(toggle_pin(&mut marks, msg("x")) && toggle_pin(&mut marks, msg("y")));
         assert!(!toggle_pin(&mut marks, msg("x")));
@@ -671,7 +666,8 @@ mod tests {
 
     #[test]
     fn notes_round_trip_and_refuse_odd_ids() {
-        let n = json!({"id": "n18f3a", "title": "Plan", "tab": "s1", "tab_id": 3, "session_id": "s", "workspace": 1, "time": 4, "pinned": 1});
+        let n =
+            json!({"id": "n18f3a", "title": "Plan", "tab": "s1", "tab_id": 3, "session_id": "s", "workspace": 1, "time": 4, "pinned": 1});
         let notes: Vec<Note> = load(&[n.clone(), json!({"id": "../../etc/passwd"}), json!({"title": "no id"})]);
         assert_eq!(notes.len(), 1);
         assert_eq!(save(&notes), [n]);

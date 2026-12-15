@@ -9,13 +9,7 @@ const SESSION: &str = include_str!("../../termcode-core/tests/fixtures/haiku_den
 const SENT: &str = include_str!("../../termcode-core/tests/fixtures/haiku_deny_read_sent.jsonl");
 
 fn text(d: &Doc, line: usize) -> String {
-    d.row(line)
-        .unwrap()
-        .cells
-        .iter()
-        .map(|c| c.ch)
-        .filter(|&c| c != '\0')
-        .collect()
+    d.row(line).unwrap().cells.iter().map(|c| c.ch).filter(|&c| c != '\0').collect()
 }
 
 #[test]
@@ -58,45 +52,19 @@ fn replays_recorded_session_into_rows() {
     let rows: Vec<String> = (0..d.len()).map(|l| text(&d, l)).collect();
     let dump = rows.join("\n");
     // The Read call is paired with its denied request: red "No", plus the deny message.
-    let call = rows
-        .iter()
-        .position(|r| r.starts_with("     ⏺ Read(/home/user/data/note.txt)"))
-        .expect(&dump);
-    assert_eq!(
-        rows[call + 1],
-        "       ⎿  No (tell Claude what to do differently)",
-        "{dump}"
-    );
-    assert_eq!(
-        rows[call + 2],
-        "          Denied by the throbac fixture recorder.",
-        "{dump}"
-    );
+    let call = rows.iter().position(|r| r.starts_with("     ⏺ Read(/home/user/data/note.txt)")).expect(&dump);
+    assert_eq!(rows[call + 1], "       ⎿  No (tell Claude what to do differently)", "{dump}");
+    assert_eq!(rows[call + 2], "          Denied by the throbac fixture recorder.", "{dump}");
     assert!(rows.iter().any(|r| r == "     ✻ Thought"), "{dump}");
     // The request is paired with the call, so it adds no "Denied:" line of its own.
     assert!(!dump.contains("Denied:"), "{dump}");
     // The path in the call is a link.
-    let col = rows[call]
-        .find("/home")
-        .map(|b| rows[call][..b].chars().count())
-        .unwrap();
-    assert_eq!(
-        d.link_at(call, col).map(|l| l.target.as_str()),
-        Some("/home/user/data/note.txt")
-    );
+    let col = rows[call].find("/home").map(|b| rows[call][..b].chars().count()).unwrap();
+    assert_eq!(d.link_at(call, col).map(|l| l.target.as_str()), Some("/home/user/data/note.txt"));
     // Newest first: Claude thought after the denied Read.
     assert_eq!(rows[0], "     ✻ Thought", "{dump}");
     // Copy of everything: no bullets, gutters or indents (the thought's label isn't text).
-    let all = Selection {
-        pieces: vec![Piece::Text(
-            Pos { line: 0, col: 0 },
-            Pos {
-                line: d.len() as i64 - 1,
-                col: 59,
-            },
-        )],
-        lasso: vec![],
-    };
+    let all = Selection { pieces: vec![Piece::Text(Pos { line: 0, col: 0 }, Pos { line: d.len() as i64 - 1, col: 59 })], lasso: vec![] };
     let copied = d.copy(&all);
     assert!(
         !copied.contains('⏺') && !copied.contains('⎿') && copied.trim_start().starts_with("Read(/home/user/data/note.txt)"),

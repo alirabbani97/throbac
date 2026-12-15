@@ -39,22 +39,14 @@ pub fn layout(item: &Item, opts: &Opts) -> Block {
             return b.block;
         }
         Item::Assistant { text, done } => {
-            let text = if *done {
-                text.into()
-            } else {
-                md::close_open(text)
-            };
+            let text = if *done { text.into() } else { md::close_open(text) };
             if text.trim().is_empty() {
                 return Block::default();
             }
             md::render(&mut b, &text, BULLET);
         }
         Item::Thinking { text, done } => {
-            let head = if *done {
-                "✻ Thought"
-            } else {
-                "✻ Thinking…"
-            };
+            let head = if *done { "✻ Thought" } else { "✻ Thinking…" };
             // Upright: the fallback fonts have no italic face for the ✻.
             let mut row = pad(BULLET);
             row.extend(deco(head, Style::fg(style::DIM)));
@@ -64,15 +56,7 @@ pub fn layout(item: &Item, opts: &Opts) -> Block {
                 b.block.toggles.push(0);
             }
             if opts.expanded {
-                plain(
-                    &mut b,
-                    text.trim(),
-                    Style {
-                        italic: true,
-                        ..Style::fg(style::DIM)
-                    },
-                    BULLET + 2,
-                );
+                plain(&mut b, text.trim(), Style { italic: true, ..Style::fg(style::DIM) }, BULLET + 2);
             }
         }
         // Their request's note ("Answered:", "Plan approved") stands for these calls.
@@ -80,17 +64,9 @@ pub fn layout(item: &Item, opts: &Opts) -> Block {
             return Block::default();
         }
         Item::Tool(t) => tool(&mut b, t, opts),
-        Item::Request {
-            tool_name,
-            input,
-            state,
-            reply,
-            tool_use_id,
-            ..
-        } => {
+        Item::Request { tool_name, input, state, reply, tool_use_id, .. } => {
             // A permission request paired with its tool call: the call shows the outcome.
-            let paired = tool_use_id.is_some()
-                && !matches!(tool_name.as_str(), "AskUserQuestion" | "ExitPlanMode");
+            let paired = tool_use_id.is_some() && !matches!(tool_name.as_str(), "AskUserQuestion" | "ExitPlanMode");
             if paired || !request(&mut b, tool_name, input, *state, reply.as_ref(), &opts.cwd) {
                 return Block::default();
             }
@@ -98,9 +74,7 @@ pub fn layout(item: &Item, opts: &Opts) -> Block {
             if tool_name == "ExitPlanMode" && input["plan"].is_string() {
                 b.block.toggles.push(0);
             }
-            if let ("ExitPlanMode", true, Some(plan)) =
-                (tool_name.as_str(), opts.expanded, input["plan"].as_str())
-            {
+            if let ("ExitPlanMode", true, Some(plan)) = (tool_name.as_str(), opts.expanded, input["plan"].as_str()) {
                 b.blank();
                 md::render_body(&mut b, plan, BULLET + 2);
             }
@@ -323,11 +297,7 @@ fn output_lines(b: &mut Builder, text: &str, expanded: bool) -> bool {
 fn lines_with(b: &mut Builder, text: &str, expanded: bool, f: impl Fn(&str) -> Vec<Span>) -> bool {
     let lines: Vec<&str> = text.trim_end().split('\n').collect();
     let foldable = lines.len() > RESULT_LINES + 1;
-    let shown = if expanded || !foldable {
-        lines.len()
-    } else {
-        RESULT_LINES
-    };
+    let shown = if expanded || !foldable { lines.len() } else { RESULT_LINES };
     for (i, l) in lines[..shown].iter().enumerate() {
         let mut s = f(&expand_tabs(l));
         b.autolink(&mut s);
@@ -360,10 +330,7 @@ fn out_spans(line: &str) -> Vec<Span> {
     let chars: Vec<char> = line.chars().collect();
     let mut i = 0;
     while i < chars.len() {
-        let j = (i..chars.len())
-            .find(|&k| !chars[k].is_alphanumeric())
-            .unwrap_or(chars.len())
-            .max(i + 1);
+        let j = (i..chars.len()).find(|&k| !chars[k].is_alphanumeric()).unwrap_or(chars.len()).max(i + 1);
         let word: String = chars[i..j].iter().collect();
         if matches!(word.as_str(), "ok" | "passed" | "✓") {
             s[i..j].iter_mut().for_each(|c| c.1.style.fg = style::OK);
@@ -386,10 +353,7 @@ fn more(b: &mut Builder, hidden: usize) {
     if hidden > 0 {
         b.block.toggles.push(b.block.rows.len());
         let mut row = pad(RESULT);
-        row.extend(deco(
-            &format!("… +{hidden} line{}", if hidden == 1 { "" } else { "s" }),
-            Style::fg(style::DIM),
-        ));
+        row.extend(deco(&format!("… +{hidden} line{}", if hidden == 1 { "" } else { "s" }), Style::fg(style::DIM)));
         b.deco_row(row);
     }
 }
@@ -416,26 +380,13 @@ fn display_name(name: &str) -> &str {
 /// commands sit on the "shown" background like a command echo. One line (the
 /// arg's line breaks as spaces); with `whole`, a command keeps its own lines.
 fn call(b: &mut Builder, t: &Tool, cwd: &str, whole: bool) -> Vec<Vec<Span>> {
-    let mut s = spans(
-        display_name(&t.name),
-        Style {
-            bold: true,
-            ..Style::fg(style::WHITE)
-        },
-    );
+    let mut s = spans(display_name(&t.name), Style { bold: true, ..Style::fg(style::WHITE) });
     let full = tool_arg(t);
     if full.is_empty() {
         return vec![s];
     }
     let bash = is_shell(&t.name);
-    let st = if bash {
-        Style {
-            bg: Some(style::SHOWN_BG),
-            ..Style::default()
-        }
-    } else {
-        Style::default()
-    };
+    let st = if bash { Style { bg: Some(style::SHOWN_BG), ..Style::default() } } else { Style::default() };
     s.extend(spans("(", Style::default()));
     if bash && whole && full.contains('\n') {
         let mut out = Vec::new();
@@ -510,11 +461,7 @@ fn outcome(b: &mut Builder, t: &Tool, opts: &Opts) -> bool {
     if let Some(Gate::Denied(msg)) = gate {
         let no = "No (tell Claude what to do differently)";
         let msg = msg.trim();
-        let text = if msg.is_empty() {
-            no.to_owned()
-        } else {
-            format!("{no}\n{msg}")
-        };
+        let text = if msg.is_empty() { no.to_owned() } else { format!("{no}\n{msg}") };
         result_lines(b, &text, style::ERR, true);
         return false;
     }
@@ -534,35 +481,22 @@ fn outcome(b: &mut Builder, t: &Tool, opts: &Opts) -> bool {
     };
     if r.is_error {
         // A failing command's output keeps its line colours; other tools' errors are red.
-        return if is_shell(&t.name) {
-            output_lines(b, &text, expanded)
-        } else {
-            result_lines(b, &text, style::ERR, expanded)
-        };
+        return if is_shell(&t.name) { output_lines(b, &text, expanded) } else { result_lines(b, &text, style::ERR, expanded) };
     }
     match t.name.as_str() {
         "Read" => {
             let n = text.lines().filter(|l| diff::numbered(l).is_some()).count();
-            result_lines(
-                b,
-                &format!("Read {n} line{}", if n == 1 { "" } else { "s" }),
-                style::DIM,
-                true,
-            );
+            result_lines(b, &format!("Read {n} line{}", if n == 1 { "" } else { "s" }), style::DIM, true);
             false
         }
         "Edit" | "MultiEdit" | "Write" => {
             let path = t.input["file_path"].as_str().unwrap_or_default();
             let hunks = hunks(t, &text);
-            let (add, del) =
-                hunks
-                    .iter()
-                    .flat_map(|h| &h.lines)
-                    .fold((0, 0), |(a, d), (op, ..)| match op {
-                        Op::Add => (a + 1, d),
-                        Op::Del => (a, d + 1),
-                        Op::Same => (a, d),
-                    });
+            let (add, del) = hunks.iter().flat_map(|h| &h.lines).fold((0, 0), |(a, d), (op, ..)| match op {
+                Op::Add => (a + 1, d),
+                Op::Del => (a, d + 1),
+                Op::Same => (a, d),
+            });
             summary(b, t.name == "Write", path, cwd, add, del);
             diff_rows(b, &hunks, expanded, syntax::lang_of_path(path), RESULT)
         }
@@ -578,35 +512,22 @@ fn outcome(b: &mut Builder, t: &Tool, opts: &Opts) -> bool {
 /// white (a link), the counts green and red; a zero count is left out.
 fn summary(b: &mut Builder, write: bool, path: &str, cwd: &str, add: usize, del: usize) {
     let dim = Style::fg(style::DIM);
-    let plural =
-        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let link = b.link(crate::LinkKind::Path, path.to_owned());
-    let mut p = spans(
-        short(path, cwd),
-        Style {
-            bold: true,
-            ..Style::fg(style::WHITE)
-        },
-    );
+    let mut p = spans(short(path, cwd), Style { bold: true, ..Style::fg(style::WHITE) });
     p.iter_mut().for_each(|c| c.1.link = Some(link));
     let mut s = Vec::new();
     if write {
-        s.extend(spans(
-            &format!("Wrote {} to ", plural(add, "line", "lines")),
-            dim,
-        ));
+        s.extend(spans(&format!("Wrote {} to ", plural(add, "line", "lines")), dim));
         s.extend(p);
     } else {
         s.extend(spans("Updated ", dim));
         s.extend(p);
-        let parts: Vec<Vec<Span>> = [
-            (add, "addition", "additions", style::OK),
-            (del, "removal", "removals", style::ERR),
-        ]
-        .into_iter()
-        .filter(|p| p.0 > 0)
-        .map(|(n, one, many, fg)| spans(&plural(n, one, many), Style::fg(fg)))
-        .collect();
+        let parts: Vec<Vec<Span>> = [(add, "addition", "additions", style::OK), (del, "removal", "removals", style::ERR)]
+            .into_iter()
+            .filter(|p| p.0 > 0)
+            .map(|(n, one, many, fg)| spans(&plural(n, one, many), Style::fg(fg)))
+            .collect();
         for (k, part) in parts.into_iter().enumerate() {
             s.extend(spans(if k == 0 { " with " } else { " and " }, dim));
             s.extend(part);
@@ -628,35 +549,17 @@ fn hunks<'a>(t: &'a Tool, result: &str) -> Vec<Hunk<'a>> {
     };
     let s = |v: &'a Value, k: &str| v[k].as_str().unwrap_or_default();
     match t.name.as_str() {
-        "Write" => vec![Hunk {
-            base: Some(1),
-            lines: diff::lines("", s(&t.input, "content")),
-        }],
-        "MultiEdit" => t.input["edits"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|e| one(s(e, "old_string"), s(e, "new_string")))
-            .collect(),
+        "Write" => vec![Hunk { base: Some(1), lines: diff::lines("", s(&t.input, "content")) }],
+        "MultiEdit" => t.input["edits"].as_array().into_iter().flatten().map(|e| one(s(e, "old_string"), s(e, "new_string"))).collect(),
         _ => vec![one(s(&t.input, "old_string"), s(&t.input, "new_string"))],
     }
 }
 
 /// Diff rows from column `at` (`RESULT` under a tool call): a 4-digit line number, the sign, the code on the add/del
 /// background. Numbers and signs are dead, so copy gives just the code.
-fn diff_rows(
-    b: &mut Builder,
-    hunks: &[Hunk],
-    expanded: bool,
-    lang: Option<syntax::Lang>,
-    at: usize,
-) -> bool {
+fn diff_rows(b: &mut Builder, hunks: &[Hunk], expanded: bool, lang: Option<syntax::Lang>, at: usize) -> bool {
     let total: usize = hunks.iter().map(|h| h.lines.len()).sum();
-    let mut left = if expanded {
-        total
-    } else {
-        DIFF_LINES.min(total)
-    };
+    let mut left = if expanded { total } else { DIFF_LINES.min(total) };
     let hidden = total - left;
     for (k, h) in hunks.iter().enumerate() {
         if left == 0 {
@@ -677,28 +580,14 @@ fn diff_rows(
             };
             let num = h.base.map_or(String::new(), |n| (n + idx).to_string());
             let mut first = pad(at);
-            first.extend(deco(
-                &format!("{num:>4} {sign} "),
-                Style {
-                    bg,
-                    ..Style::fg(style::DIM)
-                },
-            ));
+            first.extend(deco(&format!("{num:>4} {sign} "), Style { bg, ..Style::fg(style::DIM) }));
             let cont = pad(first.len());
             let code = expand_tabs(code);
             if let (Op::Same, Some(l)) = (op, lang) {
                 syntax::colors(&code, l, &mut old);
             }
             let st = if op == Op::Del { &mut old } else { &mut new };
-            let s = syntax::spans(
-                &code,
-                lang,
-                st,
-                Style {
-                    bg,
-                    ..Style::default()
-                },
-            );
+            let s = syntax::spans(&code, lang, st, Style { bg, ..Style::default() });
             b.line(&first, &cont, &s, bg);
             left -= 1;
         }
@@ -712,13 +601,7 @@ fn diff_rows(
 /// other tool's input as JSON. AskUserQuestion draws nothing (its card has its own controls).
 pub fn preview(tool_name: &str, input: &Value, cols: usize) -> Block {
     let mut b = Builder::new(cols);
-    let t = Tool {
-        id: String::new(),
-        name: tool_name.into(),
-        input: input.clone(),
-        partial: String::new(),
-        result: None,
-    };
+    let t = Tool { id: String::new(), name: tool_name.into(), input: input.clone(), partial: String::new(), result: None };
     match tool_name {
         "AskUserQuestion" => {}
         "ExitPlanMode" => md::render_body(&mut b, input["plan"].as_str().unwrap_or_default(), 0),
@@ -729,12 +612,7 @@ pub fn preview(tool_name: &str, input: &Value, cols: usize) -> Block {
         "Bash" | "PowerShell" => {
             let mut st = syntax::State::default();
             for l in input["command"].as_str().unwrap_or_default().split('\n') {
-                let s = syntax::spans(
-                    &expand_tabs(l),
-                    Some(syntax::Lang::Shell),
-                    &mut st,
-                    Style::default(),
-                );
+                let s = syntax::spans(&expand_tabs(l), Some(syntax::Lang::Shell), &mut st, Style::default());
                 b.line(&[], &[], &s, None);
             }
         }
@@ -757,24 +635,11 @@ pub(crate) fn patch(item: &Item) -> Option<String> {
         return None;
     }
     let path = t.input["file_path"].as_str()?;
-    let result = t
-        .result
-        .as_ref()
-        .map(|r| result_text(&r.content))
-        .unwrap_or_default();
-    let from = if t.name == "Write" {
-        "/dev/null".to_owned()
-    } else {
-        format!("a/{}", path.trim_start_matches('/'))
-    };
+    let result = t.result.as_ref().map(|r| result_text(&r.content)).unwrap_or_default();
+    let from = if t.name == "Write" { "/dev/null".to_owned() } else { format!("a/{}", path.trim_start_matches('/')) };
     let mut out = format!("--- {from}\n+++ b/{}\n", path.trim_start_matches('/'));
     for h in hunks(t, &result) {
-        let count = |op| {
-            h.lines
-                .iter()
-                .filter(|l| l.0 == Op::Same || l.0 == op)
-                .count()
-        };
+        let count = |op| h.lines.iter().filter(|l| l.0 == Op::Same || l.0 == op).count();
         let (old, new) = (count(Op::Del), count(Op::Add));
         let base = h.base.unwrap_or(1);
         let start = |n: usize| if n == 0 { base - 1 } else { base };
@@ -794,14 +659,7 @@ pub(crate) fn patch(item: &Item) -> Option<String> {
 
 /// A resolved request's one-line note. Returns false when it draws nothing: pending (the card is
 /// in the dock) or an allowed tool permission (the tool call itself shows).
-fn request(
-    b: &mut Builder,
-    tool_name: &str,
-    input: &Value,
-    state: RequestState,
-    reply: Option<&Value>,
-    cwd: &str,
-) -> bool {
+fn request(b: &mut Builder, tool_name: &str, input: &Value, state: RequestState, reply: Option<&Value>, cwd: &str) -> bool {
     let (ok, lead, text) = match (tool_name, state) {
         (_, RequestState::Pending) => return false,
         ("AskUserQuestion", RequestState::Allowed) => {
@@ -813,11 +671,7 @@ fn request(
                     let header = q["header"].as_str().or(q["question"].as_str())?;
                     let a = match &answers[q["question"].as_str().unwrap_or_default()] {
                         Value::String(s) => s.clone(),
-                        Value::Array(v) => v
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .collect::<Vec<_>>()
-                            .join(", "),
+                        Value::Array(v) => v.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
                         _ => return Some(header.to_owned()),
                     };
                     Some(format!("{header} → {a}"))
@@ -835,45 +689,19 @@ fn request(
         },
         (_, RequestState::Allowed) => return false,
         (name, s) => {
-            let t = Tool {
-                id: String::new(),
-                name: name.into(),
-                input: input.clone(),
-                partial: String::new(),
-                result: None,
-            };
-            let lead = if s == RequestState::Denied {
-                "Denied:"
-            } else {
-                "Cancelled:"
-            };
-            (
-                false,
-                lead,
-                format!(
-                    "{}({})",
-                    display_name(name),
-                    short(&tool_arg(&t), cwd).replace('\n', " ")
-                ),
-            )
+            let t = Tool { id: String::new(), name: name.into(), input: input.clone(), partial: String::new(), result: None };
+            let lead = if s == RequestState::Denied { "Denied:" } else { "Cancelled:" };
+            (false, lead, format!("{}({})", display_name(name), short(&tool_arg(&t), cwd).replace('\n', " ")))
         }
     };
     let bullet = if ok {
         style::OK
-    } else if state == RequestState::Denied
-        && !matches!(tool_name, "AskUserQuestion" | "ExitPlanMode")
-    {
+    } else if state == RequestState::Denied && !matches!(tool_name, "AskUserQuestion" | "ExitPlanMode") {
         style::ERR
     } else {
         style::DIM
     };
-    let mut s = spans(
-        lead,
-        Style {
-            bold: true,
-            ..Style::fg(style::WHITE)
-        },
-    );
+    let mut s = spans(lead, Style { bold: true, ..Style::fg(style::WHITE) });
     if !text.is_empty() {
         let mut t = spans(&format!(" {text}"), Style::fg(style::MUTED));
         b.autolink(&mut t);
@@ -885,20 +713,8 @@ fn request(
 
 /// The argument shown in `Name(arg)`: the command, path or pattern, else compact JSON.
 pub(crate) fn tool_arg(t: &Tool) -> String {
-    let input = if t.input.is_null() {
-        serde_json::from_str(&t.partial).unwrap_or(Value::Null)
-    } else {
-        t.input.clone()
-    };
-    for key in [
-        "command",
-        "file_path",
-        "path",
-        "pattern",
-        "url",
-        "query",
-        "description",
-    ] {
+    let input = if t.input.is_null() { serde_json::from_str(&t.partial).unwrap_or(Value::Null) } else { t.input.clone() };
+    for key in ["command", "file_path", "path", "pattern", "url", "query", "description"] {
         if let Some(s) = input[key].as_str() {
             return s.to_owned();
         }
@@ -913,11 +729,7 @@ pub(crate) fn tool_arg(t: &Tool) -> String {
 pub(crate) fn result_text(content: &Value) -> String {
     match content {
         Value::String(s) => s.clone(),
-        Value::Array(parts) => parts
-            .iter()
-            .filter_map(|p| p["text"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n"),
+        Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n"),
         Value::Null => String::new(),
         v => v.to_string(),
     }
@@ -953,25 +765,12 @@ mod tests {
     fn show(b: &Block) -> Vec<String> {
         b.rows
             .iter()
-            .map(|r| {
-                r.cells
-                    .iter()
-                    .filter(|c| c.ch != '\0')
-                    .map(|c| if c.dead && c.ch == ' ' { '·' } else { c.ch })
-                    .collect::<String>()
-            })
+            .map(|r| r.cells.iter().filter(|c| c.ch != '\0').map(|c| if c.dead && c.ch == ' ' { '·' } else { c.ch }).collect::<String>())
             .collect()
     }
 
     fn lay(item: Item, expanded: bool) -> Block {
-        layout(
-            &item,
-            &Opts {
-                cols: 40,
-                expanded,
-                ..Default::default()
-            },
-        )
+        layout(&item, &Opts { cols: 40, expanded, ..Default::default() })
     }
 
     fn tool(name: &str, input: Value, result: Option<(&str, bool)>) -> Item {
@@ -980,23 +779,15 @@ mod tests {
             name: name.into(),
             input,
             partial: String::new(),
-            result: result.map(|(c, e)| ToolResult {
-                content: json!(c),
-                is_error: e,
-            }),
+            result: result.map(|(c, e)| ToolResult { content: json!(c), is_error: e }),
         })
     }
 
     #[test]
     fn markdown_blocks() {
-        let md = "# Title\n\nSome **bold** and `code` in src/main.rs:12.\n\n- one\n- two\n  1. nested\n\n```rust\nfn x() {}\n```\n\n> quoted";
-        let b = lay(
-            Item::Assistant {
-                text: md.into(),
-                done: true,
-            },
-            false,
-        );
+        let md =
+            "# Title\n\nSome **bold** and `code` in src/main.rs:12.\n\n- one\n- two\n  1. nested\n\n```rust\nfn x() {}\n```\n\n> quoted";
+        let b = lay(Item::Assistant { text: md.into(), done: true }, false);
         assert_eq!(
             show(&b),
             [
@@ -1017,160 +808,54 @@ mod tests {
         let cell = |r: usize, c: usize| &b.rows[r].cells[c];
         assert!(cell(0, 7).style.bold && cell(2, 12).style.bold && !cell(2, 7).style.bold);
         assert_eq!(cell(0, 7).style.fg, style::WHITE);
-        let h3 = lay(
-            Item::Assistant {
-                text: "### Minor".into(),
-                done: true,
-            },
-            false,
-        );
+        let h3 = lay(Item::Assistant { text: "### Minor".into(), done: true }, false);
         assert!(h3.rows[0].cells[7].style.bold && h3.rows[0].cells[7].style.fg == style::TEXT);
         assert_eq!(cell(2, 21).style.fg, style::CODE);
         assert_eq!(
             b.links[cell(3, 7).link.unwrap() as usize],
-            crate::Link {
-                kind: crate::LinkKind::FileLine,
-                target: "src/main.rs:12".into()
-            }
+            crate::Link { kind: crate::LinkKind::FileLine, target: "src/main.rs:12".into() }
         );
-        assert!(
-            b.rows[9].cells[9..]
-                .iter()
-                .all(|c| c.style.bg == Some(style::CODE_BG))
-        );
-        assert!(
-            b.rows
-                .iter()
-                .all(|r| r.rule == Some((3, style::LINE_CLAUDE)))
-        );
-        assert!(
-            lay(
-                Item::Assistant {
-                    text: " ".into(),
-                    done: false
-                },
-                false
-            )
-            .rows
-            .is_empty()
-        );
+        assert!(b.rows[9].cells[9..].iter().all(|c| c.style.bg == Some(style::CODE_BG)));
+        assert!(b.rows.iter().all(|r| r.rule == Some((3, style::LINE_CLAUDE))));
+        assert!(lay(Item::Assistant { text: " ".into(), done: false }, false).rows.is_empty());
     }
 
     #[test]
     fn half_streamed_fence_still_draws_as_code() {
-        let b = lay(
-            Item::Assistant {
-                text: "Here:\n\n```sh\nls".into(),
-                done: false,
-            },
-            false,
-        );
-        assert_eq!(
-            show(&b),
-            [
-                "·····⏺·Here:",
-                "",
-                ("·······▎·ls".to_owned() + &"·".repeat(29)).as_str()
-            ]
-        );
+        let b = lay(Item::Assistant { text: "Here:\n\n```sh\nls".into(), done: false }, false);
+        assert_eq!(show(&b), ["·····⏺·Here:", "", ("·······▎·ls".to_owned() + &"·".repeat(29)).as_str()]);
     }
 
     #[test]
     fn tool_results_collapse_and_expand() {
-        let bash = || {
-            tool(
-                "Bash",
-                json!({"command": "ls -la"}),
-                Some(("a\nb\nc\nd\ne\nf", false)),
-            )
-        };
+        let bash = || tool("Bash", json!({"command": "ls -la"}), Some(("a\nb\nc\nd\ne\nf", false)));
         let b = lay(bash(), false);
-        assert_eq!(
-            show(&b),
-            [
-                "·····⏺·Bash(ls -la)",
-                "·······⎿··a",
-                "··········b",
-                "··········c",
-                "··········…·+3·lines"
-            ]
-        );
+        assert_eq!(show(&b), ["·····⏺·Bash(ls -la)", "·······⎿··a", "··········b", "··········c", "··········…·+3·lines"]);
         assert_eq!(b.rows[0].cells[5].style.fg, style::OK);
         assert_eq!(b.rows[0].cells[12].style.bg, Some(style::SHOWN_BG));
         assert_eq!(lay(bash(), true).rows.len(), 7);
         // Four lines show whole rather than "… +1 line".
-        assert_eq!(
-            lay(
-                tool("Bash", json!({"command": "x"}), Some(("1\n2\n3\n4", false))),
-                false
-            )
-            .rows
-            .len(),
-            5
-        );
-        assert_eq!(
-            show(&lay(
-                tool("Bash", json!({"command": "sleep 9"}), None),
-                false
-            ))[1],
-            "·······⎿··Running…"
-        );
+        assert_eq!(lay(tool("Bash", json!({"command": "x"}), Some(("1\n2\n3\n4", false))), false).rows.len(), 5);
+        assert_eq!(show(&lay(tool("Bash", json!({"command": "sleep 9"}), None), false))[1], "·······⎿··Running…");
         // Denied: told by the request (Doc pairs it by tool_use_id), not by the result's wording.
         let denied = |msg: &str| {
             let item = tool("Bash", json!({"command": "rm x"}), Some(("any text", true)));
-            layout(
-                &item,
-                &Opts {
-                    cols: 40,
-                    gate: Some(Gate::Denied(msg.into())),
-                    ..Default::default()
-                },
-            )
+            layout(&item, &Opts { cols: 40, gate: Some(Gate::Denied(msg.into())), ..Default::default() })
         };
         let no = denied("");
-        assert_eq!(
-            show(&no)[1..],
-            [
-                "·······⎿··No (tell Claude what to do ",
-                "··········differently)"
-            ]
-        );
+        assert_eq!(show(&no)[1..], ["·······⎿··No (tell Claude what to do ", "··········differently)"]);
         assert_eq!(show(&denied("use trash"))[3], "··········use trash");
         let cut = |result| {
             let item = tool("Read", json!({"file_path": "/x"}), result);
-            show(&layout(
-                &item,
-                &Opts {
-                    cols: 40,
-                    gate: Some(Gate::Cancelled),
-                    ..Default::default()
-                },
-            ))
+            show(&layout(&item, &Opts { cols: 40, gate: Some(Gate::Cancelled), ..Default::default() }))
         };
         assert_eq!(cut(None), ["·····⏺·Read(/x)", "·······⎿··Interrupted"]);
         assert_eq!(cut(Some(("     1→a", false)))[1], "·······⎿··Read 1 line");
-        let err = lay(
-            tool(
-                "Bash",
-                json!({"command": "x"}),
-                Some(("The user doesn't want to", true)),
-            ),
-            false,
-        );
+        let err = lay(tool("Bash", json!({"command": "x"}), Some(("The user doesn't want to", true))), false);
         assert_eq!(show(&err)[1], "·······⎿··The user doesn't want to");
         assert_eq!(no.rows[0].cells[5].style.fg, style::ERR);
-        let read = lay(
-            tool(
-                "Read",
-                json!({"file_path": "/x/a.rs"}),
-                Some(("     1→a\n     2→b\n<system-reminder>", false)),
-            ),
-            false,
-        );
-        assert_eq!(
-            show(&read),
-            ["·····⏺·Read(/x/a.rs)", "·······⎿··Read 2 lines"]
-        );
+        let read = lay(tool("Read", json!({"file_path": "/x/a.rs"}), Some(("     1→a\n     2→b\n<system-reminder>", false))), false);
+        assert_eq!(show(&read), ["·····⏺·Read(/x/a.rs)", "·······⎿··Read 2 lines"]);
         assert_eq!(read.links[0].target, "/x/a.rs");
     }
 
@@ -1199,20 +884,9 @@ mod tests {
         );
         // Numbers and signs are dead (copy gives the code); the add row is green to the edge.
         assert!(b.rows[5].cells[..17].iter().all(|c| c.dead) && !b.rows[5].cells[17].dead);
-        assert!(
-            b.rows[5].cells[11..]
-                .iter()
-                .all(|c| c.style.bg == Some(style::ADD_BG))
-        );
+        assert!(b.rows[5].cells[11..].iter().all(|c| c.style.bg == Some(style::ADD_BG)));
         assert_eq!(b.rows[4].cells[39].style.bg, Some(style::DEL_BG));
-        let w = lay(
-            tool(
-                "Write",
-                json!({"file_path": "n.md", "content": "x\ny"}),
-                Some(("File created", false)),
-            ),
-            false,
-        );
+        let w = lay(tool("Write", json!({"file_path": "n.md", "content": "x\ny"}), Some(("File created", false))), false);
         assert_eq!(
             show(&w)[1..],
             [
@@ -1225,38 +899,16 @@ mod tests {
 
     #[test]
     fn output_colours_and_summary_colours() {
-        let out = lay(
-            tool(
-                "Bash",
-                json!({"command": "t"}),
-                Some((
-                    "test a ... ok\nwarning: unused\ntest b ... FAILED\ndone",
-                    false,
-                )),
-            ),
-            true,
-        );
+        let out =
+            lay(tool("Bash", json!({"command": "t"}), Some(("test a ... ok\nwarning: unused\ntest b ... FAILED\ndone", false))), true);
         let fg = |r: usize, c: usize| out.rows[r].cells[c].style.fg;
-        assert_eq!(
-            (fg(1, 10), fg(1, 21), fg(2, 10), fg(3, 10), fg(4, 10)),
-            (style::DIM, style::OK, style::WARN, style::ERR, style::DIM)
-        );
+        assert_eq!((fg(1, 10), fg(1, 21), fg(2, 10), fg(3, 10), fg(4, 10)), (style::DIM, style::OK, style::WARN, style::ERR, style::DIM));
         // A waiting call shows no "Running…": the card in the dock asks first.
-        let wait = layout(
-            &tool("Bash", json!({"command": "t"}), None),
-            &Opts {
-                cols: 40,
-                gate: Some(Gate::Waiting),
-                ..Default::default()
-            },
-        );
+        let wait =
+            layout(&tool("Bash", json!({"command": "t"}), None), &Opts { cols: 40, gate: Some(Gate::Waiting), ..Default::default() });
         assert_eq!(show(&wait), ["·····⏺·Bash(t)"]);
         // Summary: the path bold white, the count green, a zero count left out.
-        let add = tool(
-            "Edit",
-            json!({"file_path": "a.rs", "old_string": "x", "new_string": "x\ny"}),
-            Some(("ok", false)),
-        );
+        let add = tool("Edit", json!({"file_path": "a.rs", "old_string": "x", "new_string": "x\ny"}), Some(("ok", false)));
         let b = lay(add, false);
         assert_eq!(show(&b)[1], "·······⎿··Updated a.rs with 1 addition");
         let c = &b.rows[1].cells;
@@ -1266,102 +918,49 @@ mod tests {
 
     #[test]
     fn previews_for_permission_cards() {
-        let edit = preview(
-            "Edit",
-            &json!({"file_path": "a.rs", "old_string": "let a = 1;", "new_string": "let a = 2;"}),
-            40,
-        );
+        let edit = preview("Edit", &json!({"file_path": "a.rs", "old_string": "let a = 1;", "new_string": "let a = 2;"}), 40);
         // No line numbers before the edit is made; the code starts 7 cells in.
-        assert_eq!(
-            show(&edit),
-            [
-                "·····-·let a = 1;".to_owned() + &"·".repeat(23),
-                "·····+·let a = 2;".to_owned() + &"·".repeat(23)
-            ]
-        );
-        assert_eq!(
-            (
-                edit.rows[1].cells[7].style.fg,
-                edit.rows[1].cells[0].style.bg
-            ),
-            (style::SYN_KEYWORD, Some(style::ADD_BG))
-        );
-        let plan = preview(
-            "ExitPlanMode",
-            &json!({"plan": "# Plan\n\n1. **Do** it"}),
-            40,
-        );
+        assert_eq!(show(&edit), ["·····-·let a = 1;".to_owned() + &"·".repeat(23), "·····+·let a = 2;".to_owned() + &"·".repeat(23)]);
+        assert_eq!((edit.rows[1].cells[7].style.fg, edit.rows[1].cells[0].style.bg), (style::SYN_KEYWORD, Some(style::ADD_BG)));
+        let plan = preview("ExitPlanMode", &json!({"plan": "# Plan\n\n1. **Do** it"}), 40);
         assert_eq!(show(&plan), ["Plan", "", "1. Do it"]);
         let bash = preview("Bash", &json!({"command": "ls -la\necho hi"}), 40);
         assert_eq!(show(&bash), ["ls -la", "echo hi"]);
         assert_eq!(bash.rows[0].cells[3].style.fg, style::SYN_KEYWORD);
-        assert_eq!(
-            show(&preview("WebFetch", &json!({"url": "https://x.io"}), 40)),
-            ["{", "  \"url\": \"https://x.io\"", "}"]
-        );
+        assert_eq!(show(&preview("WebFetch", &json!({"url": "https://x.io"}), 40)), ["{", "  \"url\": \"https://x.io\"", "}"]);
         assert!(preview("AskUserQuestion", &json!({}), 40).rows.is_empty());
     }
 
     #[test]
     fn copy_as_patch() {
-        assert_eq!(
-            patch(&edit()).unwrap(),
-            "--- a/x/a.rs\n+++ b/x/a.rs\n@@ -10,3 +10,3 @@\n a\n-b\n+B\n c\n"
-        );
+        assert_eq!(patch(&edit()).unwrap(), "--- a/x/a.rs\n+++ b/x/a.rs\n@@ -10,3 +10,3 @@\n a\n-b\n+B\n c\n");
         let w = tool("Write", json!({"file_path": "n.md", "content": "x"}), None);
-        assert_eq!(
-            patch(&w).unwrap(),
-            "--- /dev/null\n+++ b/n.md\n@@ -0,0 +1,1 @@\n+x\n"
-        );
+        assert_eq!(patch(&w).unwrap(), "--- /dev/null\n+++ b/n.md\n@@ -0,0 +1,1 @@\n+x\n");
         assert_eq!(patch(&tool("Bash", json!({}), None)), None);
     }
 
     #[test]
     fn thinking_collapses_to_one_line() {
-        let t = || Item::Thinking {
-            text: "hmm, see /tmp/x.rs".into(),
-            done: true,
-        };
+        let t = || Item::Thinking { text: "hmm, see /tmp/x.rs".into(), done: true };
         let b = lay(t(), false);
         assert_eq!(show(&b), ["·····✻·Thought"]);
         assert!(b.rows[0].cells.iter().all(|c| c.dead));
         let b = lay(t(), true);
         assert_eq!(show(&b), ["·····✻·Thought", "·······hmm, see /tmp/x.rs"]);
         assert!(b.rows[1].cells[7].style.italic && b.rows[1].cells[7].style.fg == style::DIM);
-        assert_eq!(
-            show(&lay(
-                Item::Thinking {
-                    text: String::new(),
-                    done: false
-                },
-                false
-            )),
-            ["·····✻·Thinking…"]
-        );
+        assert_eq!(show(&lay(Item::Thinking { text: String::new(), done: false }, false)), ["·····✻·Thinking…"]);
     }
 
     #[test]
     fn resolved_requests_leave_one_line() {
-        let req =
-            |name: &str, input: Value, state| lay(crate::test_request(name, input, state), false);
+        let req = |name: &str, input: Value, state| lay(crate::test_request(name, input, state), false);
         let path = json!({"file_path": "/etc/passwd"});
-        assert!(
-            req("Read", path.clone(), RequestState::Pending)
-                .rows
-                .is_empty()
-        );
-        assert!(
-            req("Read", path.clone(), RequestState::Allowed)
-                .rows
-                .is_empty()
-        );
+        assert!(req("Read", path.clone(), RequestState::Pending).rows.is_empty());
+        assert!(req("Read", path.clone(), RequestState::Allowed).rows.is_empty());
         let d = req("Read", path.clone(), RequestState::Denied);
         assert_eq!(show(&d), ["·····⏺·Denied: Read(/etc/passwd)"]);
         assert_eq!(d.rows[0].cells[5].style.fg, style::ERR);
-        assert_eq!(
-            show(&req("Read", path, RequestState::Cancelled)),
-            ["·····⏺·Cancelled: Read(/etc/passwd)"]
-        );
+        assert_eq!(show(&req("Read", path, RequestState::Cancelled)), ["·····⏺·Cancelled: Read(/etc/passwd)"]);
         // Paired with its tool call (tool_use_id): the call shows the outcome, the request nothing.
         for state in [RequestState::Denied, RequestState::Cancelled] {
             let mut r = crate::test_request("Read", json!({"file_path": "/x"}), state);
@@ -1371,73 +970,30 @@ mod tests {
             assert!(lay(r, false).rows.is_empty());
         }
         let qs = json!({"questions": [{"header": "Auth", "question": "Which auth?"}, {"header": "DB", "question": "Which DB?"}]});
-        assert_eq!(
-            show(&req("AskUserQuestion", qs.clone(), RequestState::Allowed)),
-            ["·····⏺·Answered: Auth · DB"]
-        );
-        let mut answered =
-            crate::test_request("AskUserQuestion", qs.clone(), RequestState::Allowed);
+        assert_eq!(show(&req("AskUserQuestion", qs.clone(), RequestState::Allowed)), ["·····⏺·Answered: Auth · DB"]);
+        let mut answered = crate::test_request("AskUserQuestion", qs.clone(), RequestState::Allowed);
         if let Item::Request { reply, .. } = &mut answered {
-            *reply = Some(
-                json!({"answers": {"Which auth?": "OAuth", "Which DB?": ["Postgres", "SQLite"]}}),
-            );
+            *reply = Some(json!({"answers": {"Which auth?": "OAuth", "Which DB?": ["Postgres", "SQLite"]}}));
         }
-        let wide = layout(
-            &answered,
-            &Opts {
-                cols: 80,
-                ..Default::default()
-            },
-        );
-        assert_eq!(
-            show(&wide),
-            ["·····⏺·Answered: Auth → OAuth · DB → Postgres, SQLite"]
-        );
-        assert_eq!(
-            show(&req("AskUserQuestion", qs, RequestState::Denied)),
-            ["·····⏺·Skipped: Claude decides"]
-        );
-        assert_eq!(
-            show(&req("ExitPlanMode", json!({}), RequestState::Allowed)),
-            ["·····⏺·Plan approved"]
-        );
-        assert_eq!(
-            show(&req("ExitPlanMode", json!({}), RequestState::Denied)),
-            ["·····⏺·Kept planning"]
-        );
+        let wide = layout(&answered, &Opts { cols: 80, ..Default::default() });
+        assert_eq!(show(&wide), ["·····⏺·Answered: Auth → OAuth · DB → Postgres, SQLite"]);
+        assert_eq!(show(&req("AskUserQuestion", qs, RequestState::Denied)), ["·····⏺·Skipped: Claude decides"]);
+        assert_eq!(show(&req("ExitPlanMode", json!({}), RequestState::Allowed)), ["·····⏺·Plan approved"]);
+        assert_eq!(show(&req("ExitPlanMode", json!({}), RequestState::Denied)), ["·····⏺·Kept planning"]);
         let mut fb = crate::test_request("ExitPlanMode", json!({}), RequestState::Denied);
         if let Item::Request { reply, .. } = &mut fb {
             *reply = Some(json!(" Split step 2 "));
         }
         let fb = lay(fb, false);
         assert_eq!(show(&fb), ["·····⏺·Kept planning: “Split step 2”"]);
-        let plan = || {
-            crate::test_request(
-                "ExitPlanMode",
-                json!({"plan": "# Plan\n\n1. Add **tests**"}),
-                RequestState::Allowed,
-            )
-        };
+        let plan = || crate::test_request("ExitPlanMode", json!({"plan": "# Plan\n\n1. Add **tests**"}), RequestState::Allowed);
         assert_eq!(show(&lay(plan(), false)), ["·····⏺·Plan approved"]);
-        assert_eq!(
-            show(&lay(plan(), true)),
-            [
-                "·····⏺·Plan approved",
-                "",
-                "·······Plan",
-                "",
-                "·······1. Add tests"
-            ]
-        );
+        assert_eq!(show(&lay(plan(), true)), ["·····⏺·Plan approved", "", "·······Plan", "", "·······1. Add tests"]);
         let c = lay(Item::Compacted { trigger: None }, false);
         assert_eq!(show(&c), ["·····⏺·Conversation·compacted"]);
         assert_eq!(c.rows[0].cells[7].style.fg, style::DIM);
         for name in ["AskUserQuestion", "ExitPlanMode"] {
-            assert!(
-                lay(tool(name, json!({"plan": "x"}), Some(("ok", false))), false)
-                    .rows
-                    .is_empty()
-            );
+            assert!(lay(tool(name, json!({"plan": "x"}), Some(("ok", false))), false).rows.is_empty());
         }
     }
 }
@@ -1447,50 +1003,18 @@ mod step2 {
     use super::*;
 
     fn rows(text: &str, cols: usize) -> Vec<String> {
-        let b = layout(
-            &Item::Assistant {
-                text: text.into(),
-                done: false,
-            },
-            &Opts {
-                cols,
-                ..Default::default()
-            },
-        );
+        let b = layout(&Item::Assistant { text: text.into(), done: false }, &Opts { cols, ..Default::default() });
         b.rows
             .iter()
-            .map(|r| {
-                r.cells
-                    .iter()
-                    .filter(|c| c.ch != '\0')
-                    .map(|c| if c.dead && c.ch == ' ' { '·' } else { c.ch })
-                    .collect()
-            })
+            .map(|r| r.cells.iter().filter(|c| c.ch != '\0').map(|c| if c.dead && c.ch == ' ' { '·' } else { c.ch }).collect())
             .collect()
     }
 
     #[test]
     fn tables_align_their_columns() {
         let t = "| Name | Size |\n|:-----|-----:|\n| a.rs | 12 |\n| **lib.rs** | 3400 |";
-        assert_eq!(
-            rows(t, 40),
-            [
-                "·····⏺·Name   │ Size",
-                "·······───────┼─────",
-                "·······a.rs   │   12",
-                "·······lib.rs │ 3400"
-            ]
-        );
-        let b = layout(
-            &Item::Assistant {
-                text: t.into(),
-                done: true,
-            },
-            &Opts {
-                cols: 40,
-                ..Default::default()
-            },
-        );
+        assert_eq!(rows(t, 40), ["·····⏺·Name   │ Size", "·······───────┼─────", "·······a.rs   │   12", "·······lib.rs │ 3400"]);
+        let b = layout(&Item::Assistant { text: t.into(), done: true }, &Opts { cols: 40, ..Default::default() });
         assert!(b.rows[0].cells[7].style.bold && !b.rows[2].cells[7].style.bold);
         // Padding and separators are text: a copied row stays aligned. The rule row is dead.
         assert!(!b.rows[2].cells[12].dead && b.rows[1].cells.iter().all(|c| c.dead));
@@ -1498,14 +1022,7 @@ mod step2 {
         // between rows so a row's lines read together.
         assert_eq!(
             rows(t, 18),
-            [
-                "·····⏺·Name │ Size",
-                "·······─────┼─────",
-                "·······a.rs │   12",
-                "·······─────┼─────",
-                "·······lib. │ 3400",
-                "·······rs   │"
-            ]
+            ["·····⏺·Name │ Size", "·······─────┼─────", "·······a.rs │   12", "·······─────┼─────", "·······lib. │ 3400", "·······rs   │"]
         );
         // Too narrow even for 4-cell columns: unaligned rows that wrap, nothing lost.
         let narrow = rows(t, 12).concat();
@@ -1522,7 +1039,8 @@ mod step2 {
                  | AE control | **@kumo/mcp-aftereffects** | It supports AE 2024-2026 and needs no panel inside AE. It can import footage and render. |\n\
                  | SFX | Real-SFX (Clipwing/skills) | It's legitimate but only a month old. It outputs a separate track. |";
         let out = rows(t, 60);
-        let bars = |r: &str| r.char_indices().filter(|(_, c)| *c == '│' || *c == '┼').map(|(i, _)| r[..i].chars().count()).collect::<Vec<_>>();
+        let bars =
+            |r: &str| r.char_indices().filter(|(_, c)| *c == '│' || *c == '┼').map(|(i, _)| r[..i].chars().count()).collect::<Vec<_>>();
         let first = bars(&out[0]);
         assert_eq!(first.len(), 2, "{out:#?}");
         for r in &out {

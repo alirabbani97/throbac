@@ -218,9 +218,11 @@ mod tests {
         assert_eq!(c.text, "**Profile icons** before each name:");
         assert_eq!(c.show.as_deref(), Some("workspace-panel"));
         let pts: Vec<(&str, Option<&str>, Option<u32>)> = c.points.iter().map(|p| (p.text.as_str(), p.icon.as_deref(), p.number)).collect();
-        assert_eq!(pts, [("Tasking", Some("bolt"), None), ("Research, a long line wrapped.", Some("book"), None), ("Then this.", None, Some(1))]);
+        assert_eq!(
+            pts,
+            [("Tasking", Some("bolt"), None), ("Research, a long line wrapped.", Some("book"), None), ("Then this.", None, Some(1))]
+        );
         assert_eq!(r[0].groups[0].items[1].text, "Plain.");
         assert!(r[0].groups[0].items[1].points.is_empty());
     }
-
 }

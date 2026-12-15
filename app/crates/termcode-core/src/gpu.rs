@@ -111,24 +111,30 @@ mod tests {
     #[test]
     fn picks_display_gpu() {
         // A desktop: NVIDIA without modesetting (no outputs), Intel iGPU unused, simple-framebuffer.
-        let desk = fake_drm("desk", &[
-            ("card0", Some("simple-framebuffer"), &[("Unknown-1", "connected")]),
-            ("card1", Some("nvidia"), &[]),
-            ("card2", Some("i915"), &[("DP-1", "disconnected"), ("HDMI-A-1", "disconnected")]),
-        ]);
+        let desk = fake_drm(
+            "desk",
+            &[
+                ("card0", Some("simple-framebuffer"), &[("Unknown-1", "connected")]),
+                ("card1", Some("nvidia"), &[]),
+                ("card2", Some("i915"), &[("DP-1", "disconnected"), ("HDMI-A-1", "disconnected")]),
+            ],
+        );
         assert_eq!(display_icd(&desk), Some("nvidia*"));
         // Hybrid laptop: panel on Intel, NVIDIA offload GPU with modesetting.
-        let laptop = fake_drm("laptop", &[
-            ("card0", Some("nvidia"), &[("HDMI-A-1", "disconnected")]),
-            ("card1", Some("i915"), &[("eDP-1", "connected")]),
-        ]);
+        let laptop = fake_drm(
+            "laptop",
+            &[("card0", Some("nvidia"), &[("HDMI-A-1", "disconnected")]), ("card1", Some("i915"), &[("eDP-1", "connected")])],
+        );
         assert_eq!(display_icd(&laptop), Some("intel*"));
         // The same laptop with a monitor on the NVIDIA's HDMI: both have a connected
         // output; X renders on the boot GPU, the Intel.
-        let docked = fake_drm("docked", &[
-            ("card1", Some("nvidia"), &[("HDMI-A-1", "connected")]),
-            ("card2", Some("i915"), &[("eDP-1", "connected"), ("DP-1", "disconnected")]),
-        ]);
+        let docked = fake_drm(
+            "docked",
+            &[
+                ("card1", Some("nvidia"), &[("HDMI-A-1", "connected")]),
+                ("card2", Some("i915"), &[("eDP-1", "connected"), ("DP-1", "disconnected")]),
+            ],
+        );
         boot(&docked, "card2");
         assert_eq!(display_icd(&docked), Some("intel*"));
         // No boot GPU marked: the first card by name.

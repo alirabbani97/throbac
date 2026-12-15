@@ -61,10 +61,7 @@ fn five_thousand_items() {
             d.sync(&c, 108)
         });
         // One streaming delta: the last reply grows.
-        c.items.push(Item::Assistant {
-            text: "Streaming".into(),
-            done: false,
-        });
+        c.items.push(Item::Assistant { text: "Streaming".into(), done: false });
         d.sync(&c, 108);
         let mut k = 0;
         let delta = time(200, || {

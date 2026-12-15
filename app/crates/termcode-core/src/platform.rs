@@ -255,12 +255,17 @@ mod tests {
     /// claude.exe anywhere on PATH, then the native installer's folder, then claude.cmd (npm).
     #[test]
     fn claude_exe_before_cmd() {
-        let (npm, local, sys) = (PathBuf::from(r"C:\Users\a\AppData\Roaming\npm"), PathBuf::from(r"C:\tools"), PathBuf::from(r"C:\Windows"));
+        let (npm, local, sys) =
+            (PathBuf::from(r"C:\Users\a\AppData\Roaming\npm"), PathBuf::from(r"C:\tools"), PathBuf::from(r"C:\Windows"));
         let profile = Path::new(r"C:\Users\a");
         let native = profile.join(".local").join("bin").join("claude.exe");
         let path = [sys.clone(), npm.clone(), local.clone()];
         let both = files(&[npm.join("claude.cmd"), local.join("claude.exe")]);
-        assert_eq!(choose_claude(&path, Some(profile), both), Some(Claude::Exe(local.join("claude.exe"))), "an exe later on PATH wins over an earlier cmd");
+        assert_eq!(
+            choose_claude(&path, Some(profile), both),
+            Some(Claude::Exe(local.join("claude.exe"))),
+            "an exe later on PATH wins over an earlier cmd"
+        );
         let off_path = files(&[npm.join("claude.cmd"), native.clone()]);
         assert_eq!(choose_claude(&path, Some(profile), off_path), Some(Claude::Exe(native.clone())), "the native install, not on PATH yet");
         let npm_only = files(&[npm.join("claude.cmd")]);

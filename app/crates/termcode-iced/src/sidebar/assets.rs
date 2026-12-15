@@ -314,34 +314,56 @@ impl Sidebar {
     /// selection bar, then the open list (or a drop zone while files are dragged over the window).
     pub(super) fn assets_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
         let wrap = |m: AssetMsg| Msg::Assets(m);
-        let head = filter_head("assets", &self.assets_search, |q| Msg::Assets(AssetMsg::Search(q)), self.assets_scope, |sc| Msg::Assets(AssetMsg::Scope(sc)), None);
+        let head = filter_head(
+            "assets",
+            &self.assets_search,
+            |q| Msg::Assets(AssetMsg::Search(q)),
+            self.assets_scope,
+            |sc| Msg::Assets(AssetMsg::Scope(sc)),
+            None,
+        );
         let all = self.assets(ctx);
         let project = self.project_docs(ctx);
-        let count = |t: AssetTab| all.iter().filter(|(_, a)| AssetTab::of(a.kind) == t).count() + if t == AssetTab::Docs { project.len() } else { 0 };
+        let count = |t: AssetTab| {
+            all.iter().filter(|(_, a)| AssetTab::of(a.kind) == t).count() + if t == AssetTab::Docs { project.len() } else { 0 }
+        };
         let shown: Vec<(usize, Asset)> = all.iter().filter(|(_, a)| AssetTab::of(a.kind) == self.assets_tab).cloned().collect();
 
         // Select (top left), Images · Docs · Links, the views at the right.
         let select = {
             let (ic, c) = if self.selecting { (Icon::Ticked, p().mark) } else { (Icon::Box, p().muted) };
-            tip(icon_button(icons::icon(ic, 14.0, c), self.selecting, wrap(AssetMsg::Select)), if self.selecting { "Done selecting" } else { "Select several" })
+            tip(
+                icon_button(icons::icon(ic, 14.0, c), self.selecting, wrap(AssetMsg::Select)),
+                if self.selecting { "Done selecting" } else { "Select several" },
+            )
         };
         let tabs = AssetTab::ALL.map(|t| {
             let cur = t == self.assets_tab;
             let n = count(t);
-            let mut inner = row![label(t.label()).size(11.5).font(Font { weight: if cur { Weight::Bold } else { Weight::Semibold }, ..UI_FONT })].spacing(4).align_y(Alignment::Center);
+            let mut inner =
+                row![label(t.label()).size(11.5).font(Font { weight: if cur { Weight::Bold } else { Weight::Semibold }, ..UI_FONT })]
+                    .spacing(4)
+                    .align_y(Alignment::Center);
             if n > 0 {
-                inner = inner.push(label(n.to_string()).size(10).font(Font { weight: Weight::Semibold, ..FONT }).color(if cur { p().muted } else { p().dim }));
+                inner = inner.push(label(n.to_string()).size(10).font(Font { weight: Weight::Semibold, ..FONT }).color(if cur {
+                    p().muted
+                } else {
+                    p().dim
+                }));
             }
             button(inner).padding([2, 7]).on_press(wrap(AssetMsg::Tab(t))).style(move |_, st| seg_style(cur, st)).into()
         });
-        let views: &[View] = if self.assets_tab == AssetTab::Images { &[View::Thumbs, View::List, View::Details] } else { &[View::List, View::Details] };
+        let views: &[View] =
+            if self.assets_tab == AssetTab::Images { &[View::Thumbs, View::List, View::Details] } else { &[View::List, View::Details] };
         let mode = self.view_mode();
         let view_buttons = views.iter().map(|&v| {
             let (ic, name) = v.icon();
             let cur = v == mode;
             tip(icon_button(icons::icon(ic, 13.0, if cur { p().strong } else { p().dim }), cur, wrap(AssetMsg::View(v))), name)
         });
-        let bar = row![select, row(tabs).spacing(1), Space::new().width(Length::Fill), row(view_buttons).spacing(1)].spacing(6).align_y(Alignment::Center);
+        let bar = row![select, row(tabs).spacing(1), Space::new().width(Length::Fill), row(view_buttons).spacing(1)]
+            .spacing(6)
+            .align_y(Alignment::Center);
         let mut top = column![head, container(bar).padding(Padding { top: 2.0, right: 12.0, bottom: 4.0, left: 10.0 }).clip(true)];
 
         // Selecting: what's ticked and what to do with it; removing asks right here.
@@ -359,33 +381,53 @@ impl Sidebar {
             } else {
                 let every = !shown.is_empty() && shown.iter().all(|(i, _)| self.ticked.contains(i));
                 let what = if n == 0 { "Click items to tick them".to_owned() } else { format!("{n} selected") };
-                let mut r = row![label(what).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(if n == 0 { p().dim } else { p().strong }).width(Length::Fill)].spacing(4).align_y(Alignment::Center);
+                let mut r = row![
+                    label(what)
+                        .size(11.5)
+                        .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                        .color(if n == 0 { p().dim } else { p().strong })
+                        .width(Length::Fill)
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center);
                 if n > 0 {
-                    r = r.push(small_button("Add to chat", wrap(AssetMsg::AddTicked))).push(small_button("Remove", wrap(AssetMsg::RemoveTicked)));
+                    r = r
+                        .push(small_button("Add to chat", wrap(AssetMsg::AddTicked)))
+                        .push(small_button("Remove", wrap(AssetMsg::RemoveTicked)));
                 }
                 r.push(small_button(if every { "None" } else { "All" }, wrap(AssetMsg::TickAll(!every)))).into()
             };
-            top = top.push(container(container(line).padding([4, 8]).style(|_| rounded(p().element, shape().control))).padding(Padding { top: 0.0, right: 12.0, bottom: 4.0, left: 14.0 }));
+            top = top.push(container(container(line).padding([4, 8]).style(|_| rounded(p().element, shape().control))).padding(Padding {
+                top: 0.0,
+                right: 12.0,
+                bottom: 4.0,
+                left: 14.0,
+            }));
         }
 
         // Docs: the project's own files under what the chats used.
-        let in_project = (self.assets_tab == AssetTab::Docs && !project.is_empty()).then(|| self.project_view(ctx, &project, !shown.is_empty()));
+        let in_project =
+            (self.assets_tab == AssetTab::Docs && !project.is_empty()).then(|| self.project_view(ctx, &project, !shown.is_empty()));
         let body: Element<'a, Msg> = match in_project {
             Some(p) if shown.is_empty() => p,
-            _ if shown.is_empty() => {
-                side(empty(match (self.assets_tab, self.assets_search.trim().is_empty(), self.assets_scope) {
-                    (_, false, _) => "Nothing matches.",
-                    (AssetTab::Images, _, Scope::Tab) => "Images this tab's chat used or made show here. Drop or paste (Ctrl+V) one to add it.",
-                    (AssetTab::Docs, _, Scope::Tab) => "Documents, video and audio this tab's chat used or made show here, and the project's own docs. Drop a file to add it.",
-                    (AssetTab::Links, _, Scope::Tab) => "Pages Claude fetched and links in this tab's chat show here. Paste a link (Ctrl+V) to add it.",
-                    (_, _, Scope::Workspace) => "Nothing in this workspace yet.",
-                    (_, _, Scope::All) => "Nothing here yet.",
-                }))
-            }
+            _ if shown.is_empty() => side(empty(match (self.assets_tab, self.assets_search.trim().is_empty(), self.assets_scope) {
+                (_, false, _) => "Nothing matches.",
+                (AssetTab::Images, _, Scope::Tab) => "Images this tab's chat used or made show here. Drop or paste (Ctrl+V) one to add it.",
+                (AssetTab::Docs, _, Scope::Tab) => {
+                    "Documents, video and audio this tab's chat used or made show here, and the project's own docs. Drop a file to add it."
+                }
+                (AssetTab::Links, _, Scope::Tab) => {
+                    "Pages Claude fetched and links in this tab's chat show here. Paste a link (Ctrl+V) to add it."
+                }
+                (_, _, Scope::Workspace) => "Nothing in this workspace yet.",
+                (_, _, Scope::All) => "Nothing here yet.",
+            })),
             in_project => {
                 let list: Element<'a, Msg> = match mode {
                     View::Thumbs => self.thumbs_view(ctx, &shown),
-                    View::List | View::Details => column(shown.iter().map(|(i, a)| self.row_view(ctx, *i, a, mode == View::Details))).into(),
+                    View::List | View::Details => {
+                        column(shown.iter().map(|(i, a)| self.row_view(ctx, *i, a, mode == View::Details))).into()
+                    }
                 };
                 match in_project {
                     Some(p) => column![list, p].into(),
@@ -424,33 +466,72 @@ impl Sidebar {
         let wrap = |m: AssetMsg| Msg::Assets(m);
         let ticked = self.ticked.contains(&i);
         let picture: Element<'a, Msg> = match ctx.thumbs.get(&thumb_key(&a.source)) {
-            Some(img) => iced::widget::image(img.clone()).content_fit(iced::ContentFit::Cover).width(Length::Fill).height(h).border_radius((shape().control - 1.0).max(0.0)).into(),
+            Some(img) => iced::widget::image(img.clone())
+                .content_fit(iced::ContentFit::Cover)
+                .width(Length::Fill)
+                .height(h)
+                .border_radius((shape().control - 1.0).max(0.0))
+                .into(),
             None => container(icons::icon(Icon::Page, 18.0, p().dim)).center_x(Length::Fill).center_y(h).into(),
         };
         let edge = if ticked { p().mark } else { p().border_hi };
-        let framed = container(picture).width(Length::Fill).height(h + 2.0).padding(1).clip(true).style(move |_| bordered(p().element, edge, shape().control));
+        let framed = container(picture)
+            .width(Length::Fill)
+            .height(h + 2.0)
+            .padding(1)
+            .clip(true)
+            .style(move |_| bordered(p().element, edge, shape().control));
         let mut layers = iced::widget::Stack::new().push(framed);
         let asking = self.deleting == Some(i);
         let saving = self.saving.as_ref().filter(|s| s.asset == i);
         if asking {
-            let ask = column![danger_button("Remove", wrap(AssetMsg::ConfirmRemove(i))), small_button("Cancel", wrap(AssetMsg::CancelRemove))].spacing(4).align_x(Alignment::Center);
-            layers = layers.push(container(ask).center_x(Length::Fill).center_y(h + 2.0).style(|_| rounded(Color { a: 0.88, ..p().panel }, shape().control)));
+            let ask =
+                column![danger_button("Remove", wrap(AssetMsg::ConfirmRemove(i))), small_button("Cancel", wrap(AssetMsg::CancelRemove))]
+                    .spacing(4)
+                    .align_x(Alignment::Center);
+            layers = layers.push(
+                container(ask).center_x(Length::Fill).center_y(h + 2.0).style(|_| rounded(Color { a: 0.88, ..p().panel }, shape().control)),
+            );
         } else if let Some(sv) = saving {
-            let input = text_input("file name", &sv.name).id(ASSET_NAME_ID).on_input(|n| Msg::Assets(AssetMsg::SaveName(n))).on_submit(wrap(AssetMsg::SaveGo)).size(11).font(FONT).padding(3).style(input_style);
-            let form = column![input, row![small_button("Save", wrap(AssetMsg::SaveGo)), small_button("Cancel", wrap(AssetMsg::SaveCancel))].spacing(2)].spacing(4).padding(5);
-            layers = layers.push(container(form).width(Length::Fill).height(h + 2.0).align_y(Alignment::Center).style(|_| rounded(Color { a: 0.92, ..p().panel }, shape().control)));
+            let input = text_input("file name", &sv.name)
+                .id(ASSET_NAME_ID)
+                .on_input(|n| Msg::Assets(AssetMsg::SaveName(n)))
+                .on_submit(wrap(AssetMsg::SaveGo))
+                .size(11)
+                .font(FONT)
+                .padding(3)
+                .style(input_style);
+            let form = column![
+                input,
+                row![small_button("Save", wrap(AssetMsg::SaveGo)), small_button("Cancel", wrap(AssetMsg::SaveCancel))].spacing(2)
+            ]
+            .spacing(4)
+            .padding(5);
+            layers = layers.push(
+                container(form)
+                    .width(Length::Fill)
+                    .height(h + 2.0)
+                    .align_y(Alignment::Center)
+                    .style(|_| rounded(Color { a: 0.92, ..p().panel }, shape().control)),
+            );
         } else if self.selecting {
             let (ic, c) = if ticked { (Icon::Ticked, p().mark) } else { (Icon::Box, Color::WHITE) };
             let tick = container(icons::icon(ic, 15.0, c)).padding(1).style(|_| rounded(Color { a: 0.55, ..Color::BLACK }, 4.0));
             layers = layers.push(container(tick).padding(4));
         } else if self.hover == Some(i) {
             layers = layers.push(container(remove_box(wrap(AssetMsg::Remove(i)))).align_right(Length::Fill).padding(4));
-            layers = layers.push(container(chip("Save", wrap(AssetMsg::Save(i)))).align_right(Length::Fill).align_bottom(h + 2.0).padding(4));
+            layers =
+                layers.push(container(chip("Save", wrap(AssetMsg::Save(i)))).align_right(Length::Fill).align_bottom(h + 2.0).padding(4));
         }
         let chars = ((w / 6.0) as usize).max(4);
         let caption: Element<'a, Msg> = match saving.and_then(|s| s.error.clone()) {
             Some(e) => label(ellipsize_end(&e, chars)).size(10.5).color(p().err).wrapping(text::Wrapping::None).into(),
-            None => label(ellipsize_end(&display_name(a), chars)).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(if ticked { p().strong } else { p().muted }).wrapping(text::Wrapping::None).into(),
+            None => label(ellipsize_end(&display_name(a), chars))
+                .size(10.5)
+                .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                .color(if ticked { p().strong } else { p().muted })
+                .wrapping(text::Wrapping::None)
+                .into(),
         };
         let face = column![layers, caption].spacing(3);
         // The tile presses and releases (a click opens or ticks it; a press that moves drags it),
@@ -458,7 +539,11 @@ impl Sidebar {
         let face: Element<'a, Msg> = if asking || saving.is_some() {
             face.into()
         } else {
-            mouse_area(face).on_press(wrap(AssetMsg::Press(i))).on_release(wrap(AssetMsg::Release(i))).interaction(mouse::Interaction::Pointer).into()
+            mouse_area(face)
+                .on_press(wrap(AssetMsg::Press(i)))
+                .on_release(wrap(AssetMsg::Release(i)))
+                .interaction(mouse::Interaction::Pointer)
+                .into()
         };
         mouse_area(face).on_enter(Msg::Hover(i, true)).on_exit(Msg::Hover(i, false)).into()
     }
@@ -468,7 +553,11 @@ impl Sidebar {
     /// git pull brought appears. A click opens one in the viewer. `below`: under the chats' docs.
     fn project_view<'a>(&'a self, ctx: &Ctx<'_>, files: &[(usize, &str)], below: bool) -> Element<'a, Msg> {
         let folder = ctx.project.and_then(|(r, _)| r.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let head = container(item_meta(format!("In the project · {folder}"))).padding(Padding { top: if below { 12.0 } else { 0.0 }, bottom: 4.0, ..Padding::ZERO });
+        let head = container(item_meta(format!("In the project · {folder}"))).padding(Padding {
+            top: if below { 12.0 } else { 0.0 },
+            bottom: 4.0,
+            ..Padding::ZERO
+        });
         let mut list = column![side(head)];
         let cols = self.text_cols().saturating_sub(5);
         for &(k, rel) in files {
@@ -479,7 +568,9 @@ impl Sidebar {
             let room = cols.saturating_sub(((dir.chars().count() as f32 * 6.0 + 8.0) / ITEM_ADVANCE).ceil() as usize);
             let line = row![
                 icons::icon(Icon::Page, 14.0, p().muted),
-                container(label(ellipsize_start(name, room)).size(11.5).font(FONT).color(p().text).wrapping(text::Wrapping::None)).width(Length::Fill).clip(true),
+                container(label(ellipsize_start(name, room)).size(11.5).font(FONT).color(p().text).wrapping(text::Wrapping::None))
+                    .width(Length::Fill)
+                    .clip(true),
                 label(dir).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().dim).wrapping(text::Wrapping::None),
             ]
             .spacing(8)
@@ -503,9 +594,12 @@ impl Sidebar {
         let hovered = self.hover == Some(i);
         let size = if details { (56.0, 42.0) } else { (22.0, 22.0) };
         let picture: Element<'a, Msg> = match (&a.kind, ctx.thumbs.get(&thumb_key(&a.source))) {
-            (AssetKind::Image, Some(img)) => {
-                container(iced::widget::image(img.clone()).content_fit(iced::ContentFit::Cover).width(size.0).height(size.1).border_radius(3.0)).style(|_| bordered(p().element, p().border_hi, 4.0)).padding(1).into()
-            }
+            (AssetKind::Image, Some(img)) => container(
+                iced::widget::image(img.clone()).content_fit(iced::ContentFit::Cover).width(size.0).height(size.1).border_radius(3.0),
+            )
+            .style(|_| bordered(p().element, p().border_hi, 4.0))
+            .padding(1)
+            .into(),
             (kind, _) => {
                 let ic = match kind {
                     AssetKind::Link => Icon::Link,
@@ -535,8 +629,20 @@ impl Sidebar {
             .align_y(Alignment::Center)
             .into()
         } else if let Some(sv) = saving {
-            let input = text_input("file name", &sv.name).id(ASSET_NAME_ID).on_input(|n| Msg::Assets(AssetMsg::SaveName(n))).on_submit(wrap(AssetMsg::SaveGo)).size(11.5).font(FONT).padding(3).style(input_style);
-            let mut c = column![row![input, small_button("Save", wrap(AssetMsg::SaveGo)), small_button("Cancel", wrap(AssetMsg::SaveCancel))].spacing(3).align_y(Alignment::Center)].spacing(2);
+            let input = text_input("file name", &sv.name)
+                .id(ASSET_NAME_ID)
+                .on_input(|n| Msg::Assets(AssetMsg::SaveName(n)))
+                .on_submit(wrap(AssetMsg::SaveGo))
+                .size(11.5)
+                .font(FONT)
+                .padding(3)
+                .style(input_style);
+            let mut c = column![
+                row![input, small_button("Save", wrap(AssetMsg::SaveGo)), small_button("Cancel", wrap(AssetMsg::SaveCancel))]
+                    .spacing(3)
+                    .align_y(Alignment::Center)
+            ]
+            .spacing(2);
             if let Some(e) = &sv.error {
                 c = c.push(label(e.clone()).size(10.5).color(p().err));
             }
@@ -554,7 +660,14 @@ impl Sidebar {
                 facts.push(bytes(b));
             }
             let first = [from.as_str(), a.tab.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-            let mut c = column![label(ellipsize_end(&name, cols)).size(12).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(name_color).wrapping(text::Wrapping::None)].spacing(1);
+            let mut c = column![
+                label(ellipsize_end(&name, cols))
+                    .size(12)
+                    .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                    .color(name_color)
+                    .wrapping(text::Wrapping::None)
+            ]
+            .spacing(1);
             if !first.is_empty() {
                 c = c.push(item_meta(ellipsize_end(&first, cols + 4)));
             }
@@ -562,13 +675,23 @@ impl Sidebar {
                 c = c.push(item_meta(facts.join(" · ")));
             }
             if let Some(path) = asset_file(&a.source).filter(|_| a.kind != AssetKind::Link && !matches!(a.source, Source::Image(_))) {
-                c = c.push(label(ellipsize_start(&tilde(&path), cols + 4)).size(10.5).font(FONT).color(p().dim).wrapping(text::Wrapping::None));
+                c = c.push(
+                    label(ellipsize_start(&tilde(&path), cols + 4)).size(10.5).font(FONT).color(p().dim).wrapping(text::Wrapping::None),
+                );
             }
             c.into()
         } else {
             let room = cols.saturating_sub(((from.chars().count() as f32 * 6.0 + 8.0) / ITEM_ADVANCE).ceil() as usize);
             row![
-                container(label(if a.kind == AssetKind::File { ellipsize_start(&name, room) } else { ellipsize_end(&name, room) }).size(11.5).font(FONT).color(name_color).wrapping(text::Wrapping::None)).width(Length::Fill).clip(true),
+                container(
+                    label(if a.kind == AssetKind::File { ellipsize_start(&name, room) } else { ellipsize_end(&name, room) })
+                        .size(11.5)
+                        .font(FONT)
+                        .color(name_color)
+                        .wrapping(text::Wrapping::None)
+                )
+                .width(Length::Fill)
+                .clip(true),
                 label(from).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().dim).wrapping(text::Wrapping::None),
             ]
             .spacing(8)
@@ -580,21 +703,37 @@ impl Sidebar {
             let (ic, c) = if ticked { (Icon::Ticked, p().mark) } else { (Icon::Box, p().muted) };
             lead = lead.push(icons::icon(ic, 14.0, c));
         }
-        let face = row![lead.push(picture), container(text_part).width(Length::Fill)].spacing(8).align_y(if details { Alignment::Start } else { Alignment::Center });
+        let face = row![lead.push(picture), container(text_part).width(Length::Fill)].spacing(8).align_y(if details {
+            Alignment::Start
+        } else {
+            Alignment::Center
+        });
         let busy = self.deleting == Some(i) || saving.is_some();
         let face: Element<'a, Msg> = if busy {
             container(face).padding([5, 0]).width(Length::Fill).into()
         } else {
-            mouse_area(container(face).padding([5, 0]).width(Length::Fill)).on_press(wrap(AssetMsg::Press(i))).on_release(wrap(AssetMsg::Release(i))).interaction(mouse::Interaction::Pointer).into()
+            mouse_area(container(face).padding([5, 0]).width(Length::Fill))
+                .on_press(wrap(AssetMsg::Press(i)))
+                .on_release(wrap(AssetMsg::Release(i)))
+                .interaction(mouse::Interaction::Pointer)
+                .into()
         };
         let mut layers = iced::widget::Stack::new().push(face);
         if hovered && !busy && !self.selecting {
             let act = if a.kind == AssetKind::Link { chip("Copy", wrap(AssetMsg::Copy(i))) } else { chip("Save", wrap(AssetMsg::Save(i))) };
             if details {
-                layers = layers.push(container(remove_box(wrap(AssetMsg::Remove(i)))).align_right(Length::Fill).padding(Padding { top: 5.0, ..Padding::ZERO }));
-                layers = layers.push(container(act).align_right(Length::Fill).align_bottom(Length::Fill).padding(Padding { bottom: 5.0, ..Padding::ZERO }));
+                layers = layers.push(
+                    container(remove_box(wrap(AssetMsg::Remove(i))))
+                        .align_right(Length::Fill)
+                        .padding(Padding { top: 5.0, ..Padding::ZERO }),
+                );
+                layers = layers.push(
+                    container(act).align_right(Length::Fill).align_bottom(Length::Fill).padding(Padding { bottom: 5.0, ..Padding::ZERO }),
+                );
             } else {
-                let both = container(row![act, remove_box(wrap(AssetMsg::Remove(i)))].spacing(4).align_y(Alignment::Center)).padding(Padding { left: 6.0, ..Padding::ZERO }).style(|_| fill(bar_bg()));
+                let both = container(row![act, remove_box(wrap(AssetMsg::Remove(i)))].spacing(4).align_y(Alignment::Center))
+                    .padding(Padding { left: 6.0, ..Padding::ZERO })
+                    .style(|_| fill(bar_bg()));
                 layers = layers.push(container(both).align_right(Length::Fill).center_y(Length::Fill));
             }
         }
@@ -610,11 +749,15 @@ impl Sidebar {
 fn open_asset(ctx: &Ctx<'_>, i: usize) -> Effect {
     let cwd = ctx.tab.map_or(Path::new("/"), |t| t.cwd);
     match Asset::from_value(ctx.assets.get(i).unwrap_or(&Value::Null)) {
-        Some(Asset { source: Source::Path(p), kind, name, origin, .. }) if (kind == AssetKind::Image && Sidebar::image_file(&p)) || crate::annotate::is_marks_file(&p) => {
+        Some(Asset { source: Source::Path(p), kind, name, origin, .. })
+            if (kind == AssetKind::Image && Sidebar::image_file(&p)) || crate::annotate::is_marks_file(&p) =>
+        {
             let name = if name.is_empty() { p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()) } else { name };
             Effect::Annotate { path: Some(cwd.join(&p)), image: None, name, tab: origin.tab_id }
         }
-        Some(Asset { source: Source::Image(id), name, origin, .. }) => Effect::Annotate { path: None, image: Some(id), name, tab: origin.tab_id },
+        Some(Asset { source: Source::Image(id), name, origin, .. }) => {
+            Effect::Annotate { path: None, image: Some(id), name, tab: origin.tab_id }
+        }
         Some(Asset { source: Source::Url(u), .. }) => Effect::Open(open::Action::Url(u)),
         Some(Asset { source: Source::Path(p), .. }) => match open::path_action(&p.to_string_lossy(), cwd) {
             open::Action::Refused(why) => Effect::Toast { title: "Can't open it".into(), body: why },
@@ -700,7 +843,12 @@ fn civil(z: i64) -> (i64, u32, u32) {
 
 /// While files are dragged over the window: the panel says it takes them.
 fn drop_zone<'a>() -> Element<'a, Msg> {
-    let inner = column![icons::icon(Icon::Drop, 28.0, p().mark), label("Drop here to add to Assets").size(12.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong)].spacing(8).align_x(Alignment::Center);
+    let inner = column![
+        icons::icon(Icon::Drop, 28.0, p().mark),
+        label("Drop here to add to Assets").size(12.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong)
+    ]
+    .spacing(8)
+    .align_x(Alignment::Center);
     let zone = container(inner).center_x(Length::Fill).center_y(Length::Fill).style(|_| container::Style {
         background: Some(Background::Color(Color { a: 0.9, ..p().panel })),
         border: Border { color: p().mark, width: 2.0, radius: shape().surface.into() },
@@ -714,7 +862,11 @@ fn remove_box<'a>(on: Msg) -> Element<'a, Msg> {
     let tip_text = "Remove from Assets";
     tip(
         button(icons::icon(Icon::Cross, 12.0, Color::WHITE)).padding(2).on_press(on).style(|_, st| button::Style {
-            background: Some(Background::Color(if st == button::Status::Hovered { Color::from_rgb8(0xe8, 0x4f, 0x4f) } else { Color::from_rgb8(0xd0, 0x3b, 0x3b) })),
+            background: Some(Background::Color(if st == button::Status::Hovered {
+                Color::from_rgb8(0xe8, 0x4f, 0x4f)
+            } else {
+                Color::from_rgb8(0xd0, 0x3b, 0x3b)
+            })),
             border: Border { radius: 4.0.into(), ..Border::default() },
             ..Default::default()
         }),
@@ -724,30 +876,44 @@ fn remove_box<'a>(on: Msg) -> Element<'a, Msg> {
 
 /// A small raised button on an item (Save, Copy).
 fn chip<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
-    button(label(s).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT })).padding([1, 7]).on_press(on).style(|_, st| button::Style {
-        background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
-        text_color: p().strong,
-        border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
-        ..Default::default()
-    })
-    .into()
+    button(label(s).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }))
+        .padding([1, 7])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
+            text_color: p().strong,
+            border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+            ..Default::default()
+        })
+        .into()
 }
 
 /// A confirming button in red text (Remove).
 fn danger_button<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
-    button(label(s).size(10.5).font(Font { weight: Weight::Bold, ..UI_FONT })).padding([1, 7]).on_press(on).style(|_, st| button::Style {
-        background: Some(Background::Color(if st == button::Status::Hovered { Color::from_rgb8(0xe8, 0x4f, 0x4f) } else { Color::from_rgb8(0xd0, 0x3b, 0x3b) })),
-        text_color: Color::WHITE,
-        border: Border { radius: shape().control.into(), ..Border::default() },
-        ..Default::default()
-    })
-    .into()
+    button(label(s).size(10.5).font(Font { weight: Weight::Bold, ..UI_FONT }))
+        .padding([1, 7])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered {
+                Color::from_rgb8(0xe8, 0x4f, 0x4f)
+            } else {
+                Color::from_rgb8(0xd0, 0x3b, 0x3b)
+            })),
+            text_color: Color::WHITE,
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..Default::default()
+        })
+        .into()
 }
 
 /// A segment of the Images · Docs · Links switch.
 fn seg_style(cur: bool, st: button::Status) -> button::Style {
     if cur {
-        button::Style { text_color: p().strong, border: Border { radius: shape().control.into(), ..Border::default() }, ..bare(p().element) }
+        button::Style {
+            text_color: p().strong,
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..bare(p().element)
+        }
     } else {
         flat(p().panel, st)
     }
@@ -762,7 +928,10 @@ mod tests {
         assert_eq!(civil(0), (1970, 1, 1));
         assert_eq!(civil(20_423), (2025, 12, 1));
         assert_eq!(civil(-1), (1969, 12, 31));
-        assert_eq!((bytes(999), bytes(245_000), bytes(1_250_000), bytes(42_000_000)), ("999 B".into(), "245 KB".into(), "1.2 MB".into(), "42 MB".into()));
+        assert_eq!(
+            (bytes(999), bytes(245_000), bytes(1_250_000), bytes(42_000_000)),
+            ("999 B".into(), "245 KB".into(), "1.2 MB".into(), "42 MB".into())
+        );
         let link = Asset::link("https://www.docs.rs/iced/latest/".into(), "from Claude");
         assert_eq!(display_name(&link), "docs.rs/iced/latest");
     }

@@ -17,9 +17,8 @@ pub fn dir(data: &Path) -> PathBuf {
 const IMAGES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "tif", "tiff", "ico", "heic", "avif"];
 const VIDEO: &[&str] = &["mp4", "mov", "mkv", "webm", "avi", "m4v"];
 const AUDIO: &[&str] = &["mp3", "wav", "flac", "ogg", "oga", "m4a", "aac", "opus"];
-const DOCS: &[&str] = &[
-    "pdf", "md", "markdown", "txt", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "epub",
-];
+const DOCS: &[&str] =
+    &["pdf", "md", "markdown", "txt", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "epub"];
 
 fn ext(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
@@ -56,7 +55,15 @@ pub fn import(src: &Path, assets_dir: &Path) -> io::Result<Asset> {
         match copy_new(src, &dest, 0o600) {
             Ok(()) => {
                 let extra = [("original".to_owned(), Value::from(src.to_string_lossy().into_owned()))].into_iter().collect();
-                return Ok(Asset { source: Source::Path(dest), kind: kind(src), name, tab: String::new(), origin: Origin::default(), time: 0, extra });
+                return Ok(Asset {
+                    source: Source::Path(dest),
+                    kind: kind(src),
+                    name,
+                    tab: String::new(),
+                    origin: Origin::default(),
+                    time: 0,
+                    extra,
+                });
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
@@ -84,8 +91,21 @@ pub fn to_project(src: &Path, own: bool, dest: &Path) -> io::Result<()> {
 const DOC_TEXT: &[&str] = &["md", "markdown", "mdx", "txt", "text", "rst", "adoc", "asciidoc", "org"];
 /// Docs by name with no extension (lower case).
 const DOC_NAMES: &[&str] = &[
-    "readme", "license", "licence", "copying", "changelog", "changes", "history", "todo", "notes", "authors",
-    "contributors", "contributing", "notice", "roadmap", "security",
+    "readme",
+    "license",
+    "licence",
+    "copying",
+    "changelog",
+    "changes",
+    "history",
+    "todo",
+    "notes",
+    "authors",
+    "contributors",
+    "contributing",
+    "notice",
+    "roadmap",
+    "security",
 ];
 /// The project folders whose docs are listed, besides the root.
 const DOC_DIRS: &[&str] = &["docs", "doc"];
@@ -181,7 +201,17 @@ mod tests {
         assert!(!is_doc("main.rs") && !is_doc("Cargo.toml") && !is_doc(".md") && !is_doc("Makefile"));
         let d = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/test-tmp/docs-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
-        for f in ["TODO.md", "README", "notes.txt", "main.rs", "docs/guide.md", "docs/deep/more.md", "src/inner.md", "node_modules/x.md", "docs/node_modules/y.md"] {
+        for f in [
+            "TODO.md",
+            "README",
+            "notes.txt",
+            "main.rs",
+            "docs/guide.md",
+            "docs/deep/more.md",
+            "src/inner.md",
+            "node_modules/x.md",
+            "docs/node_modules/y.md",
+        ] {
             fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
             fs::write(d.join(f), "x").unwrap();
         }

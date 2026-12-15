@@ -100,7 +100,18 @@ fn main() {
                     let shown: Vec<String> = runs
                         .iter()
                         .filter(|r| !r.text.trim().is_empty())
-                        .map(|r| format!("[{} {:02x}{:02x}{:02x}{}{}] {}", r.col, r.fg.r, r.fg.g, r.fg.b, if r.bold { " b" } else { "" }, if r.dim { " dim" } else { "" }, r.text))
+                        .map(|r| {
+                            format!(
+                                "[{} {:02x}{:02x}{:02x}{}{}] {}",
+                                r.col,
+                                r.fg.r,
+                                r.fg.g,
+                                r.fg.b,
+                                if r.bold { " b" } else { "" },
+                                if r.dim { " dim" } else { "" },
+                                r.text
+                            )
+                        })
                         .collect();
                     if !shown.is_empty() {
                         println!("{i:2}: {}", shown.join(" "));

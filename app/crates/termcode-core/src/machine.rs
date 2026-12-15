@@ -92,7 +92,10 @@ enum Ask {
     Settings(Option<String>),
     Context,
     Usage,
-    Rewind { uuid: String, dry_run: bool },
+    Rewind {
+        uuid: String,
+        dry_run: bool,
+    },
 }
 
 /// One entry of `initialize`'s model list.
@@ -119,7 +122,10 @@ pub fn models(init: &serde_json::Value) -> Vec<Model> {
             let value = m.get("value")?.as_str()?.to_owned();
             let id = Some(s(m, "resolvedModel")).filter(|v| !v.is_empty()).unwrap_or_else(|| value.clone());
             let efforts = if m.get("supportsEffort").and_then(|v| v.as_bool()).unwrap_or(false) {
-                m.get("supportedEffortLevels").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_owned)).collect()).unwrap_or_default()
+                m.get("supportedEffortLevels")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_owned)).collect())
+                    .unwrap_or_default()
             } else {
                 Vec::new()
             };
@@ -170,9 +176,7 @@ impl Chat {
                     Ok(None) => {}
                     Err(e) => {
                         let raw: Option<Value> = serde_json::from_str(&line).ok();
-                        let id = raw
-                            .filter(|v| v["type"] == "control_request")
-                            .and_then(|v| v["request_id"].as_str().map(str::to_owned));
+                        let id = raw.filter(|v| v["type"] == "control_request").and_then(|v| v["request_id"].as_str().map(str::to_owned));
                         notify(Output::Line(Err(e)));
                         if let Some(id) = id {
                             notify(Output::Unreadable(id));
@@ -233,7 +237,8 @@ impl Chat {
                     if self.init.as_deref() == Some(r.request_id.as_str()) {
                         self.init = None;
                         self.models = r.response.as_ref().map(models).unwrap_or_default();
-                        self.version = r.response.as_ref().and_then(|v| v.get("claude_code_version")).and_then(Value::as_str).map(str::to_owned);
+                        self.version =
+                            r.response.as_ref().and_then(|v| v.get("claude_code_version")).and_then(Value::as_str).map(str::to_owned);
                         self.init_response = r.response.clone();
                         let _ = self.ask(Ask::Settings(None));
                         let _ = self.ask(Ask::Context);
@@ -509,7 +514,10 @@ mod tests {
         let (mut chat, rx) = fake(&["--session-id", "abc"]);
         until(&mut chat, &rx, Chat::ready);
         let haiku = chat.models.iter().find(|m| m.value == "haiku").expect("models from initialize");
-        assert_eq!((haiku.id.as_str(), haiku.name.as_str(), haiku.efforts.len(), haiku.auto_mode), ("claude-haiku-5-5", "Haiku 5.5", 5, true));
+        assert_eq!(
+            (haiku.id.as_str(), haiku.name.as_str(), haiku.efforts.len(), haiku.auto_mode),
+            ("claude-haiku-5-5", "Haiku 5.5", 5, true)
+        );
         chat.prompt("Read note.txt").unwrap();
         assert!(matches!(&chat.conv.items[0], Item::User { text, .. } if text == "Read note.txt"), "our prompt shows at once");
         until(&mut chat, &rx, |c| c.conv.pending());
@@ -547,7 +555,11 @@ mod tests {
     fn settings_apply_once_claude_agrees() {
         let (mut chat, rx) = fake(&[]);
         until(&mut chat, &rx, |c| c.effort.is_some());
-        assert_eq!((chat.conv.model.as_deref(), chat.effort.as_deref()), (Some("claude-haiku-5-5"), Some("medium")), "read after initialize");
+        assert_eq!(
+            (chat.conv.model.as_deref(), chat.effort.as_deref()),
+            (Some("claude-haiku-5-5"), Some("medium")),
+            "read after initialize"
+        );
         until(&mut chat, &rx, |c| c.context.is_some());
         assert_eq!(chat.context.as_ref().unwrap()["totalTokens"], 48200, "context usage asked for after initialize");
         assert_eq!(chat.version.as_deref(), Some("2.1.325"), "version from initialize");
@@ -593,7 +605,10 @@ mod tests {
         let dry = chat.rewinds.remove(0);
         assert_eq!((dry.uuid.as_str(), dry.dry_run), ("u-1", true));
         let files = dry.result.unwrap();
-        assert_eq!((files.can_rewind, files.files.as_slice(), files.insertions, files.deletions), (true, &["/w/a.txt".to_owned()][..], 2, 1));
+        assert_eq!(
+            (files.can_rewind, files.files.as_slice(), files.insertions, files.deletions),
+            (true, &["/w/a.txt".to_owned()][..], 2, 1)
+        );
         chat.rewind_files("u-1", false).unwrap();
         until(&mut chat, &rx, |c| !c.rewinds.is_empty());
         assert_eq!(chat.rewinds[0].result.as_ref().map(|r| (r.can_rewind, r.skipped)), Ok((true, 0)));
@@ -622,7 +637,11 @@ mod tests {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         // The fake takes its replay from the environment; a wrapper script sets it for this test only.
         let wrapper = dir.join("claude");
-        std::fs::write(&wrapper, format!("#!/bin/sh\nFAKE_CLAUDE_REPLAY='{}' exec '{}/fake_claude.sh' \"$@\"\n", replay.display(), fixtures.display())).unwrap();
+        std::fs::write(
+            &wrapper,
+            format!("#!/bin/sh\nFAKE_CLAUDE_REPLAY='{}' exec '{}/fake_claude.sh' \"$@\"\n", replay.display(), fixtures.display()),
+        )
+        .unwrap();
         std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let launch = Launch { program: Some(wrapper.display().to_string()), args: vec![], cwd: dir.clone(), ..Default::default() };
         let (tx, rx) = mpsc::channel();
@@ -661,7 +680,10 @@ mod tests {
         // stdin closed: the fake exits on its own, well before the kill.
         while let Ok(o) = rx.recv_timeout(Duration::from_secs(3)) {
             if let Output::Exited(_) = o {
-                assert!(!Path::new(&format!("/proc/{pid}")).exists() || std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| s.contains(") Z ")));
+                assert!(
+                    !Path::new(&format!("/proc/{pid}")).exists()
+                        || std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| s.contains(") Z "))
+                );
                 return;
             }
         }

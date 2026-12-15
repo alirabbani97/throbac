@@ -71,19 +71,33 @@ pub fn encode_key(key: &str, mods: Mods, app_cursor: bool, kitty: u8) -> Option<
         }
         .into_bytes()
     };
-    let tilde = |n: u8| -> Vec<u8> {
-        if m == 1 { format!("\x1b[{n}~") } else { format!("\x1b[{n};{m}~") }.into_bytes()
-    };
-    let ss3_f = |c: char| -> Vec<u8> {
-        if m == 1 { format!("\x1bO{c}") } else { format!("\x1b[1;{m}{c}") }.into_bytes()
-    };
+    let tilde = |n: u8| -> Vec<u8> { if m == 1 { format!("\x1b[{n}~") } else { format!("\x1b[{n};{m}~") }.into_bytes() };
+    let ss3_f = |c: char| -> Vec<u8> { if m == 1 { format!("\x1bO{c}") } else { format!("\x1b[1;{m}{c}") }.into_bytes() };
 
     Some(match key {
         // Shift+Enter → ESC CR, which Claude Code (and readline) treat as "insert newline".
-        "enter" => if mods.shift || mods.alt { b"\x1b\r".to_vec() } else { b"\r".to_vec() },
-        "tab" => if mods.shift { b"\x1b[Z".to_vec() } else { esc("\t") },
+        "enter" => {
+            if mods.shift || mods.alt {
+                b"\x1b\r".to_vec()
+            } else {
+                b"\r".to_vec()
+            }
+        }
+        "tab" => {
+            if mods.shift {
+                b"\x1b[Z".to_vec()
+            } else {
+                esc("\t")
+            }
+        }
         // Ctrl+Backspace = Alt+Backspace (ESC DEL): backward-kill-word in readline, zsh, fish, Claude Code.
-        "backspace" => if mods.ctrl || mods.alt { b"\x1b\x7f".to_vec() } else { b"\x7f".to_vec() },
+        "backspace" => {
+            if mods.ctrl || mods.alt {
+                b"\x1b\x7f".to_vec()
+            } else {
+                b"\x7f".to_vec()
+            }
+        }
         "escape" => esc("\x1b"),
         "up" => letter('A'),
         "down" => letter('B'),
@@ -156,12 +170,15 @@ fn encode_kitty_event(key: &str, mods: Mods, all_keys: bool, event: KeyEvent) ->
     let e = event as u8;
     // CSI code ; mods end, dropping a default code of 1 and default mods.
     let csi = |code: u32, end: char| -> Option<Vec<u8>> {
-        Some(match (code, m, e) {
-            (_, _, 2 | 3) => format!("\x1b[{code};{m}:{e}{end}"),
-            (1, 1, _) => format!("\x1b[{end}"),
-            (_, 1, _) => format!("\x1b[{code}{end}"),
-            _ => format!("\x1b[{code};{m}{end}"),
-        }.into_bytes())
+        Some(
+            match (code, m, e) {
+                (_, _, 2 | 3) => format!("\x1b[{code};{m}:{e}{end}"),
+                (1, 1, _) => format!("\x1b[{end}"),
+                (_, 1, _) => format!("\x1b[{code}{end}"),
+                _ => format!("\x1b[{code};{m}{end}"),
+            }
+            .into_bytes(),
+        )
     };
     let release = event == KeyEvent::Release;
     if release && !all_keys && matches!(key, "enter" | "tab" | "backspace") {

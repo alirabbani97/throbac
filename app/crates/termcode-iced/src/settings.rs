@@ -10,11 +10,16 @@
 use std::path::{Path, PathBuf};
 
 use iced::font::Weight;
-use iced::widget::{Space, button, checkbox, column, container, mouse_area, opaque, pick_list, row, scrollable, text, text_editor, text_input};
+use iced::widget::{
+    Space, button, checkbox, column, container, mouse_area, opaque, pick_list, row, scrollable, text, text_editor, text_input,
+};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding};
 use termcode_chat::aliases::{self, Alias};
 use termcode_chat::open::{self, Editor};
-use termcode_chat::settings::{self as config, Appearance, Clock, EVERY, GUARD_FREE, GUARD_SPIKE_GB, GUARD_SPIKE_SECS, GUARD_TAB, GUARD_THROBAC, NativeLine, SLEEP_AFTER, STOP_AFTER, StartMode, VoiceStart};
+use termcode_chat::settings::{
+    self as config, Appearance, Clock, EVERY, GUARD_FREE, GUARD_SPIKE_GB, GUARD_SPIKE_SECS, GUARD_TAB, GUARD_THROBAC, NativeLine,
+    SLEEP_AFTER, STOP_AFTER, StartMode, VoiceStart,
+};
 use termcode_chat::statusline::{self, Widget};
 use termcode_chat::tones::{Event, Tone};
 
@@ -177,7 +182,10 @@ pub enum Cleanup {
     #[default]
     Idle,
     Counting,
-    Ask { count: usize, bytes: u64 },
+    Ask {
+        count: usize,
+        bytes: u64,
+    },
     Running,
 }
 
@@ -295,7 +303,10 @@ pub enum Effect {
     StatusLine(statusline::Config),
     /// The aliases, already written to aliases.toml.
     Aliases(Vec<Alias>),
-    Toast { title: String, body: String },
+    Toast {
+        title: String,
+        body: String,
+    },
     /// Focus `TRY_ID`.
     FocusTry,
     /// Close Settings and open the update menu (Message::UpdateMenu) / restart (RestartApp).
@@ -394,7 +405,16 @@ impl std::fmt::Display for Secs {
 
 impl Settings {
     pub fn new(view: View, paths: Paths) -> Settings {
-        let mut s = Settings { view: View::Main, paths, source: text_editor::Content::new(), try_input: String::new(), save_menu: false, error: None, auto_editor: auto_editor(), profile_for: None };
+        let mut s = Settings {
+            view: View::Main,
+            paths,
+            source: text_editor::Content::new(),
+            try_input: String::new(),
+            save_menu: false,
+            error: None,
+            auto_editor: auto_editor(),
+            profile_for: None,
+        };
         s.show(view);
         s
     }
@@ -524,7 +544,8 @@ impl Settings {
         }
         // A config or status line change: write it, then hand it over.
         if sl != *ctx.statusline {
-            self.error = self.paths.statusline.as_deref().and_then(|p| sl.save(p).err().map(|e| format!("Couldn't save {}: {e}", p.display())));
+            self.error =
+                self.paths.statusline.as_deref().and_then(|p| sl.save(p).err().map(|e| format!("Couldn't save {}: {e}", p.display())));
             return Effect::StatusLine(sl);
         }
         if c != *ctx.config {
@@ -544,8 +565,14 @@ impl Settings {
             View::Limits => (tilde(&self.paths.config, "config.toml"), limits(ctx)),
             View::Memory => (tilde(&self.paths.config, "config.toml"), memory_guard(ctx)),
             View::Profiles => (String::new(), profiles(ctx, self.profile_for)),
-            View::StatusLine => (format!("{} · built-in ccstatusline", tilde(&self.paths.statusline, "statusline.toml")), section(View::StatusLine, container(status_view(ctx)).padding([12, 0]).into())),
-            View::Aliases => (format!("{} · reloads on save", tilde(&self.paths.aliases, "aliases.toml")), section(View::Aliases, container(self.aliases_view(ctx)).padding([12, 0]).into())),
+            View::StatusLine => (
+                format!("{} · built-in ccstatusline", tilde(&self.paths.statusline, "statusline.toml")),
+                section(View::StatusLine, container(status_view(ctx)).padding([12, 0]).into()),
+            ),
+            View::Aliases => (
+                format!("{} · reloads on save", tilde(&self.paths.aliases, "aliases.toml")),
+                section(View::Aliases, container(self.aliases_view(ctx)).padding([12, 0]).into()),
+            ),
             View::About => (String::new(), about(ctx)),
         };
         let body = match &self.error {
@@ -558,20 +585,19 @@ impl Settings {
     fn aliases_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
         let src = self.source.text();
         let (list, errs) = aliases::parse(&src);
-        let editor = text_editor(&self.source)
-            .on_action(Msg::Edit)
-            .font(FONT)
-            .size(12.5)
-            .line_height(1.6)
-            .height(340)
-            .padding(10)
-            .style(|_, status| text_editor::Style {
+        let editor = text_editor(&self.source).on_action(Msg::Edit).font(FONT).size(12.5).line_height(1.6).height(340).padding(10).style(
+            |_, status| text_editor::Style {
                 background: Background::Color(p().input),
-                border: Border { color: if matches!(status, text_editor::Status::Focused { .. }) { p().mark } else { p().border_hi }, width: 1.0, radius: shape().control.into() },
+                border: Border {
+                    color: if matches!(status, text_editor::Status::Focused { .. }) { p().mark } else { p().border_hi },
+                    width: 1.0,
+                    radius: shape().control.into(),
+                },
                 placeholder: p().dim,
                 value: p().text,
                 selection: p().selection[0],
-            });
+            },
+        );
         let mut save = row![cta("Save", Msg::Save), cta("▾", Msg::SaveMenu)].spacing(1);
         if self.save_menu {
             save = save.push(menu_row("Reset to defaults", Msg::ResetAliases));
@@ -582,7 +608,8 @@ impl Settings {
         }
         // Try it: what typing an alias would send, with aliases.rs's warnings.
         let models: Vec<(&str, &str)> = ctx.models.iter().map(|(i, n)| (i.as_str(), n.as_str())).collect();
-        let try_box = text_input("/sonnet xhigh", &self.try_input).id(TRY_ID).on_input(Msg::Try).font(FONT).size(12).padding([5, 8]).style(field);
+        let try_box =
+            text_input("/sonnet xhigh", &self.try_input).id(TRY_ID).on_input(Msg::Try).font(FONT).size(12).padding([5, 8]).style(field);
         let mut tried = column![row![lbl("Try it"), try_box].spacing(10).align_y(Alignment::Center)].spacing(4);
         match aliases::preview(&list, self.try_input.trim(), &EFFORTS, &models) {
             Some(preview) => {
@@ -598,7 +625,8 @@ impl Settings {
         }
         left = left.push(tried);
 
-        let mut table = column![row![th("Type").width(Length::FillPortion(2)), th("Sends to Claude").width(Length::FillPortion(3))].padding([5, 6])];
+        let mut table =
+            column![row![th("Type").width(Length::FillPortion(2)), th("Sends to Claude").width(Length::FillPortion(3))].padding([5, 6])];
         for a in &list {
             let arg = a.run.iter().any(|r| r.contains('$'));
             let mut name = row![mono(format!("/{}", a.name), p().text)];
@@ -607,7 +635,8 @@ impl Settings {
             }
             let sends = column(a.run.iter().map(|r| mono(r.clone(), p().text).into()));
             table = table.push(hrule());
-            table = table.push(row![container(name).width(Length::FillPortion(2)), container(sends).width(Length::FillPortion(3))].padding([5, 6]));
+            table = table
+                .push(row![container(name).width(Length::FillPortion(2)), container(sends).width(Length::FillPortion(3))].padding([5, 6]));
         }
         let right = column![lbl("Parsed"), table].spacing(8);
         row![container(left).width(Length::FillPortion(13)), container(right).width(Length::FillPortion(10))].spacing(20).into()
@@ -635,7 +664,11 @@ fn auto_editor() -> Option<Editor> {
 
 /// General: appearance, time format, zoom, the editor, updates, the image store.
 fn general<'a>(ctx: &Ctx<'_>, auto: Option<Editor>) -> Element<'a, Msg> {
-    let mut looks = vec!["Click a picture to switch".to_owned(), "throbac: black and white".to_owned(), "Warm Light / Warm Dark: soft, warm colours".to_owned()];
+    let mut looks = vec![
+        "Click a picture to switch".to_owned(),
+        "throbac: black and white".to_owned(),
+        "Warm Light / Warm Dark: soft, warm colours".to_owned(),
+    ];
     if !cfg!(windows) {
         looks.push("Match system: follows your desktop's light or dark style".to_owned());
     }
@@ -660,11 +693,16 @@ fn general<'a>(ctx: &Ctx<'_>, auto: Option<Editor>) -> Element<'a, Msg> {
         .into(),
         None,
     );
-    let choices: Vec<EditorChoice> = std::iter::once(EditorChoice(None, auto)).chain(Editor::ALL.map(|e| EditorChoice(Some(e), None))).collect();
+    let choices: Vec<EditorChoice> =
+        std::iter::once(EditorChoice(None, auto)).chain(Editor::ALL.map(|e| EditorChoice(Some(e), None))).collect();
     let current = choices.iter().find(|c| c.0 == ctx.config.editor).cloned();
     let editor = setting_row(
         "Open in editor",
-        vec!["Used by the file peek's \"Open in …\" button and the viewer's ▾ menu".into(), "Auto: the first of VS Code, Zed or Neovim found".into(), "Neovim opens in a new shell tab".into()],
+        vec![
+            "Used by the file peek's \"Open in …\" button and the viewer's ▾ menu".into(),
+            "Auto: the first of VS Code, Zed or Neovim found".into(),
+            "Neovim opens in a new shell tab".into(),
+        ],
         select(choices, current, Msg::Editor),
         None,
     );
@@ -683,7 +721,11 @@ fn theme_cards<'a>(current: Appearance) -> Element<'a, Msg> {
             Appearance::ClaudeDark => mini(Theme::ClaudeDark, THUMB_W),
             Appearance::System => row![mini(Theme::ClaudeLight, THUMB_W / 2.0), mini(Theme::ClaudeDark, THUMB_W / 2.0)].into(),
         };
-        let label = text(a.title()).size(11.5).font(if on { Font { weight: Weight::Semibold, ..UI_FONT } } else { UI_FONT }).color(if on { p().strong } else { p().muted }).wrapping(text::Wrapping::None);
+        let label = text(a.title())
+            .size(11.5)
+            .font(if on { Font { weight: Weight::Semibold, ..UI_FONT } } else { UI_FONT })
+            .color(if on { p().strong } else { p().muted })
+            .wrapping(text::Wrapping::None);
         button(column![pic, label].spacing(5).align_x(Alignment::Center))
             .padding(4)
             .on_press(Msg::Theme(a))
@@ -719,17 +761,39 @@ const THUMB_W: f32 = 64.0;
 fn mini<'a>(t: crate::theme::Theme, w: f32) -> Element<'a, Msg> {
     let pal = crate::theme::palette(t);
     let round = crate::theme::shape_of(t).control / 2.0;
-    let bar = move |c: Color, len: f32, h: f32| container(Space::new()).width(len).height(h).style(move |_| container::Style { background: Some(Background::Color(c)), border: Border { radius: round.min(h / 2.0).into(), ..Border::default() }, ..Default::default() });
-    let side = container(column![bar(pal.muted, w * 0.16, 2.0), bar(pal.dim, w * 0.12, 2.0), bar(pal.dim, w * 0.14, 2.0)].spacing(4).padding([6.0, w * 0.05]))
-        .width(w * 0.28)
-        .height(Length::Fill)
-        .style(move |_| container::Style { background: Some(Background::Color(pal.panel)), ..Default::default() });
-    let main = column![bar(pal.strong, w * 0.42, 3.0), bar(pal.text, w * 0.5, 2.0), bar(pal.muted, w * 0.34, 2.0), Space::new().height(Length::Fill), bar(pal.fill, w * 0.3, 7.0)].spacing(4).padding(5);
+    let bar = move |c: Color, len: f32, h: f32| {
+        container(Space::new()).width(len).height(h).style(move |_| container::Style {
+            background: Some(Background::Color(c)),
+            border: Border { radius: round.min(h / 2.0).into(), ..Border::default() },
+            ..Default::default()
+        })
+    };
+    let side = container(
+        column![bar(pal.muted, w * 0.16, 2.0), bar(pal.dim, w * 0.12, 2.0), bar(pal.dim, w * 0.14, 2.0)]
+            .spacing(4)
+            .padding([6.0, w * 0.05]),
+    )
+    .width(w * 0.28)
+    .height(Length::Fill)
+    .style(move |_| container::Style { background: Some(Background::Color(pal.panel)), ..Default::default() });
+    let main = column![
+        bar(pal.strong, w * 0.42, 3.0),
+        bar(pal.text, w * 0.5, 2.0),
+        bar(pal.muted, w * 0.34, 2.0),
+        Space::new().height(Length::Fill),
+        bar(pal.fill, w * 0.3, 7.0)
+    ]
+    .spacing(4)
+    .padding(5);
     container(row![side, main])
         .width(w)
         .height(48)
         .clip(true)
-        .style(move |_| container::Style { background: Some(Background::Color(pal.bg)), border: Border { color: pal.border, width: 1.0, radius: round.into() }, ..Default::default() })
+        .style(move |_| container::Style {
+            background: Some(Background::Color(pal.bg)),
+            border: Border { color: pal.border, width: 1.0, radius: round.into() },
+            ..Default::default()
+        })
         .into()
 }
 
@@ -743,18 +807,26 @@ fn updates<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     ];
     // A build without updates never checks throbac: only Claude Code's check counts then.
     let checking = (ctx.install.is_some() && ctx.update == UpdateState::Checking) || ctx.claude == ClaudeState::Checking;
-    let check_button: Element<'a, Msg> = if checking { quiet_button("Checking…") } else { ctl_button("Check for updates", Msg::CheckNow) };
+    let check_button: Element<'a, Msg> =
+        if checking { quiet_button("Checking…") } else { ctl_button("Check for updates", Msg::CheckNow) };
     // throbac.
     let mut version = crate::update::version().unwrap_or(crate::whatsnew::VERSION).to_owned();
     let (status, tone, act) = match ctx.install {
-        None => (if cfg!(windows) { "Updates off: run launcher\\install.ps1 once" } else { "Updates off: run launcher/install.sh once" }.to_owned(), Mood::Dim, None),
+        None => (
+            if cfg!(windows) { "Updates off: run launcher\\install.ps1 once" } else { "Updates off: run launcher/install.sh once" }
+                .to_owned(),
+            Mood::Dim,
+            None,
+        ),
         Some(i) => {
             version.push_str(&format!(" ({})", i.short()));
             match &ctx.update {
                 UpdateState::Checking => ("Checking…".to_owned(), Mood::Dim, None),
                 UpdateState::CheckFailed(why) => (format!("Couldn't check: {}", why.lines().next().unwrap_or_default()), Mood::Warn, None),
                 UpdateState::UpToDate => ("Up to date".to_owned(), Mood::Plain, None),
-                &UpdateState::New(n) => (format!("Update available: {n} new commit{}", if n == 1 { "" } else { "s" }), Mood::Ok, Some(("Update…", Msg::Update))),
+                &UpdateState::New(n) => {
+                    (format!("Update available: {n} new commit{}", if n == 1 { "" } else { "s" }), Mood::Ok, Some(("Update…", Msg::Update)))
+                }
                 UpdateState::NewUnknown => ("Update available".to_owned(), Mood::Ok, Some(("Update…", Msg::Update))),
                 UpdateState::Updating => ("Updating…".to_owned(), Mood::Dim, None),
                 UpdateState::Ready => ("Updated: restart to use it".to_owned(), Mood::Ok, Some(("Restart", Msg::Restart))),
@@ -769,7 +841,9 @@ fn updates<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         ClaudeState::UpToDate => ("Up to date".to_owned(), Mood::Plain, None),
         ClaudeState::Available(v) => (format!("{v} is out"), Mood::Ok, Some(("Update Claude Code", Msg::ClaudeUpdate))),
         ClaudeState::Updating => ("Updating…".to_owned(), Mood::Dim, None),
-        ClaudeState::Missing => ("Not installed: throbac needs it to run Claude tabs".to_owned(), Mood::Warn, Some(("Check again", Msg::CheckNow))),
+        ClaudeState::Missing => {
+            ("Not installed: throbac needs it to run Claude tabs".to_owned(), Mood::Warn, Some(("Check again", Msg::CheckNow)))
+        }
     };
     let claude = product("Claude Code", ctx.claude_installed.clone().unwrap_or_else(|| "version not known".into()), status, tone, act);
     let mut controls = column![check_button, throbac, claude].spacing(10);
@@ -800,14 +874,24 @@ fn product<'a>(name: &'a str, version: String, status: String, tone: Mood, act: 
     if let Some((label, on)) = act {
         line = line.push(ctl_button(label, on));
     }
-    column![row![text(name).size(13).font(bold()).color(p().strong), text(version).font(FONT).size(11.5).color(p().dim)].spacing(8).align_y(Alignment::Center), line.wrap()].spacing(3).into()
+    column![
+        row![text(name).size(13).font(bold()).color(p().strong), text(version).font(FONT).size(11.5).color(p().dim)]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        line.wrap()
+    ]
+    .spacing(3)
+    .into()
 }
 
 /// The image store: its size, and "Clean up now" (counts first, then asks).
 fn image_store<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     let words = vec![
         "Images you paste or drop into a chat are kept here, so they can be sent and opened again".into(),
-        format!("By itself, a minute after throbac opens: removes images older than {} days that no asset, pin or note uses", crate::images::KEEP_DAYS),
+        format!(
+            "By itself, a minute after throbac opens: removes images older than {} days that no asset, pin or note uses",
+            crate::images::KEEP_DAYS
+        ),
         "Clean up now does the same, after asking".into(),
     ];
     let size = match ctx.images {
@@ -820,7 +904,11 @@ fn image_store<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         Cleanup::Idle => controls.push(ctl_button("Clean up now", Msg::CleanImages)),
         Cleanup::Counting => controls.push(text("Looking for unused images…").size(12).color(p().dim)),
         Cleanup::Ask { count, bytes } => controls
-            .push(text(format!("Remove {count} unused image{} ({})?", if count == 1 { "" } else { "s" }, crate::images::size_words(bytes))).size(12).color(p().text))
+            .push(
+                text(format!("Remove {count} unused image{} ({})?", if count == 1 { "" } else { "s" }, crate::images::size_words(bytes)))
+                    .size(12)
+                    .color(p().text),
+            )
             .push(row![danger_button("Remove", Msg::CleanYes), ctl_button("Cancel", Msg::CleanNo)].spacing(6)),
         Cleanup::Running => controls.push(text("Removing…").size(12).color(p().dim)),
     };
@@ -839,7 +927,9 @@ fn claude_tabs<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         ],
         column![
             select(StartMode::ALL.to_vec(), Some(ctx.config.start_mode), Msg::StartMode),
-            row![small("sleep when idle"), select(SLEEP_AFTER.map(Mins).to_vec(), Some(Mins(ctx.config.sleep_minutes())), Msg::SleepAfter)].spacing(5).align_y(Alignment::Center),
+            row![small("sleep when idle"), select(SLEEP_AFTER.map(Mins).to_vec(), Some(Mins(ctx.config.sleep_minutes())), Msg::SleepAfter)]
+                .spacing(5)
+                .align_y(Alignment::Center),
         ]
         .spacing(6)
         .into(),
@@ -847,11 +937,15 @@ fn claude_tabs<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     );
     // ccstatusline runs through Node: installed, or fetched by npx. Without Node, say so.
     let runner = crate::relay::ccstatusline_cached();
-    let mut words = vec!["Claude's own line at the bottom of Native tabs".to_owned(), "ccstatusline uses throbac's layout (Customize edits it), not your own ccstatusline settings".to_owned()];
+    let mut words = vec![
+        "Claude's own line at the bottom of Native tabs".to_owned(),
+        "ccstatusline uses throbac's layout (Customize edits it), not your own ccstatusline settings".to_owned(),
+    ];
     if runner.is_none() && ctx.config.native_line == NativeLine::Ccstatusline {
         words.push("Needs Node.js (nodejs.org): the line stays empty until it's installed".to_owned());
     }
-    let mut controls = row![select(NativeLine::ALL.to_vec(), Some(ctx.config.native_line), Msg::NativeLine)].spacing(8).align_y(Alignment::Center);
+    let mut controls =
+        row![select(NativeLine::ALL.to_vec(), Some(ctx.config.native_line), Msg::NativeLine)].spacing(8).align_y(Alignment::Center);
     if ctx.config.native_line == NativeLine::Ccstatusline && runner.is_some() {
         controls = controls.push(ctl_button("Customize…", Msg::EditLine)).push(ctl_button("Reset", Msg::ResetLine));
     }
@@ -918,7 +1012,11 @@ fn voice<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
 fn alerts<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     let s = &ctx.config.sounds;
     let mut sounds: Vec<Sound> = Tone::ALL.into_iter().map(Sound::Tone).collect();
-    let custom = ctx.config.sound_file.as_deref().map(|p| Sound::Custom(p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())));
+    let custom = ctx
+        .config
+        .sound_file
+        .as_deref()
+        .map(|p| Sound::Custom(p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())));
     sounds.extend(custom.clone());
     let current = match s.tone {
         Some(t) => Some(Sound::Tone(t)),
@@ -950,15 +1048,25 @@ fn alerts<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         .into(),
         None,
     );
-    let events = row(Event::ALL.into_iter().map(|e| check(e.title(), s.events.contains(&e), move |on| Msg::Event(e, on))).collect::<Vec<_>>()).spacing(12).wrap().vertical_spacing(4);
+    let events =
+        row(Event::ALL.into_iter().map(|e| check(e.title(), s.events.contains(&e), move |on| Msg::Event(e, on))).collect::<Vec<_>>())
+            .spacing(12)
+            .wrap()
+            .vertical_spacing(4);
     let kinds = setting_row("Alert for", vec!["Which requests make a sound and a notification".into()], events.into(), None);
     let notify = setting_row(
         "Notifications",
         vec![
-            if cfg!(windows) { "A Windows notification when Claude needs you" } else { "A desktop notification when Claude needs you" }.into(),
+            if cfg!(windows) { "A Windows notification when Claude needs you" } else { "A desktop notification when Claude needs you" }
+                .into(),
             "Chime: once when a reply finishes in a tab you're not looking at".into(),
         ],
-        column![check("Desktop notifications", s.desktop, Msg::Desktop), check("Chime when a reply finishes", s.done_chime, Msg::DoneChime)].spacing(6).into(),
+        column![
+            check("Desktop notifications", s.desktop, Msg::Desktop),
+            check("Chime when a reply finishes", s.done_chime, Msg::DoneChime)
+        ]
+        .spacing(6)
+        .into(),
         None,
     );
     section(View::Alerts, column![sound, kinds, notify].into())
@@ -975,13 +1083,23 @@ fn profiles<'a>(ctx: &Ctx<'_>, chosen: Option<u64>) -> Element<'a, Msg> {
         .iter()
         .map(|(id, name, colour, pr)| {
             let on = Some(*id) == target;
-            let words = text(name.clone()).size(12.5).font(if on { bold() } else { UI_FONT }).color(colour.unwrap_or(p().strong)).wrapping(text::Wrapping::None);
+            let words = text(name.clone())
+                .size(12.5)
+                .font(if on { bold() } else { UI_FONT })
+                .color(colour.unwrap_or(p().strong))
+                .wrapping(text::Wrapping::None);
             let inner = row![icon_of(*pr, 12.0), words].spacing(6).align_y(Alignment::Center);
             button(inner)
                 .padding([5, 10])
                 .on_press(Msg::ProfileFor(*id))
                 .style(move |_, st| button::Style {
-                    background: Some(Background::Color(if on { p().element } else if st == button::Status::Hovered { p().hover } else { Color::TRANSPARENT })),
+                    background: Some(Background::Color(if on {
+                        p().element
+                    } else if st == button::Status::Hovered {
+                        p().hover
+                    } else {
+                        Color::TRANSPARENT
+                    })),
                     text_color: p().text,
                     border: edge(if on { p().strong } else { p().border_hi }),
                     ..button::Style::default()
@@ -989,12 +1107,22 @@ fn profiles<'a>(ctx: &Ctx<'_>, chosen: Option<u64>) -> Element<'a, Msg> {
                 .into()
         })
         .collect();
-    let picked = target.and_then(|id| ctx.workspaces.iter().find(|w| w.0 == id)).map_or(termcode_core::workspace::Profile::Standard, |w| w.3);
-    let table = crate::modal::profile_table(picked, crate::profile::Globals::of(ctx.config), move |x| target.map(|id| Msg::WsProfile(id, x)));
-    let chips: Element<'a, Msg> = if chips.is_empty() { text("No workspaces yet.").size(12).color(p().dim).into() } else { row(chips).spacing(6).wrap().vertical_spacing(6).into() };
+    let picked =
+        target.and_then(|id| ctx.workspaces.iter().find(|w| w.0 == id)).map_or(termcode_core::workspace::Profile::Standard, |w| w.3);
+    let table =
+        crate::modal::profile_table(picked, crate::profile::Globals::of(ctx.config), move |x| target.map(|id| Msg::WsProfile(id, x)));
+    let chips: Element<'a, Msg> = if chips.is_empty() {
+        text("No workspaces yet.").size(12).color(p().dim).into()
+    } else {
+        row(chips).spacing(6).wrap().vertical_spacing(6).into()
+    };
     let yours = column![
         text("Your workspaces").size(14).font(bold()).color(p().strong),
-        row![text("•").size(12).color(p().dim), text("Pick a workspace, then click a profile's name to give it that profile").size(12).color(p().muted)].spacing(7),
+        row![
+            text("•").size(12).color(p().dim),
+            text("Pick a workspace, then click a profile's name to give it that profile").size(12).color(p().muted)
+        ]
+        .spacing(7),
         row![text("•").size(12).color(p().dim), text("A pick applies at once").size(12).color(p().muted)].spacing(7),
         container(chips).padding(Padding { top: 10.0, ..Padding::ZERO }),
         container(table).padding(Padding { top: 14.0, ..Padding::ZERO }),
@@ -1044,7 +1172,8 @@ fn memory_guard<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         None,
     );
     let pct = |list: &[u32]| list.iter().map(|&v| Pct(v)).collect::<Vec<_>>();
-    let pair = |label: &'static str, el: Element<'a, Msg>| row![container(small(label)).width(150), el].spacing(5).align_y(Alignment::Center);
+    let pair =
+        |label: &'static str, el: Element<'a, Msg>| row![container(small(label)).width(150), el].spacing(5).align_y(Alignment::Center);
     let limits = setting_row(
         "Limits",
         vec![
@@ -1085,7 +1214,12 @@ fn claude_restarts<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
 /// Usage limits: auto-continue (its switch and prompt) and keeping the PC awake.
 fn limits<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     let c = ctx.config;
-    let prompt = text_input(config::CONTINUE_PROMPT, &c.continue_prompt).on_input(Msg::ContinuePrompt).font(FONT).size(12).padding([5, 8]).style(field);
+    let prompt = text_input(config::CONTINUE_PROMPT, &c.continue_prompt)
+        .on_input(Msg::ContinuePrompt)
+        .font(FONT)
+        .size(12)
+        .padding([5, 8])
+        .style(field);
     let resume = setting_row(
         "Auto-continue",
         vec![
@@ -1151,7 +1285,8 @@ fn about<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     if let Some(path) = &ctx.log {
         words.push(tilde(path));
     }
-    let log = setting_row("Log", words, row![ctl_button("Open log", Msg::OpenLog), ctl_button("Copy log", Msg::CopyLog)].spacing(6).into(), None);
+    let log =
+        setting_row("Log", words, row![ctl_button("Open log", Msg::OpenLog), ctl_button("Copy log", Msg::CopyLog)].spacing(6).into(), None);
     section(View::About, column![me, code, log].into())
 }
 
@@ -1176,9 +1311,15 @@ fn status_view<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     let mut widgets = column![lbl("Widgets · order and visibility")].spacing(0);
     for (i, w) in c.order.iter().copied().enumerate() {
         let arrow = |s: &'static str, ok: bool, by: isize| {
-            button(text(s).size(12).color(if ok { p().text } else { p().disabled })).padding([0, 7]).on_press_maybe(ok.then_some(Msg::Shift(i, by))).style(move |_, st| {
-                button::Style { background: (ok && st == button::Status::Hovered).then_some(Background::Color(p().hover)), text_color: p().text, border: edge(p().border_hi), ..button::Style::default() }
-            })
+            button(text(s).size(12).color(if ok { p().text } else { p().disabled }))
+                .padding([0, 7])
+                .on_press_maybe(ok.then_some(Msg::Shift(i, by)))
+                .style(move |_, st| button::Style {
+                    background: (ok && st == button::Status::Hovered).then_some(Background::Color(p().hover)),
+                    text_color: p().text,
+                    border: edge(p().border_hi),
+                    ..button::Style::default()
+                })
         };
         widgets = widgets.push(
             container(
@@ -1198,20 +1339,27 @@ fn status_view<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     }
     let seps = row(["│", "▏", "·", " "].into_iter().map(|s| {
         let on = c.sep == s;
-        button(text(if s == " " { "space" } else { s }).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(if on { p().strong } else { p().muted }))
-            .padding([3, 10])
-            .on_press(Msg::Separator(s))
-            .style(move |_, _| button::Style { background: on.then_some(Background::Color(p().raised)), border: if on { edge(p().mark) } else { Border::default() }, ..button::Style::default() })
-            .into()
+        button(text(if s == " " { "space" } else { s }).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(if on {
+            p().strong
+        } else {
+            p().muted
+        }))
+        .padding([3, 10])
+        .on_press(Msg::Separator(s))
+        .style(move |_, _| button::Style {
+            background: on.then_some(Background::Color(p().raised)),
+            border: if on { edge(p().mark) } else { Border::default() },
+            ..button::Style::default()
+        })
+        .into()
     }));
     let seps = container(seps).style(|_| container::Style { border: edge(p().border_hi), ..Default::default() });
     let options = row![lbl("Separator"), seps, check("labels", c.labels, Msg::Labels)].spacing(18).align_y(Alignment::Center);
     let left = column![widgets, options, lbl("Preview"), preview(c)].spacing(14);
-    let file = container(text(c.to_toml()).font(FONT).size(12).line_height(1.55).color(p().text)).padding(10).width(Length::Fill).style(|_| container::Style {
-        background: Some(Background::Color(p().bg)),
-        border: edge(p().border),
-        ..Default::default()
-    });
+    let file = container(text(c.to_toml()).font(FONT).size(12).line_height(1.55).color(p().text))
+        .padding(10)
+        .width(Length::Fill)
+        .style(|_| container::Style { background: Some(Background::Color(p().bg)), border: edge(p().border), ..Default::default() });
     let right = column![lbl("File"), file].spacing(8);
     row![container(left).width(Length::FillPortion(13)), container(right).width(Length::FillPortion(10))].spacing(20).into()
 }
@@ -1254,7 +1402,12 @@ fn preview<'a>(c: &statusline::Config) -> Element<'a, Msg> {
         };
         line = line.push(container(body).padding([0, 10]));
     }
-    container(line).height(26).width(Length::Fill).clip(true).style(|_| container::Style { border: edge(p().border), ..Default::default() }).into()
+    container(line)
+        .height(26)
+        .width(Length::Fill)
+        .clip(true)
+        .style(|_| container::Style { border: edge(p().border), ..Default::default() })
+        .into()
 }
 
 /// The Settings window: scrim, a box up to 1040 × 720 (40 px inside the window), a title band
@@ -1285,9 +1438,18 @@ fn modal<'a>(shown: View, meta: String, body: Element<'a, Msg>) -> Element<'a, M
             None => container(hrule()).padding([6, 6]).into(),
         });
     }
-    let side = container(scrollable(nav)).width(196).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().bg)), ..Default::default() });
-    let vrule = container(Space::new()).width(1).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() });
-    let page = scrollable(container(body).padding(Padding { top: 18.0, right: 26.0, bottom: 24.0, left: 26.0 })).id(PAGE_ID).height(Length::Fill).width(Length::Fill);
+    let side = container(scrollable(nav))
+        .width(196)
+        .height(Length::Fill)
+        .style(|_| container::Style { background: Some(Background::Color(p().bg)), ..Default::default() });
+    let vrule = container(Space::new())
+        .width(1)
+        .height(Length::Fill)
+        .style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() });
+    let page = scrollable(container(body).padding(Padding { top: 18.0, right: 26.0, bottom: 24.0, left: 26.0 }))
+        .id(PAGE_ID)
+        .height(Length::Fill)
+        .width(Length::Fill);
     let card = container(column![head, hrule(), row![side, vrule, page].height(Length::Fill)])
         .max_width(1040)
         .max_height(720)
@@ -1310,7 +1472,11 @@ fn modal<'a>(shown: View, meta: String, body: Element<'a, Msg>) -> Element<'a, M
 
 /// A section in the sidebar: the shown one filled.
 fn nav_item<'a>(v: View, on: bool) -> Element<'a, Msg> {
-    let label = text(v.title()).size(13).font(if on { Font { weight: Weight::Semibold, ..UI_FONT } } else { UI_FONT }).color(if on { p().on_picked } else { p().text });
+    let label = text(v.title()).size(13).font(if on { Font { weight: Weight::Semibold, ..UI_FONT } } else { UI_FONT }).color(if on {
+        p().on_picked
+    } else {
+        p().text
+    });
     button(label)
         .width(Length::Fill)
         .padding([6, 10])
@@ -1352,7 +1518,11 @@ fn edge(c: Color) -> Border {
 }
 
 fn hrule<'a>() -> Element<'a, Msg> {
-    container(Space::new()).width(Length::Fill).height(1).style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() }).into()
+    container(Space::new())
+        .width(Length::Fill)
+        .height(1)
+        .style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() })
+        .into()
 }
 
 /// `.lbl`: UI 10/700 uppercase, muted.
@@ -1374,40 +1544,52 @@ fn small<'a>(s: &'a str) -> Element<'a, Msg> {
 
 /// A bordered control button (element fill, 1px border-hi).
 fn ctl_button<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
-    button(text(s).size(12).color(p().text)).padding([3, 9]).on_press(on).style(|_, st| button::Style {
-        background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
-        text_color: p().text,
-        border: edge(p().border_hi),
-        ..button::Style::default()
-    })
-    .into()
+    button(text(s).size(12).color(p().text))
+        .padding([3, 9])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
+            text_color: p().text,
+            border: edge(p().border_hi),
+            ..button::Style::default()
+        })
+        .into()
 }
 
 /// A button that can't be pressed now ("Checking…"): no fill, dim text.
 fn quiet_button<'a>(s: &'a str) -> Element<'a, Msg> {
-    button(text(s).size(12).color(p().dim)).padding([3, 9]).style(|_, _| button::Style { background: None, text_color: p().dim, border: edge(p().border), ..button::Style::default() }).into()
+    button(text(s).size(12).color(p().dim))
+        .padding([3, 9])
+        .style(|_, _| button::Style { background: None, text_color: p().dim, border: edge(p().border), ..button::Style::default() })
+        .into()
 }
 
 /// A red button for what can't be undone ("Remove").
 fn danger_button<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
-    button(text(s).size(12).font(bold()).color(p().on_danger)).padding([3, 10]).on_press(on).style(|_, st| button::Style {
-        background: Some(Background::Color(if st == button::Status::Hovered { p().danger_hi } else { p().danger })),
-        text_color: p().on_danger,
-        border: Border { radius: shape().control.into(), ..Border::default() },
-        ..button::Style::default()
-    })
-    .into()
+    button(text(s).size(12).font(bold()).color(p().on_danger))
+        .padding([3, 10])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered { p().danger_hi } else { p().danger })),
+            text_color: p().on_danger,
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..button::Style::default()
+        })
+        .into()
 }
 
 /// The split CTA's parts: the theme's strong fill, bold text, lighter on hover.
 fn cta<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
-    button(text(s).size(12.5).font(bold()).color(p().on_fill)).padding([6, 12]).on_press(on).style(|_, st| button::Style {
-        background: Some(Background::Color(if st == button::Status::Hovered { p().fill_hover } else { p().fill })),
-        text_color: p().on_fill,
-        border: Border { radius: shape().control.into(), ..Border::default() },
-        ..button::Style::default()
-    })
-    .into()
+    button(text(s).size(12.5).font(bold()).color(p().on_fill))
+        .padding([6, 12])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered { p().fill_hover } else { p().fill })),
+            text_color: p().on_fill,
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..button::Style::default()
+        })
+        .into()
 }
 
 fn menu_row<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
@@ -1422,24 +1604,30 @@ fn menu_row<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
 }
 
 fn check<'a>(label: &'a str, on: bool, f: impl Fn(bool) -> Msg + 'a) -> Element<'a, Msg> {
-    checkbox(on).label(label).on_toggle(f).size(13).spacing(5).text_size(12).style(|_, st| {
-        let checked = matches!(st, checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true });
-        let hover = matches!(st, checkbox::Status::Hovered { .. });
-        checkbox::Style {
-            background: Background::Color(if checked { p().fill } else { p().input }),
-            icon_color: p().on_fill,
-            border: edge(if checked {
-                p().fill
-            } else if hover {
-                p().hover_edge
-            } else {
-                p().border_hi
-            })
-            .rounded(shape().control / 2.0),
-            text_color: Some(p().text),
-        }
-    })
-    .into()
+    checkbox(on)
+        .label(label)
+        .on_toggle(f)
+        .size(13)
+        .spacing(5)
+        .text_size(12)
+        .style(|_, st| {
+            let checked = matches!(st, checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true });
+            let hover = matches!(st, checkbox::Status::Hovered { .. });
+            checkbox::Style {
+                background: Background::Color(if checked { p().fill } else { p().input }),
+                icon_color: p().on_fill,
+                border: edge(if checked {
+                    p().fill
+                } else if hover {
+                    p().hover_edge
+                } else {
+                    p().border_hi
+                })
+                .rounded(shape().control / 2.0),
+                text_color: Some(p().text),
+            }
+        })
+        .into()
 }
 
 /// A `<select>`: black bg, 1px border-hi, UI 12.
@@ -1532,7 +1720,11 @@ mod tests {
     #[test]
     fn changes_are_written_and_handed_over() {
         let dir = scratch("write");
-        let paths = Paths { config: Some(dir.join("config.toml")), statusline: Some(dir.join("statusline.toml")), aliases: Some(dir.join("aliases.toml")) };
+        let paths = Paths {
+            config: Some(dir.join("config.toml")),
+            statusline: Some(dir.join("statusline.toml")),
+            aliases: Some(dir.join("aliases.toml")),
+        };
         let mut s = Settings::new(View::Main, paths);
         let Effect::Config(c) = with(|ctx| s.update(Msg::Every(Secs(5)), ctx)) else { panic!() };
         assert_eq!(c.sounds.every.as_secs(), 5);

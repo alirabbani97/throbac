@@ -65,7 +65,9 @@ impl Find {
 pub fn update(app: &mut App, m: Msg) -> Task<Message> {
     match m {
         Msg::Open(any) => {
-            let Some((id, is_chat)) = app.shown.and_then(|id| app.tabs.iter().find(|t| t.id == id)).map(|t| (t.id, matches!(t.body, Body::Chat(_)))) else {
+            let Some((id, is_chat)) =
+                app.shown.and_then(|id| app.tabs.iter().find(|t| t.id == id)).map(|t| (t.id, matches!(t.body, Body::Chat(_))))
+            else {
                 return Task::none();
             };
             if !any && !is_chat {
@@ -74,7 +76,17 @@ pub fn update(app: &mut App, m: Msg) -> Task<Message> {
             if app.find.as_ref().is_none_or(|f| f.tab != id) {
                 close(app);
                 let query = app.find_last.clone();
-                app.find = Some(Find { tab: id, query, chat: Vec::new(), term: Vec::new(), cur: None, opened: Vec::new(), side: Vec::new(), side_cur: None, side_opened: Vec::new() });
+                app.find = Some(Find {
+                    tab: id,
+                    query,
+                    chat: Vec::new(),
+                    term: Vec::new(),
+                    cur: None,
+                    opened: Vec::new(),
+                    side: Vec::new(),
+                    side_cur: None,
+                    side_opened: Vec::new(),
+                });
                 search(app, None);
             }
             return Task::batch([iced::widget::operation::focus(FIND_ID), iced::widget::operation::select_all(FIND_ID)]);
@@ -89,7 +101,8 @@ pub fn update(app: &mut App, m: Msg) -> Task<Message> {
         Msg::Step(d) => search(app, Some(d)),
         Msg::Mods(m) => app.find_shift = m.shift(),
         Msg::Close => {
-            let chat = app.find.as_ref().and_then(|f| app.tabs.iter().find(|t| t.id == f.tab)).is_some_and(|t| matches!(t.body, Body::Chat(_)));
+            let chat =
+                app.find.as_ref().and_then(|f| app.tabs.iter().find(|t| t.id == f.tab)).is_some_and(|t| matches!(t.body, Body::Chat(_)));
             close(app);
             return iced::widget::operation::focus(if chat { chat::INPUT_ID } else { terminal::TERM_ID });
         }
@@ -102,7 +115,17 @@ pub fn update(app: &mut App, m: Msg) -> Task<Message> {
 pub fn show(app: &mut App, query: String) -> bool {
     let Some(id) = app.shown.filter(|&id| app.tabs.iter().any(|t| t.id == id)) else { return false };
     close(app);
-    app.find = Some(Find { tab: id, query, chat: Vec::new(), term: Vec::new(), cur: None, opened: Vec::new(), side: Vec::new(), side_cur: None, side_opened: Vec::new() });
+    app.find = Some(Find {
+        tab: id,
+        query,
+        chat: Vec::new(),
+        term: Vec::new(),
+        cur: None,
+        opened: Vec::new(),
+        side: Vec::new(),
+        side_cur: None,
+        side_opened: Vec::new(),
+    });
     search(app, Some(-1));
     if app.find.as_ref().is_some_and(|f| f.cur.is_some()) {
         return true;
@@ -249,9 +272,15 @@ pub fn bar(f: Option<&Find>) -> Element<'_, Message> {
             })
     };
     let any = f.cur.is_some();
-    let face = row![field, container(count).width(Length::Fixed(72.0)), key("↑", Msg::Step(-1), any), key("↓", Msg::Step(1), any), key("×", Msg::Close, true)]
-        .spacing(4)
-        .align_y(Alignment::Center);
+    let face = row![
+        field,
+        container(count).width(Length::Fixed(72.0)),
+        key("↑", Msg::Step(-1), any),
+        key("↓", Msg::Step(1), any),
+        key("×", Msg::Close, true)
+    ]
+    .spacing(4)
+    .align_y(Alignment::Center);
     let boxed = container(face).padding([5, 6]).style(|_| iced::widget::container::Style {
         background: Some(Background::Color(p().element)),
         border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },

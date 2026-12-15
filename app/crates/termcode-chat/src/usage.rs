@@ -56,17 +56,9 @@ impl Context {
                 .filter_map(|c| {
                     Some(Category {
                         id: c.get("id")?.as_str()?.to_owned(),
-                        name: c
-                            .get("name")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned(),
+                        name: c.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
                         tokens: c.get("tokens").and_then(Value::as_u64).unwrap_or(0),
-                        kind: c
-                            .get("kind")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned(),
+                        kind: c.get("kind").and_then(Value::as_str).unwrap_or_default().to_owned(),
                     })
                 })
                 .collect(),
@@ -113,18 +105,8 @@ impl Usage {
                 resets_at: w.get("resets_at").and_then(Value::as_str).and_then(rfc3339),
             })
         };
-        let limits: Vec<&Value> = rl
-            .get("limits")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .collect();
-        let kind = |k: &str| {
-            limits
-                .iter()
-                .find(|l| l["kind"] == k)
-                .and_then(|l| window(l, "percent"))
-        };
+        let limits: Vec<&Value> = rl.get("limits").and_then(Value::as_array).into_iter().flatten().collect();
+        let kind = |k: &str| limits.iter().find(|l| l["kind"] == k).and_then(|l| window(l, "percent"));
         let mut scoped: Vec<(String, Window)> = limits
             .iter()
             .filter(|l| l["kind"] == "weekly_scoped")
@@ -139,19 +121,11 @@ impl Usage {
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter_map(|m| {
-                    Some((
-                        m.get("display_name")?.as_str()?.to_owned(),
-                        window(m, "utilization")?,
-                    ))
-                })
+                .filter_map(|m| Some((m.get("display_name")?.as_str()?.to_owned(), window(m, "utilization")?)))
                 .collect();
         }
         Usage {
-            plan: v
-                .get("subscription_type")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            plan: v.get("subscription_type").and_then(Value::as_str).map(str::to_owned),
             cost_usd: s.get("total_cost_usd").and_then(Value::as_f64),
             lines_added: s.get("total_lines_added").and_then(Value::as_u64),
             lines_removed: s.get("total_lines_removed").and_then(Value::as_u64),
@@ -169,7 +143,10 @@ impl Usage {
     pub fn from_status_line(v: &Value) -> Option<Usage> {
         let rl = v.get("rate_limits").filter(|r| r.is_object())?;
         let window = |w: &Value| -> Option<Window> {
-            w.is_object().then(|| Window { percent: w.get("used_percentage").and_then(Value::as_f64), resets_at: w.get("resets_at").and_then(Value::as_i64) })
+            w.is_object().then(|| Window {
+                percent: w.get("used_percentage").and_then(Value::as_f64),
+                resets_at: w.get("resets_at").and_then(Value::as_i64),
+            })
         };
         let u = Usage { session: window(&rl["five_hour"]), weekly: window(&rl["seven_day"]), ..Default::default() };
         (u.session.is_some() || u.weekly.is_some()).then_some(u)
@@ -179,17 +156,8 @@ impl Usage {
 /// "2026-01-05T14:00:00.568179+00:00" (or …Z) → Unix seconds.
 pub fn rfc3339(s: &str) -> Option<i64> {
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let (y, mo, d, h, mi, se) = (
-        n(0..4)?,
-        n(5..7)?,
-        n(8..10)?,
-        n(11..13)?,
-        n(14..16)?,
-        n(17..19)?,
-    );
-    let rest = s
-        .get(19..)?
-        .trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let (y, mo, d, h, mi, se) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
+    let rest = s.get(19..)?.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
     let offset = match rest {
         "Z" | "z" | "" => 0,
         _ => {
@@ -295,9 +263,7 @@ pub fn local_offset(_at: i64) -> i64 {
 
 /// Now, in Unix seconds.
 pub fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 /// The plan's name as Claude Code shows it in its header ("Ultra"): `oauthAccount.planDisplayName`
@@ -312,23 +278,14 @@ pub fn plan_display(claude_json: &str) -> Option<String> {
 /// "Pro", "Max" …
 pub fn plan_name(plan: &str) -> String {
     let mut c = plan.chars();
-    c.next().map_or(String::new(), |f| {
-        f.to_uppercase().collect::<String>() + c.as_str()
-    })
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
 }
 
 /// "48k", "1M", "200k".
 pub fn tokens(n: u64) -> String {
     if n >= 1_000_000 && n.is_multiple_of(100_000) {
         let m = n as f64 / 1_000_000.0;
-        format!(
-            "{}M",
-            if m.fract() == 0.0 {
-                format!("{m:.0}")
-            } else {
-                format!("{m:.1}")
-            }
-        )
+        format!("{}M", if m.fract() == 0.0 { format!("{m:.0}") } else { format!("{m:.1}") })
     } else {
         format!("{}k", (n as f64 / 1000.0).round())
     }
@@ -361,45 +318,18 @@ pub fn rows(u: &Usage, ctx: Option<&Context>, now: i64, offset: impl Fn(i64) -> 
         percent,
         note,
     };
-    let note = |w: &Window| {
-        w.resets_at
-            .map_or(String::new(), |t| resets(t, now, offset(t), clock))
-    };
+    let note = |w: &Window| w.resets_at.map_or(String::new(), |t| resets(t, now, offset(t), clock));
     let mut out = Vec::new();
     let s = u.session.unwrap_or_default();
-    out.push(row(
-        "Session".into(),
-        "Session",
-        Some("5-hour"),
-        s.percent,
-        note(&s),
-    ));
+    out.push(row("Session".into(), "Session", Some("5-hour"), s.percent, note(&s)));
     let w = u.weekly.unwrap_or_default();
-    out.push(row(
-        "Weekly · all models".into(),
-        "Week",
-        None,
-        w.percent,
-        note(&w),
-    ));
+    out.push(row("Weekly · all models".into(), "Week", None, w.percent, note(&w)));
     for (name, w) in &u.scoped {
-        out.push(row(
-            format!("Weekly · {name}"),
-            name,
-            None,
-            w.percent,
-            note(w),
-        ));
+        out.push(row(format!("Weekly · {name}"), name, None, w.percent, note(w)));
     }
     let c = ctx.cloned().unwrap_or_default();
     let size = context_note(&c);
-    out.push(row(
-        "Context".into(),
-        "Context",
-        Some("this tab"),
-        c.percent,
-        size,
-    ));
+    out.push(row("Context".into(), "Context", Some("this tab"), c.percent, size));
     out
 }
 
@@ -456,10 +386,7 @@ mod tests {
     fn parses_the_captured_shapes() {
         let v = sample();
         let c = Context::parse(&v["get_context_usage"]);
-        assert_eq!(
-            (c.used, c.max, c.percent),
-            (Some(48_400), Some(1_000_000), Some(24.0))
-        );
+        assert_eq!((c.used, c.max, c.percent), (Some(48_400), Some(1_000_000), Some(24.0)));
         assert_eq!(c.model.as_deref(), Some("claude-sonnet-5-5"));
         assert_eq!(c.categories.len(), 9);
         assert_eq!(c.categories[2].kind, "deferred");
@@ -467,31 +394,23 @@ mod tests {
         assert_eq!((c.raw_max, c.compact_source.as_deref()), (Some(1_000_000), Some("model-default")));
         assert_eq!(context_note(&c), "48k / 1M · auto-compact at 967k");
         // An auto-compact window under the model's: said, with who set it.
-        let small = Context { max: Some(500_000), auto_compact_at: Some(483_000), compact_source: Some("user-setting".into()), ..c.clone() };
-        assert_eq!(context_note(&small), "48k / 500k · auto-compact at 483k\nmodel window 1M; 500k is the auto-compact window (user setting)");
+        let small =
+            Context { max: Some(500_000), auto_compact_at: Some(483_000), compact_source: Some("user-setting".into()), ..c.clone() };
+        assert_eq!(
+            context_note(&small),
+            "48k / 500k · auto-compact at 483k\nmodel window 1M; 500k is the auto-compact window (user setting)"
+        );
         let off = Context { auto_compact_at: None, ..c.clone() };
         assert_eq!(context_note(&off), "48k / 1M");
 
         let u = Usage::parse(&v["get_usage"]);
         assert_eq!(u.plan.as_deref(), Some("max"));
-        assert_eq!(
-            (u.cost_usd, u.lines_added, u.lines_removed),
-            (Some(1.84), Some(12), Some(3))
-        );
+        assert_eq!((u.cost_usd, u.lines_added, u.lines_removed), (Some(1.84), Some(12), Some(3)));
         let jan5_14h = rfc3339("2026-01-05T14:00:00Z").unwrap();
-        assert_eq!(
-            u.session,
-            Some(Window {
-                percent: Some(64.0),
-                resets_at: Some(jan5_14h)
-            })
-        );
+        assert_eq!(u.session, Some(Window { percent: Some(64.0), resets_at: Some(jan5_14h) }));
         assert_eq!(u.weekly.unwrap().percent, Some(41.0));
         assert_eq!(u.scoped.len(), 1);
-        assert_eq!(
-            (u.scoped[0].0.as_str(), u.scoped[0].1.percent),
-            ("Fable", Some(18.0))
-        );
+        assert_eq!((u.scoped[0].0.as_str(), u.scoped[0].1.percent), ("Fable", Some(18.0)));
     }
 
     #[test]
@@ -504,12 +423,7 @@ mod tests {
         assert_eq!(u.session.unwrap().percent, Some(70.0));
         assert_eq!(u.scoped[0].0, "Fable");
         // Anything else: empty, no panic.
-        for junk in [
-            json!(null),
-            json!([]),
-            json!("x"),
-            json!({"rate_limits": 3, "session": []}),
-        ] {
+        for junk in [json!(null), json!([]), json!("x"), json!({"rate_limits": 3, "session": []})] {
             assert_eq!(Usage::parse(&junk), Usage::default());
             assert_eq!(Context::parse(&junk), Context::default());
         }
@@ -518,10 +432,7 @@ mod tests {
         assert_eq!(c.percent, Some(25.0));
         let rows = rows(&Usage::default(), None, 0, |_| 0, Clock::H24);
         assert_eq!(rows.len(), 3);
-        assert!(
-            rows.iter()
-                .all(|r| r.percent.is_none() && r.color == DIM && r.note.is_empty())
-        );
+        assert!(rows.iter().all(|r| r.percent.is_none() && r.color == DIM && r.note.is_empty()));
         assert_eq!(percent(None), "–");
         // Whatever the machine's zone: whole minutes, within ±14 h.
         let off = local_offset(now());
@@ -531,10 +442,7 @@ mod tests {
     #[test]
     fn times_and_rows_wording() {
         assert_eq!(rfc3339("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(
-            rfc3339("2026-01-05T14:00:00.568179+00:00"),
-            Some(1_767_621_600)
-        );
+        assert_eq!(rfc3339("2026-01-05T14:00:00.568179+00:00"), Some(1_767_621_600));
         assert_eq!(rfc3339("2026-01-05T16:00:00+02:00"), Some(1_767_621_600));
         assert_eq!(rfc3339("2026-01-05"), None);
         let at = 1_767_621_600; // Mon 2026-01-05 14:00 UTC
@@ -553,52 +461,28 @@ mod tests {
         let c = Context::parse(&v["get_context_usage"]);
         let now = at - 107 * 60;
         let r = rows(&u, Some(&c), now, |_| 0, Clock::H24);
-        let shown: Vec<(String, &str, String, String)> = r
-            .iter()
-            .map(|r| {
-                (
-                    r.label.clone(),
-                    r.short.as_str(),
-                    percent(r.percent),
-                    r.note.clone(),
-                )
-            })
-            .collect();
+        let shown: Vec<(String, &str, String, String)> =
+            r.iter().map(|r| (r.label.clone(), r.short.as_str(), percent(r.percent), r.note.clone())).collect();
         assert_eq!(
             shown,
             [
-                (
-                    "Session".into(),
-                    "Session",
-                    "64%".into(),
-                    "resets 14:00".into()
-                ),
-                (
-                    "Weekly · all models".into(),
-                    "Week",
-                    "41%".into(),
-                    "resets Thu 04:00".into()
-                ),
-                (
-                    "Weekly · Fable".into(),
-                    "Fable",
-                    "18%".into(),
-                    "resets Thu 03:59".into()
-                ),
+                ("Session".into(), "Session", "64%".into(), "resets 14:00".into()),
+                ("Weekly · all models".into(), "Week", "41%".into(), "resets Thu 04:00".into()),
+                ("Weekly · Fable".into(), "Fable", "18%".into(), "resets Thu 03:59".into()),
                 ("Context".into(), "Context", "24%".into(), "48k / 1M · auto-compact at 967k".into()),
             ]
         );
         assert_eq!((r[0].tag, r[3].tag), (Some("5-hour"), Some("this tab")));
         assert_eq!(r[0].color, ramp(64.0));
-        assert_eq!(
-            (tokens(200_000), tokens(1_500_000), plan_name("max")),
-            ("200k".into(), "1.5M".into(), "Max".into())
-        );
+        assert_eq!((tokens(200_000), tokens(1_500_000), plan_name("max")), ("200k".into(), "1.5M".into(), "Max".into()));
     }
 
     #[test]
     fn plan_display_from_claude_json() {
-        assert_eq!(plan_display(r#"{"oauthAccount":{"planDisplayName":"Ultra","billingType":"stripe_subscription"}}"#).as_deref(), Some("Ultra"));
+        assert_eq!(
+            plan_display(r#"{"oauthAccount":{"planDisplayName":"Ultra","billingType":"stripe_subscription"}}"#).as_deref(),
+            Some("Ultra")
+        );
         assert_eq!(plan_display(r#"{"oauthAccount":{"planDisplayName":""}}"#), None);
         assert_eq!(plan_display(r#"{"oauthAccount":{}}"#), None);
         assert_eq!(plan_display("not json"), None);

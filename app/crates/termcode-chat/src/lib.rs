@@ -5,8 +5,8 @@
 pub mod aliases;
 pub mod assets;
 pub mod btw;
-pub mod claude_update;
 mod build;
+pub mod claude_update;
 pub mod complete;
 mod diff;
 pub mod doc;
@@ -16,7 +16,6 @@ pub mod guard;
 pub mod history;
 mod layout;
 pub mod links;
-pub mod whatsnew;
 mod md;
 pub mod notes;
 pub mod open;
@@ -30,6 +29,7 @@ pub mod style;
 mod syntax;
 pub mod tones;
 pub mod usage;
+pub mod whatsnew;
 mod wrap;
 
 use std::collections::HashMap;
@@ -54,14 +54,7 @@ pub struct Style {
 
 impl Style {
     pub const fn fg(fg: Rgb) -> Self {
-        Style {
-            fg,
-            bg: None,
-            bold: false,
-            italic: false,
-            underline: false,
-            strike: false,
-        }
+        Style { fg, bg: None, bold: false, italic: false, underline: false, strike: false }
     }
 }
 
@@ -346,17 +339,9 @@ pub struct Doc {
     bg: Vec<(String, TaskState)>,
 }
 
-static BLANK: Row = Row {
-    cells: Vec::new(),
-    wrapped: false,
-    rule: None,
-};
+static BLANK: Row = Row { cells: Vec::new(), wrapped: false, rule: None };
 /// The blank row between two Claude items: Claude's left line runs on through a turn.
-static BRIDGE: Row = Row {
-    cells: Vec::new(),
-    wrapped: false,
-    rule: Some((layout::BULLET - 2, style::LINE_CLAUDE)),
-};
+static BRIDGE: Row = Row { cells: Vec::new(), wrapped: false, rule: Some((layout::BULLET - 2, style::LINE_CLAUDE)) };
 
 impl Doc {
     pub fn new() -> Self {
@@ -401,11 +386,7 @@ impl Doc {
                 self.cut(n);
             } else {
                 // History was cut: start over (keeping the folder).
-                *self = Doc {
-                    layouts: self.layouts,
-                    cwd: std::mem::take(&mut self.cwd),
-                    ..Doc::default()
-                };
+                *self = Doc { layouts: self.layouts, cwd: std::mem::take(&mut self.cwd), ..Doc::default() };
             }
         }
         // Re-check the open entries and the new ones, or everything after a resize.
@@ -415,11 +396,7 @@ impl Doc {
             self.stale = false;
             (0..n).collect()
         } else {
-            self.open
-                .iter()
-                .copied()
-                .chain(self.entries.len()..n)
-                .collect()
+            self.open.iter().copied().chain(self.entries.len()..n).collect()
         };
         let mut dirty = todo.clone();
         let mut open = Vec::new();
@@ -432,22 +409,10 @@ impl Doc {
                 self.tools.insert(t.id.clone(), i);
             }
             // A resolved permission request: its tool call draws the outcome.
-            if let Item::Request {
-                state,
-                tool_use_id: Some(id),
-                reply,
-                ..
-            } = item
-            {
+            if let Item::Request { state, tool_use_id: Some(id), reply, .. } = item {
                 let gate = match state {
                     RequestState::Pending => Some(Gate::Waiting),
-                    RequestState::Denied => Some(Gate::Denied(
-                        reply
-                            .as_ref()
-                            .and_then(|r| r.as_str())
-                            .unwrap_or_default()
-                            .to_owned(),
-                    )),
+                    RequestState::Denied => Some(Gate::Denied(reply.as_ref().and_then(|r| r.as_str()).unwrap_or_default().to_owned())),
                     RequestState::Cancelled => Some(Gate::Cancelled),
                     RequestState::Allowed => None,
                 };
@@ -585,7 +550,10 @@ impl Doc {
             seg = e.items;
         }
         let over = b < n || !working;
-        if ends.is_empty() && over && let Some(r) = last_words(a, b) {
+        if ends.is_empty()
+            && over
+            && let Some(r) = last_words(a, b)
+        {
             let worked = span(sent, (a..b).filter_map(|k| done_at(st, k)).max());
             if worked.is_some() {
                 out[r - start].foot = Some(Foot { worked, background: Vec::new() });
@@ -596,7 +564,11 @@ impl Doc {
             .tasks
             .iter()
             .filter(|t| t.background && t.tool_use_id.as_ref().and_then(|id| self.tools.get(id)).is_some_and(|&k| (a..b).contains(&k)))
-            .map(|t| Bg { what: t.description.clone(), state: t.state, took: (t.end > 0).then(|| span(Some(t.at).filter(|&a| a > 0), Some(t.end))).flatten() })
+            .map(|t| Bg {
+                what: t.description.clone(),
+                state: t.state,
+                took: (t.end > 0).then(|| span(Some(t.at).filter(|&a| a > 0), Some(t.end))).flatten(),
+            })
             .collect();
         if !background.is_empty()
             && let Some(r) = placed.or_else(|| if over { last_words(a, b) } else { None })
@@ -697,29 +669,14 @@ impl Doc {
             _ => None,
         };
         let expanded = self.entries.get(i).is_some_and(|e| e.opts.expanded);
-        let opts = Opts {
-            cols: self.cols,
-            expanded,
-            gate,
-            cwd: self.cwd.clone(),
-            took,
-        };
+        let opts = Opts { cols: self.cols, expanded, gate, cwd: self.cwd.clone(), took };
         let place = self.places.get(i).cloned().unwrap_or_default();
-        if self
-            .entries
-            .get(i)
-            .is_some_and(|e| e.item == *item && e.opts == opts && e.place == place)
-        {
+        if self.entries.get(i).is_some_and(|e| e.item == *item && e.opts == opts && e.place == place) {
             return false;
         }
         let block = lay(item, &opts, &place);
         self.layouts += 1;
-        let entry = Entry {
-            item: item.clone(),
-            opts,
-            place,
-            block,
-        };
+        let entry = Entry { item: item.clone(), opts, place, block };
         match self.entries.get_mut(i) {
             Some(e) => *e = entry,
             None => self.entries.push(entry),
@@ -733,9 +690,7 @@ impl Doc {
         let from = if self.only.is_some() { 0 } else { from };
         self.starts.truncate(from);
         // Where the previous entry's rows end (an empty block ends where it starts).
-        let mut line = from
-            .checked_sub(1)
-            .map_or(0, |j| self.starts[j] + self.entries[self.flip(j)].block.rows.len());
+        let mut line = from.checked_sub(1).map_or(0, |j| self.starts[j] + self.entries[self.flip(j)].block.rows.len());
         for k in from..self.entries.len() {
             let rows = self.entries[self.flip(k)].block.rows.len();
             if rows > 0 && line > 0 {
@@ -768,12 +723,9 @@ impl Doc {
         let k = self.starts.partition_point(|&s| s <= line).checked_sub(1)?;
         // Empty blocks share a start with what follows: the line belongs to the last entry with
         // rows at or before it (skipping only empties), or to the blank row after it.
-        let k = (0..=k)
-            .rev()
-            .find(|&j| !self.entries[self.flip(j)].block.rows.is_empty())?;
+        let k = (0..=k).rev().find(|&j| !self.entries[self.flip(j)].block.rows.is_empty())?;
         let i = self.flip(k);
-        (line < self.starts[k] + self.entries[i].block.rows.len())
-            .then(|| (i, line - self.starts[k]))
+        (line < self.starts[k] + self.entries[i].block.rows.len()).then(|| (i, line - self.starts[k]))
     }
 
     pub fn row(&self, line: usize) -> Option<&Row> {
@@ -791,16 +743,9 @@ impl Doc {
     fn joins(&self, line: usize) -> bool {
         let p = self.starts.partition_point(|&s| s <= line);
         let rows = |j: usize| &self.entries[self.flip(j)].block.rows;
-        let before = (0..p)
-            .rev()
-            .find(|&j| !rows(j).is_empty())
-            .and_then(|j| rows(j).last());
-        let after = (p..self.entries.len())
-            .find(|&j| !rows(j).is_empty())
-            .and_then(|j| rows(j).first());
-        before
-            .zip(after)
-            .is_some_and(|(a, b)| a.rule == BRIDGE.rule && b.rule == BRIDGE.rule)
+        let before = (0..p).rev().find(|&j| !rows(j).is_empty()).and_then(|j| rows(j).last());
+        let after = (p..self.entries.len()).find(|&j| !rows(j).is_empty()).and_then(|j| rows(j).first());
+        before.zip(after).is_some_and(|(a, b)| a.rule == BRIDGE.rule && b.rule == BRIDGE.rule)
     }
 
     /// The tab's folder, so paths under it show relative ("" for none). Lays everything out again
@@ -841,9 +786,13 @@ impl Doc {
 
     /// The turn's first step that failed or was denied.
     pub fn first_failed(&self, turn: usize) -> Option<usize> {
-        (turn..self.entries.len()).take_while(|&k| self.places.get(k).is_some_and(|p| p.turn == Some(turn))).find(|&k| match &self.entries[k].item {
-            Item::Tool(t) if !card(&t.name) => matches!(self.gates.get(&t.id), Some(Gate::Denied(_))) || t.result.as_ref().is_some_and(|r| r.is_error),
-            _ => false,
+        (turn..self.entries.len()).take_while(|&k| self.places.get(k).is_some_and(|p| p.turn == Some(turn))).find(|&k| {
+            match &self.entries[k].item {
+                Item::Tool(t) if !card(&t.name) => {
+                    matches!(self.gates.get(&t.id), Some(Gate::Denied(_))) || t.result.as_ref().is_some_and(|r| r.is_error)
+                }
+                _ => false,
+            }
         })
     }
 
@@ -891,7 +840,13 @@ impl Doc {
                 // Nothing folded away: these rows show however the item is folded, unless it
                 // is expanded and folds (then folding it hides some).
                 let ok = !e.opts.expanded || !folds;
-                out.extend(select::find(&whole, 0..rows.len() as i64, query).into_iter().map(|(from, to)| Hit { item, from, to, folded_ok: ok, turn: None }));
+                out.extend(select::find(&whole, 0..rows.len() as i64, query).into_iter().map(|(from, to)| Hit {
+                    item,
+                    from,
+                    to,
+                    folded_ok: ok,
+                    turn: None,
+                }));
                 continue;
             }
             let whole = layout(&e.item, &Opts { expanded: true, ..e.opts.clone() });
@@ -927,7 +882,10 @@ impl Doc {
     /// A line to sort a hit by and scroll to: its own, or its turn's toggle while it is a step.
     pub fn near(&self, hit: &Hit) -> usize {
         self.line_of(hit, hit.from.line)
-            .or_else(|| self.local(hit.item).and_then(|i| self.starts.get(self.flip(self.entries[i].place.turn.map_or(i, |t| t - self.base()))).copied()))
+            .or_else(|| {
+                self.local(hit.item)
+                    .and_then(|i| self.starts.get(self.flip(self.entries[i].place.turn.map_or(i, |t| t - self.base()))).copied())
+            })
             .unwrap_or(0)
     }
 
@@ -1015,7 +973,8 @@ fn member(item: &Item) -> Member {
         Item::Assistant { text, .. } if text.trim().is_empty() => Member::Quiet,
         // As `layout` draws them: nothing while pending, nor for an allowed or paired one.
         Item::Request { tool_name, tool_use_id, state, .. } => {
-            let silent = *state == RequestState::Pending || (!card(tool_name) && (tool_use_id.is_some() || *state == RequestState::Allowed));
+            let silent =
+                *state == RequestState::Pending || (!card(tool_name) && (tool_use_id.is_some() || *state == RequestState::Allowed));
             if silent { Member::Quiet } else { Member::Draws }
         }
         _ => Member::Draws,
@@ -1034,19 +993,8 @@ fn settled(item: &Item) -> bool {
 
 /// Tests build every `Item::Request` here, so new core fields touch one place.
 #[cfg(test)]
-pub(crate) fn test_request(
-    tool_name: &str,
-    input: serde_json::Value,
-    state: termcode_core::conversation::RequestState,
-) -> Item {
-    Item::Request {
-        request_id: "r".into(),
-        tool_name: tool_name.into(),
-        input,
-        state,
-        tool_use_id: None,
-        reply: None,
-    }
+pub(crate) fn test_request(tool_name: &str, input: serde_json::Value, state: termcode_core::conversation::RequestState) -> Item {
+    Item::Request { request_id: "r".into(), tool_name: tool_name.into(), input, state, tool_use_id: None, reply: None }
 }
 
 /// Some laid-out rows as a selection grid (find searches them): dead cells read as `'\0'`.
@@ -1072,13 +1020,7 @@ impl Grid for Doc {
 
     fn row(&self, line: i64) -> Option<(Vec<char>, bool)> {
         let row = Doc::row(self, usize::try_from(line).ok()?)?;
-        Some((
-            row.cells
-                .iter()
-                .map(|c| if c.dead { '\0' } else { c.ch })
-                .collect(),
-            row.wrapped,
-        ))
+        Some((row.cells.iter().map(|c| if c.dead { '\0' } else { c.ch }).collect(), row.wrapped))
     }
 }
 
@@ -1089,11 +1031,7 @@ mod tests {
     use termcode_core::select::{Piece, Pos};
 
     fn text(row: &Row) -> String {
-        row.cells
-            .iter()
-            .map(|c| c.ch)
-            .filter(|&c| c != '\0')
-            .collect()
+        row.cells.iter().map(|c| c.ch).filter(|&c| c != '\0').collect()
     }
 
     fn conv(items: Vec<Item>) -> Conversation {
@@ -1103,18 +1041,11 @@ mod tests {
     }
 
     fn user(t: &str) -> Item {
-        Item::User {
-            text: t.into(),
-            images: 0,
-            uuid: None,
-        }
+        Item::User { text: t.into(), images: 0, uuid: None }
     }
 
     fn claude(t: &str) -> Item {
-        Item::Assistant {
-            text: t.into(),
-            done: true,
-        }
+        Item::Assistant { text: t.into(), done: true }
     }
 
     fn p(line: i64, col: usize) -> Pos {
@@ -1130,7 +1061,10 @@ mod tests {
         // Your message: a grey band to the edge, beside the white line in col 0.
         assert_eq!(text(u).trim_end(), "  hi");
         assert!(u.cells[..2].iter().all(|c| c.dead) && !u.cells[2].dead);
-        assert_eq!((u.cells.len(), u.cells[0].style.bg, u.cells[1].style.bg, u.cells[39].style.bg), (40, None, Some(style::YOU_BG), Some(style::YOU_BG)));
+        assert_eq!(
+            (u.cells.len(), u.cells[0].style.bg, u.cells[1].style.bg, u.cells[39].style.bg),
+            (40, None, Some(style::YOU_BG), Some(style::YOU_BG))
+        );
         assert_eq!(u.rule, Some((0, style::LINE_YOU)));
         assert_eq!(d.row(1), Some(&BLANK));
         assert_eq!(d.item_at(1), None);
@@ -1138,10 +1072,7 @@ mod tests {
         assert_eq!(text(a), "     ⏺ hello there");
         assert!(a.cells[..7].iter().all(|c| c.dead) && !a.cells[7].dead);
         assert_eq!(a.rule, Some((3, style::LINE_CLAUDE)));
-        assert_eq!(
-            (d.item_at(0), d.item_at(2), d.item_at(3)),
-            (Some(0), Some(1), None)
-        );
+        assert_eq!((d.item_at(0), d.item_at(2), d.item_at(3)), (Some(0), Some(1), None));
         assert_eq!(d.row(3), None);
     }
 
@@ -1166,56 +1097,24 @@ mod tests {
     fn copy_rejoins_wraps_and_skips_dead_cells() {
         let mut d = Doc::new();
         // Claude's text column is 7..22: 15 cells. Two lines (hard break) of one paragraph.
-        d.sync(
-            &conv(vec![claude(
-                "the quick brown fox jumps over the lazy dog  \nsecond line",
-            )]),
-            22,
-        );
+        d.sync(&conv(vec![claude("the quick brown fox jumps over the lazy dog  \nsecond line")]), 22);
         let rows: Vec<String> = (0..d.len()).map(|l| text(d.row(l).unwrap())).collect();
-        assert_eq!(
-            rows,
-            [
-                "     ⏺ the quick ",
-                "       brown fox ",
-                "       jumps over the ",
-                "       lazy dog",
-                "       second line"
-            ]
-        );
+        assert_eq!(rows, ["     ⏺ the quick ", "       brown fox ", "       jumps over the ", "       lazy dog", "       second line"]);
         assert!(d.row(0).unwrap().wrapped && !d.row(3).unwrap().wrapped);
-        let all = Selection {
-            pieces: vec![Piece::Text(p(0, 0), p(4, 21))],
-            lasso: vec![],
-        };
-        assert_eq!(
-            d.copy(&all),
-            "the quick brown fox jumps over the lazy dog\nsecond line"
-        );
+        let all = Selection { pieces: vec![Piece::Text(p(0, 0), p(4, 21))], lasso: vec![] };
+        assert_eq!(d.copy(&all), "the quick brown fox jumps over the lazy dog\nsecond line");
         // A rectangle over the indent and bullet copies only text cells.
-        let rect = Selection {
-            pieces: vec![Piece::Rect(p(0, 0), p(1, 10))],
-            lasso: vec![],
-        };
+        let rect = Selection { pieces: vec![Piece::Rect(p(0, 0), p(1, 10))], lasso: vec![] };
         assert_eq!(d.copy(&rect), "the\nbrow");
     }
 
     #[test]
     fn sync_relays_out_only_changed_items() {
         let mut d = Doc::new();
-        let mut c = conv(vec![
-            user("q"),
-            Item::Assistant {
-                text: "Hel".into(),
-                done: false,
-            },
-        ]);
+        let mut c = conv(vec![user("q"), Item::Assistant { text: "Hel".into(), done: false }]);
         d.sync(&c, 40);
         assert_eq!(d.layouts, 2);
-        c.items[1] = Item::Assistant {
-            text: "Hello".into(),
-            done: false,
-        };
+        c.items[1] = Item::Assistant { text: "Hello".into(), done: false };
         d.sync(&c, 40);
         assert_eq!(d.layouts, 3);
         d.sync(&c, 40);
@@ -1268,27 +1167,13 @@ mod tests {
 
     #[test]
     fn a_delta_costs_the_same_at_any_length() {
-        let mut items: Vec<Item> = (0..5000)
-            .map(|i| {
-                if i % 2 == 0 {
-                    user(&format!("q{i}"))
-                } else {
-                    claude(&format!("a{i}"))
-                }
-            })
-            .collect();
-        items.push(Item::Assistant {
-            text: "Str".into(),
-            done: false,
-        });
+        let mut items: Vec<Item> = (0..5000).map(|i| if i % 2 == 0 { user(&format!("q{i}")) } else { claude(&format!("a{i}")) }).collect();
+        items.push(Item::Assistant { text: "Str".into(), done: false });
         let mut c = conv(items);
         let mut d = Doc::new();
         d.sync(&c, 60);
         assert_eq!((d.layouts, d.open.as_slice()), (5001, &[5000][..]));
-        c.items[5000] = Item::Assistant {
-            text: "Streaming".into(),
-            done: false,
-        };
+        c.items[5000] = Item::Assistant { text: "Streaming".into(), done: false };
         d.sync(&c, 60);
         // Only the open reply was looked at and laid out again.
         assert_eq!(d.layouts, 5002);
@@ -1307,11 +1192,7 @@ mod tests {
             partial: String::new(),
             result: None,
         });
-        let mut req = test_request(
-            "Read",
-            serde_json::json!({"file_path": "/x"}),
-            RequestState::Pending,
-        );
+        let mut req = test_request("Read", serde_json::json!({"file_path": "/x"}), RequestState::Pending);
         if let Item::Request { tool_use_id, .. } = &mut req {
             *tool_use_id = Some("t1".into());
         }
@@ -1324,14 +1205,7 @@ mod tests {
         }
         d.sync(&c, 60);
         let rows: Vec<String> = (0..d.len()).map(|l| text(d.row(l).unwrap())).collect();
-        assert_eq!(
-            rows,
-            [
-                "     ⏺ Read(/x)",
-                "       ⎿  No (tell Claude what to do differently)",
-                "          not that file"
-            ]
-        );
+        assert_eq!(rows, ["     ⏺ Read(/x)", "       ⎿  No (tell Claude what to do differently)", "          not that file"]);
         // The request is settled; the tool stays open until its (error) result comes.
         assert_eq!(d.open, [0]);
     }
@@ -1344,20 +1218,10 @@ mod tests {
                 name: "Read".into(),
                 input: serde_json::json!({"file_path": path}),
                 partial: String::new(),
-                result: Some(termcode_core::conversation::ToolResult {
-                    content: serde_json::json!("     1→x"),
-                    is_error: false,
-                }),
+                result: Some(termcode_core::conversation::ToolResult { content: serde_json::json!("     1→x"), is_error: false }),
             })
         };
-        let c = conv(vec![
-            user("q"),
-            claude("a"),
-            tool("t", "/w/p/src/a.rs"),
-            claude("b"),
-            tool("u", "/elsewhere/b.rs"),
-            claude("done"),
-        ]);
+        let c = conv(vec![user("q"), claude("a"), tool("t", "/w/p/src/a.rs"), claude("b"), tool("u", "/elsewhere/b.rs"), claude("done")]);
         // The flow: q, blank, a, then each call's toggle between Claude's messages, all on
         // Claude's line.
         let mut f = Doc::new();
@@ -1372,10 +1236,7 @@ mod tests {
         assert_eq!(text(d.row(0).unwrap()), "     ⏺ Read(src/a.rs)");
         assert_eq!((d.len(), d.item_at(0)), (2, Some(2)));
         // Shown relative, the link still opens the full path.
-        assert_eq!(
-            d.link_at(0, 12).map(|l| l.target.as_str()),
-            Some("/w/p/src/a.rs")
-        );
+        assert_eq!(d.link_at(0, 12).map(|l| l.target.as_str()), Some("/w/p/src/a.rs"));
         d.set_cwd("");
         d.sync(&c, 60);
         assert_eq!(text(d.row(0).unwrap()), "     ⏺ Read(/w/p/src/a.rs)");
@@ -1443,9 +1304,23 @@ mod tests {
         ]);
         let mut d = Doc::new();
         d.sync(&c, 60);
-        assert_eq!(shown(&d), ["  q", "     ▸ 1 step · 1 command", "     ⏺ Now the file.", "     ▸ 1 step · 1 read", "     ⏺ All good.", "  and?", "     ⏺ Nothing else."]);
+        assert_eq!(
+            shown(&d),
+            [
+                "  q",
+                "     ▸ 1 step · 1 command",
+                "     ⏺ Now the file.",
+                "     ▸ 1 step · 1 read",
+                "     ⏺ All good.",
+                "  and?",
+                "     ⏺ Nothing else."
+            ]
+        );
         assert_eq!((d.turn(1).map(|t| t.steps), d.turn(4).map(|t| t.steps), d.turn(3), d.turn(8)), (Some(1), Some(1), None, None));
-        assert_eq!((d.turn_of(2), d.turn_of(4), d.turn_of(5), d.turn_of(3), d.turn_of(6), d.turn_of(0)), (Some(1), Some(4), Some(4), None, None, None));
+        assert_eq!(
+            (d.turn_of(2), d.turn_of(4), d.turn_of(5), d.turn_of(3), d.turn_of(6), d.turn_of(0)),
+            (Some(1), Some(4), Some(4), None, None, None)
+        );
         // Steps take no rows; the toggle belongs to the run's first item.
         let toggle = d.turn_line(1).unwrap();
         assert_eq!((toggle, d.item_at(toggle), d.steps_at(toggle), d.steps_at(0)), (2, Some(1), Some(1), None));
@@ -1668,7 +1543,13 @@ mod tests {
         d.sync(&c, 60);
         assert_eq!(&shown(&d)[2..], ["     ▸ 1 step · 1 command", "     ⏺ Then.", "     ▸ 1 step · 1 command · interrupted"]);
         // A reply cut short: only the last run says so.
-        let mut c = conv(vec![user("q"), call("a", "Bash", "ls", ok), claude("Mid."), call("b", "Read", "/x", ok), Item::Assistant { text: "Hal".into(), done: false }]);
+        let mut c = conv(vec![
+            user("q"),
+            call("a", "Bash", "ls", ok),
+            claude("Mid."),
+            call("b", "Read", "/x", ok),
+            Item::Assistant { text: "Hal".into(), done: false },
+        ]);
         let mut d = Doc::new();
         d.sync(&c, 60);
         c.status = Status::Idle;
@@ -1725,7 +1606,14 @@ mod tests {
         assert_eq!(d.click(1), Some(Click::Fold));
         assert_eq!(
             rows(&d),
-            ["     ⏺ Bash(python3 - <<'EOF'", "       import sys", "       for line in sys.stdin:", "           print(line.upper())", "       EOF)", "       ⎿  ok"]
+            [
+                "     ⏺ Bash(python3 - <<'EOF'",
+                "       import sys",
+                "       for line in sys.stdin:",
+                "           print(line.upper())",
+                "       EOF)",
+                "       ⎿  ok"
+            ]
         );
         // Find sees the cut part, and unfolds the call for it.
         d.click(0);
@@ -1787,7 +1675,16 @@ mod tests {
         d.sync(&c, 60);
         assert_eq!(
             rows(&d),
-            ["  go", "", "     ▸ 2 steps · 2 commands · 1m 4s", "", "     ⏺ Done.", "", "     ✻ Worked for 1m 9s", "       Background: npm test · still running"]
+            [
+                "  go",
+                "",
+                "     ▸ 2 steps · 2 commands · 1m 4s",
+                "",
+                "     ⏺ Done.",
+                "",
+                "     ✻ Worked for 1m 9s",
+                "       Background: npm test · still running"
+            ]
         );
         // The task ends: only its line changes.
         c.tasks[0].state = TaskState::Done;
@@ -1815,5 +1712,4 @@ mod tests {
     fn durations() {
         assert_eq!([took(400), took(8_250), took(42_900), took(252_000), took(3_900_000)], ["0.4s", "8.2s", "42s", "4m 12s", "1h 05m"]);
     }
-
 }

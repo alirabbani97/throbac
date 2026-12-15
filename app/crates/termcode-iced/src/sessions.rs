@@ -81,9 +81,16 @@ pub enum Effect {
     /// Drop the picker.
     Close,
     /// Run `load(config_dir, scope, here)` off the UI thread and send its Msg back.
-    Load { scope: Scope, here: Option<PathBuf> },
+    Load {
+        scope: Scope,
+        here: Option<PathBuf>,
+    },
     /// Single: resume this session, `claude --resume <id>` in `folder`.
-    Resume { id: String, title: String, folder: PathBuf },
+    Resume {
+        id: String,
+        title: String,
+        folder: PathBuf,
+    },
     /// Multi: these sessions, each in its own folder, in the order ticked.
     Group(Vec<Chosen>),
     /// Folder: open the tab in this folder.
@@ -153,10 +160,13 @@ struct FolderRow {
 
 /// A folder as a row names it: its last two folders, "/tools/throbac" (all of a shorter one).
 fn last_two(p: &Path) -> String {
-    let parts: Vec<String> = p.components().filter_map(|c| match c {
-        std::path::Component::Normal(n) => Some(n.to_string_lossy().into_owned()),
-        _ => None,
-    }).collect();
+    let parts: Vec<String> = p
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(n) => Some(n.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
     format!("/{}", parts[parts.len().saturating_sub(2)..].join("/"))
 }
 
@@ -205,7 +215,18 @@ impl Picker {
     /// loads the list; also focus `SEARCH_ID`.
     pub fn new(mode: Mode, here: Option<PathBuf>) -> (Picker, Effect) {
         let scope = if mode == Mode::Single && here.is_some() { Scope::Folder } else { Scope::All };
-        let p = Picker { mode, here, scope, search: String::new(), list: None, cursor: 0, top: 0, wheel: 0.0, chosen: Vec::new(), roots: Vec::new() };
+        let p = Picker {
+            mode,
+            here,
+            scope,
+            search: String::new(),
+            list: None,
+            cursor: 0,
+            top: 0,
+            wheel: 0.0,
+            chosen: Vec::new(),
+            roots: Vec::new(),
+        };
         let e = p.load();
         (p, e)
     }
@@ -265,7 +286,11 @@ impl Picker {
         for (f, n, m) in &seen {
             if hit(f) {
                 let age = crate::ago(now.duration_since(*m).map_or(0, |d| d.as_secs()));
-                out.push(FolderRow { path: (*f).clone(), label: last_two(f), hint: format!("{n} session{} · {age}", if *n == 1 { "" } else { "s" }) });
+                out.push(FolderRow {
+                    path: (*f).clone(),
+                    label: last_two(f),
+                    hint: format!("{n} session{} · {age}", if *n == 1 { "" } else { "s" }),
+                });
             }
         }
         for r in &self.roots {
@@ -352,7 +377,8 @@ impl Picker {
             return self.folder_rows().get(i).map_or(Effect::None, |r| Effect::Folder(r.path.clone()));
         }
         let rows = self.rows();
-        let Some(c) = rows.get(i).filter(|r| r.ok()).map(|r| (r.s.id.clone(), r.title.clone(), r.folder.clone().unwrap_or_default())) else {
+        let Some(c) = rows.get(i).filter(|r| r.ok()).map(|r| (r.s.id.clone(), r.title.clone(), r.folder.clone().unwrap_or_default()))
+        else {
             return Effect::None;
         };
         match self.mode {
@@ -370,7 +396,18 @@ impl Picker {
     /// The rows as drawn: sessions (title; folder, open mark, age) or folders (path; sessions).
     fn lines(&self, marks: &[(String, Mark)]) -> Vec<Line> {
         if self.mode == Mode::Folder {
-            return self.folder_rows().into_iter().map(|r| Line { key: r.path.to_string_lossy().into_owned(), title: r.label, full: Some(r.path.display().to_string()), meta: r.hint, ok: true, ticked: None }).collect();
+            return self
+                .folder_rows()
+                .into_iter()
+                .map(|r| Line {
+                    key: r.path.to_string_lossy().into_owned(),
+                    title: r.label,
+                    full: Some(r.path.display().to_string()),
+                    meta: r.hint,
+                    ok: true,
+                    ticked: None,
+                })
+                .collect();
         }
         let now = SystemTime::now();
         self.rows()
@@ -405,26 +442,41 @@ impl Picker {
             Mode::Multi => "Pick the sessions for a new workspace",
             Mode::Folder => "Pick a folder, or type its path",
         };
-        let input = text_input(placeholder, &self.search).id(SEARCH_ID).on_input(Msg::Search).size(14).padding([10, 12]).style(|_, _| text_input::Style {
-            background: Background::Color(p().panel),
-            border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
-            icon: p().strong,
-            placeholder: p().placeholder_dim,
-            value: p().strong,
-            selection: p().selection_dim,
+        let input = text_input(placeholder, &self.search).id(SEARCH_ID).on_input(Msg::Search).size(14).padding([10, 12]).style(|_, _| {
+            text_input::Style {
+                background: Background::Color(p().panel),
+                border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+                icon: p().strong,
+                placeholder: p().placeholder_dim,
+                value: p().strong,
+                selection: p().selection_dim,
+            }
         });
 
         let seg = |label: &'static str, sc: Scope, enabled: bool| {
             let on = self.scope == sc;
-            let fg = if on { p().strong } else if enabled { p().muted } else { p().faint };
-            button(text(label).size(11.5).font(semi).color(fg)).padding([3, 10]).on_press_maybe(enabled.then_some(Msg::Scope(sc))).style(move |_, _| button::Style {
-                background: on.then_some(Background::Color(p().raised)),
-                border: if on { Border { color: p().mark, width: 1.0, radius: shape().control.into() } } else { Border::default() },
-                ..button::Style::default()
-            })
+            let fg = if on {
+                p().strong
+            } else if enabled {
+                p().muted
+            } else {
+                p().faint
+            };
+            button(text(label).size(11.5).font(semi).color(fg)).padding([3, 10]).on_press_maybe(enabled.then_some(Msg::Scope(sc))).style(
+                move |_, _| button::Style {
+                    background: on.then_some(Background::Color(p().raised)),
+                    border: if on { Border { color: p().mark, width: 1.0, radius: shape().control.into() } } else { Border::default() },
+                    ..button::Style::default()
+                },
+            )
         };
-        let switch = container(row![seg("This folder", Scope::Folder, self.here.is_some()), seg("All folders", Scope::All, true)])
-            .style(|_| container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..Default::default() });
+        let switch =
+            container(row![seg("This folder", Scope::Folder, self.here.is_some()), seg("All folders", Scope::All, true)]).style(|_| {
+                container::Style {
+                    border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+                    ..Default::default()
+                }
+            });
         let mut head = row![].spacing(10).align_y(Alignment::Center);
         if self.mode != Mode::Folder {
             head = head.push(switch);
@@ -465,23 +517,22 @@ impl Picker {
                 title = title.push(text(format!(" - {}", ellipsize_start(full, 80))).size(13).color(dim).wrapping(text::Wrapping::None));
             }
             line = line.push(
-                column![
-                    title,
-                    text(ellipsize_start(&r.meta, 110)).size(11).font(semi).color(dim).wrapping(text::Wrapping::None),
-                ]
-                .spacing(2)
-                .width(Length::Fill),
+                column![title, text(ellipsize_start(&r.meta, 110)).size(11).font(semi).color(dim).wrapping(text::Wrapping::None),]
+                    .spacing(2)
+                    .width(Length::Fill),
             );
             let face = container(line).padding([5, 12]).height(ROW_H).width(Length::Fill).align_y(Alignment::Center).clip(true);
-            list = list.push(button(face).padding(0).width(Length::Fill).on_press_maybe(ok.then_some(Msg::Click(r.key))).style(move |_, st| button::Style {
-                background: if on {
-                    Some(Background::Color(p().picked))
-                } else {
-                    (st == button::Status::Hovered).then_some(Background::Color(p().hover))
+            list = list.push(button(face).padding(0).width(Length::Fill).on_press_maybe(ok.then_some(Msg::Click(r.key))).style(
+                move |_, st| button::Style {
+                    background: if on {
+                        Some(Background::Color(p().picked))
+                    } else {
+                        (st == button::Status::Hovered).then_some(Background::Color(p().hover))
+                    },
+                    border: Border { radius: shape().row.into(), ..Border::default() },
+                    ..button::Style::default()
                 },
-                border: Border { radius: shape().row.into(), ..Border::default() },
-                ..button::Style::default()
-            }));
+            ));
         }
         let body: Element<'a, Msg> = if n == 0 && self.list.is_none() {
             empty("Loading sessions…")
@@ -512,7 +563,10 @@ impl Picker {
             Mode::Folder => row![hint("↑↓ move · Enter opens the tab there · Browse… picks any folder · Esc closes")].into(),
             Mode::Multi => {
                 let k = self.chosen.len();
-                let label = text(format!("Open {k} in a workspace")).size(12.5).font(Font { weight: Weight::Bold, ..UI_FONT }).color(if k > 0 { p().on_fill } else { p().faint });
+                let label = text(format!("Open {k} in a workspace"))
+                    .size(12.5)
+                    .font(Font { weight: Weight::Bold, ..UI_FONT })
+                    .color(if k > 0 { p().on_fill } else { p().faint });
                 let go = button(label).padding([5, 12]).on_press_maybe((k > 0).then_some(Msg::Finish)).style(move |_, st| button::Style {
                     background: Some(Background::Color(match (k > 0, st) {
                         (false, _) => p().hover,
@@ -522,7 +576,10 @@ impl Picker {
                     border: Border { radius: shape().control.into(), ..Border::default() },
                     ..button::Style::default()
                 });
-                row![hint("Enter or Space ticks · Esc closes"), Space::new().width(Length::Fill), hint("Ctrl+Enter"), go].spacing(10).align_y(Alignment::Center).into()
+                row![hint("Enter or Space ticks · Esc closes"), Space::new().width(Length::Fill), hint("Ctrl+Enter"), go]
+                    .spacing(10)
+                    .align_y(Alignment::Center)
+                    .into()
             }
         };
 
@@ -531,12 +588,15 @@ impl Picker {
         // Folder mode: Browse… beside the field; one picker at a time (it is its own window).
         let input: Element<'a, Msg> = if self.mode == Mode::Folder {
             let label = if browsing { "Browsing…" } else { "Browse…" };
-            let browse = button(text(label).size(12.5).font(UI_FONT)).padding([9, 14]).on_press_maybe((!browsing).then_some(Msg::Browse)).style(|_, st| button::Style {
-                background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().panel })),
-                text_color: if st == button::Status::Disabled { p().disabled } else { p().text },
-                border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
-                ..button::Style::default()
-            });
+            let browse = button(text(label).size(12.5).font(UI_FONT))
+                .padding([9, 14])
+                .on_press_maybe((!browsing).then_some(Msg::Browse))
+                .style(|_, st| button::Style {
+                    background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().panel })),
+                    text_color: if st == button::Status::Disabled { p().disabled } else { p().text },
+                    border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+                    ..button::Style::default()
+                });
             row![input, browse].spacing(6).align_y(Alignment::Center).into()
         } else {
             input.into()
@@ -545,7 +605,11 @@ impl Picker {
             .padding(8)
             .width(Length::Fill)
             .max_width(720)
-            .style(|_| container::Style { background: Some(Background::Color(p().element)), border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() }, ..Default::default() });
+            .style(|_| container::Style {
+                background: Some(Background::Color(p().element)),
+                border: Border { color: p().border_hi, width: 1.0, radius: shape().surface.into() },
+                ..Default::default()
+            });
         // A click on the dim backdrop closes; the panel (opaque) keeps its own clicks.
         let scrim = container(opaque(panel))
             .width(Length::Fill)
@@ -568,8 +632,13 @@ mod tests {
 
     #[test]
     fn the_voice_folder_is_left_out() {
-        let list = vec![s("a", "fix it", Some("/home/u/proj"), false, 1), s("b", "", Some("/home/u/.local/share/throbac/voice"), false, 2), s("c", "old", None, false, 3)];
-        let ids: Vec<String> = without(list.clone(), Some(Path::new("/home/u/.local/share/throbac/voice"))).into_iter().map(|s| s.id).collect();
+        let list = vec![
+            s("a", "fix it", Some("/home/u/proj"), false, 1),
+            s("b", "", Some("/home/u/.local/share/throbac/voice"), false, 2),
+            s("c", "old", None, false, 3),
+        ];
+        let ids: Vec<String> =
+            without(list.clone(), Some(Path::new("/home/u/.local/share/throbac/voice"))).into_iter().map(|s| s.id).collect();
         assert_eq!(ids, ["a", "c"]);
         assert_eq!(without(list, None).len(), 3);
     }
@@ -604,14 +673,24 @@ mod tests {
 
         assert_eq!(p.update(Msg::Scope(Scope::All)), Effect::Load { scope: Scope::All, here: Some(here.clone()) });
         assert!(p.list.is_none());
-        p.update(loaded(Scope::All, vec![s("gone", "Old", Some("/tmp/gone"), true, 9), s("none", "No cwd", None, false, 8), s("ok", "Relay timeouts", Some("/home/user/relay"), false, 7)]));
+        p.update(loaded(
+            Scope::All,
+            vec![
+                s("gone", "Old", Some("/tmp/gone"), true, 9),
+                s("none", "No cwd", None, false, 8),
+                s("ok", "Relay timeouts", Some("/home/user/relay"), false, 7),
+            ],
+        ));
         assert_eq!(p.update(Msg::Submit), Effect::None, "folder missing");
         p.update(Msg::Down);
         assert_eq!(p.update(Msg::Submit), Effect::None, "folder unknown");
         assert_eq!(p.update(Msg::Click("gone".into())), Effect::None);
         p.update(Msg::Search("RELAY time".into()));
         assert_eq!(p.rows().len(), 1, "every word matches, any case");
-        assert_eq!(p.update(Msg::Submit), Effect::Resume { id: "ok".into(), title: "Relay timeouts".into(), folder: "/home/user/relay".into() });
+        assert_eq!(
+            p.update(Msg::Submit),
+            Effect::Resume { id: "ok".into(), title: "Relay timeouts".into(), folder: "/home/user/relay".into() }
+        );
         assert_eq!(p.update(Msg::Close), Effect::Close);
         let _ = p.view(&[("ok".into(), Mark::Closed("relay".into()))], false);
     }
@@ -620,7 +699,10 @@ mod tests {
     fn multi_ticks_with_space_enter_and_click_then_finishes() {
         let (mut p, e) = Picker::new(Mode::Multi, Some("/home/user/ferry".into()));
         assert_eq!(e, Effect::Load { scope: Scope::All, here: Some("/home/user/ferry".into()) });
-        p.update(loaded(Scope::All, (0..3).map(|i| s(&format!("s{i}"), &format!("Session {i}"), Some("/home/user/ferry"), false, 10 - i)).collect()));
+        p.update(loaded(
+            Scope::All,
+            (0..3).map(|i| s(&format!("s{i}"), &format!("Session {i}"), Some("/home/user/ferry"), false, 10 - i)).collect(),
+        ));
         assert_eq!(p.update(Msg::Finish), Effect::None, "nothing ticked");
         assert_eq!(p.update(Msg::Search(" ".into())), Effect::None);
         assert_eq!((p.chosen.len(), p.search.as_str()), (1, ""), "Space ticks before anything is typed");
@@ -661,7 +743,13 @@ mod tests {
         assert_eq!(e, Effect::Load { scope: Scope::All, here: None });
         p.update(loaded(
             Scope::All,
-            vec![s("a", "t", Some(&f(&relay)), false, 9), s("b", "t", Some(&f(&ferry)), false, 8), s("c", "t", Some(&f(&relay)), false, 7), s("g", "t", Some("/gone"), true, 6), s("n", "t", None, false, 5)],
+            vec![
+                s("a", "t", Some(&f(&relay)), false, 9),
+                s("b", "t", Some(&f(&ferry)), false, 8),
+                s("c", "t", Some(&f(&relay)), false, 7),
+                s("g", "t", Some("/gone"), true, 6),
+                s("n", "t", None, false, 5),
+            ],
         ));
         let rows = p.folder_rows();
         let got: Vec<(&Path, &str)> = rows.iter().map(|r| (r.path.as_path(), r.hint.split(" · ").next().unwrap())).collect();

@@ -61,11 +61,7 @@ pub fn load_tail(path: &Path, turns: usize) -> io::Result<History> {
         f.read_to_end(&mut buf)?;
         let text = String::from_utf8_lossy(&buf);
         // A window that starts mid-file starts mid-line: drop that piece.
-        let text = if start > 0 {
-            text.split_once('\n').map_or("", |t| t.1)
-        } else {
-            &text
-        };
+        let text = if start > 0 { text.split_once('\n').map_or("", |t| t.1) } else { &text };
         let lines: Vec<&str> = text.lines().collect();
         if let Some(h) = build(&lines, start == 0, Some(turns)) {
             return Ok(h);
@@ -127,7 +123,9 @@ fn live_branch(values: &[Option<Value>], index: &HashMap<&str, usize>, whole: bo
 /// (same `message.id`) and results of its calls stay too. An abandoned branch has other replies
 /// and calls, so nothing of it comes back.
 fn widen(values: &[Option<Value>], mut on: HashSet<usize>) -> HashSet<usize> {
-    let kept = |on: &HashSet<usize>| -> Vec<usize> { on.iter().copied().filter(|&i| values[i].as_ref().is_some_and(|v| v["type"] == "assistant")).collect() };
+    let kept = |on: &HashSet<usize>| -> Vec<usize> {
+        on.iter().copied().filter(|&i| values[i].as_ref().is_some_and(|v| v["type"] == "assistant")).collect()
+    };
     let replies: HashSet<&str> = kept(&on).into_iter().filter_map(|i| values[i].as_ref()?["message"]["id"].as_str()).collect();
     for (i, v) in values.iter().enumerate() {
         if let Some(v) = v
@@ -146,7 +144,11 @@ fn widen(values: &[Option<Value>], mut on: HashSet<usize>) -> HashSet<usize> {
         .filter_map(|b| b["id"].as_str())
         .collect();
     for (i, v) in values.iter().enumerate() {
-        let answers = |v: &Value| v["message"]["content"].as_array().is_some_and(|b| b.iter().any(|b| b["type"] == "tool_result" && b["tool_use_id"].as_str().is_some_and(|t| calls.contains(t))));
+        let answers = |v: &Value| {
+            v["message"]["content"].as_array().is_some_and(|b| {
+                b.iter().any(|b| b["type"] == "tool_result" && b["tool_use_id"].as_str().is_some_and(|t| calls.contains(t)))
+            })
+        };
         if let Some(v) = v
             && v["type"] == "user"
             && chained(v)
@@ -260,15 +262,7 @@ fn build(lines: &[&str], whole: bool, turns: Option<usize>) -> Option<History> {
         kept.push(items.len());
     }
     let ends = conv.ends.into_iter().map(|e| TurnEnd { items: kept[e.items.min(kept.len() - 1)], ..e }).collect();
-    Some(History {
-        items,
-        stamps,
-        ends,
-        skipped: skipped + reader.skipped.values().sum::<usize>(),
-        parents,
-        times,
-        tip,
-    })
+    Some(History { items, stamps, ends, skipped: skipped + reader.skipped.values().sum::<usize>(), parents, times, tip })
 }
 
 /// User / assistant lines the chat shows: not a subagent's (sidechain), not meta (caveats, hook
@@ -300,10 +294,7 @@ fn is_prompt(v: &Value) -> bool {
     }
     let text = match &v["message"]["content"] {
         Value::String(s) => Some(s.as_str()),
-        Value::Array(blocks) => blocks
-            .iter()
-            .find(|b| b["type"] == "text")
-            .and_then(|b| b["text"].as_str()),
+        Value::Array(blocks) => blocks.iter().find(|b| b["type"] == "text").and_then(|b| b["text"].as_str()),
         _ => None,
     };
     text.is_some_and(|t| !hidden(t))
@@ -318,17 +309,10 @@ fn denial(conv: &mut Conversation, v: &Value) {
     let Some(blocks) = v["message"]["content"].as_array() else {
         return;
     };
-    for b in blocks
-        .iter()
-        .filter(|b| b["type"] == "tool_result" && b["is_error"] == true)
-    {
+    for b in blocks.iter().filter(|b| b["type"] == "tool_result" && b["is_error"] == true) {
         let text = match &b["content"] {
             Value::String(s) => s.clone(),
-            Value::Array(parts) => parts
-                .iter()
-                .filter_map(|p| p["text"].as_str())
-                .collect::<Vec<_>>()
-                .join("\n"),
+            Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n"),
             _ => continue,
         };
         if !text.starts_with(REJECTED) {
@@ -341,9 +325,7 @@ fn denial(conv: &mut Conversation, v: &Value) {
         }) else {
             continue;
         };
-        let said = text
-            .find(SAID)
-            .map_or("", |k| text[k + SAID.len()..].trim());
+        let said = text.find(SAID).map_or("", |k| text[k + SAID.len()..].trim());
         conv.items.push(Item::Request {
             request_id: String::new(),
             tool_name: name,

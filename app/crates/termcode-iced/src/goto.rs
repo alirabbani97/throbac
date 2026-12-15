@@ -48,7 +48,9 @@ fn parse(value: &str, max: usize) -> Option<usize> {
 pub fn update(app: &mut App, m: Msg) -> Task<Message> {
     match m {
         Msg::Open(any) => {
-            let Some((id, is_chat)) = app.shown.and_then(|id| app.tabs.iter().find(|t| t.id == id)).map(|t| (t.id, matches!(t.body, Body::Chat(_)))) else {
+            let Some((id, is_chat)) =
+                app.shown.and_then(|id| app.tabs.iter().find(|t| t.id == id)).map(|t| (t.id, matches!(t.body, Body::Chat(_))))
+            else {
                 return Task::none();
             };
             if !any && !is_chat {

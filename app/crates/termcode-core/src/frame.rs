@@ -71,9 +71,12 @@ impl Frame {
             _ if !focused => CursorShape::HollowBlock,
             s => s,
         };
-        let cursor = to_view(content.cursor.point.line.0)
-            .filter(|_| shape != CursorShape::Hidden)
-            .map(|line| Cursor { col: content.cursor.point.column.0, line, shape, color: cursor_color });
+        let cursor = to_view(content.cursor.point.line.0).filter(|_| shape != CursorShape::Hidden).map(|line| Cursor {
+            col: content.cursor.point.column.0,
+            line,
+            shape,
+            color: cursor_color,
+        });
 
         let mut lines: Vec<Vec<Run>> = vec![Vec::new(); rows];
         for indexed in content.display_iter {

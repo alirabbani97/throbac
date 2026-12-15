@@ -271,10 +271,7 @@ pub fn table(g: Globals) -> Vec<(&'static str, [Cell; 4])> {
                 _ => (if g.muted { "Muted" } else { "On" }.to_owned(), true),
             }),
         ),
-        (
-            "Shell history",
-            per(&|p| (format!("{} lines", thousands(scrollback(p).unwrap_or(termcode_core::SCROLLBACK))), false)),
-        ),
+        ("Shell history", per(&|p| (format!("{} lines", thousands(scrollback(p).unwrap_or(termcode_core::SCROLLBACK))), false))),
     ]
 }
 
@@ -369,7 +366,11 @@ mod tests {
         assert_eq!(line(Standard, None, false), ("Auto-continue here: off".to_owned(), None));
         assert_eq!(line(Standard, Some(false), true), ("Auto-continue here: off".to_owned(), Some("set here · Settings: on".to_owned())));
         assert_eq!(line(Heavy, None, true), ("Auto-continue here: off".to_owned(), Some("Heavy profile · Settings: on".to_owned())));
-        assert_eq!(line(Heavy, None, false), ("Auto-continue here: off".to_owned(), Some("Heavy profile".to_owned())), "same as Settings: no Settings part");
+        assert_eq!(
+            line(Heavy, None, false),
+            ("Auto-continue here: off".to_owned(), Some("Heavy profile".to_owned())),
+            "same as Settings: no Settings part"
+        );
         assert_eq!(line(Tasking, None, false), ("Auto-continue here: on".to_owned(), Some("Tasking profile · Settings: off".to_owned())));
         assert_eq!(line(Research, Some(true), true), ("Auto-continue here: on".to_owned(), Some("set here".to_owned())));
         // The state always matches `auto_continue` (what the header and the tabs use).
@@ -390,7 +391,10 @@ mod tests {
     fn awake() {
         assert!(keep_awake(true, []));
         assert!(!keep_awake(false, []));
-        assert!(!keep_awake(false, [(Standard, true), (Research, true), (Heavy, false), (Tasking, false)]), "nothing running where it's wanted");
+        assert!(
+            !keep_awake(false, [(Standard, true), (Research, true), (Heavy, false), (Tasking, false)]),
+            "nothing running where it's wanted"
+        );
         assert!(keep_awake(false, [(Research, true), (Tasking, true)]));
         assert!(keep_awake(false, [(Heavy, true)]));
     }

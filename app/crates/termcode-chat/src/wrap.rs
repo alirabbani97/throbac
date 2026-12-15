@@ -65,10 +65,7 @@ pub fn wrap<T: Copy>(line: &[(char, T)], w: usize) -> Vec<(Cells<T>, bool)> {
     }
     rows.push(cur);
     let n = rows.len();
-    rows.into_iter()
-        .enumerate()
-        .map(|(k, r)| (r, k + 1 < n))
-        .collect()
+    rows.into_iter().enumerate().map(|(k, r)| (r, k + 1 < n)).collect()
 }
 
 #[cfg(test)]
@@ -77,31 +74,14 @@ mod tests {
 
     fn rows(s: &str, w: usize) -> Vec<(String, bool)> {
         let line: Vec<(char, ())> = s.chars().map(|c| (c, ())).collect();
-        wrap(&line, w)
-            .into_iter()
-            .map(|(r, wr)| {
-                (
-                    r.into_iter()
-                        .map(|(c, _)| c)
-                        .filter(|&c| c != '\0')
-                        .collect(),
-                    wr,
-                )
-            })
-            .collect()
+        wrap(&line, w).into_iter().map(|(r, wr)| (r.into_iter().map(|(c, _)| c).filter(|&c| c != '\0').collect(), wr)).collect()
     }
 
     #[test]
     fn words_break_at_spaces_and_keep_one() {
-        assert_eq!(
-            rows("aaa bbb ccc", 7),
-            [("aaa ".into(), true), ("bbb ccc".into(), false)]
-        );
+        assert_eq!(rows("aaa bbb ccc", 7), [("aaa ".into(), true), ("bbb ccc".into(), false)]);
         // Joining wrapped rows gives the text back.
-        let joined: String = rows("one two three four five six", 9)
-            .into_iter()
-            .map(|(r, _)| r)
-            .collect();
+        let joined: String = rows("one two three four five six", 9).into_iter().map(|(r, _)| r).collect();
         assert_eq!(joined, "one two three four five six");
     }
 
@@ -109,12 +89,7 @@ mod tests {
     fn long_tokens_break_at_the_edge() {
         assert_eq!(
             rows("see /a/very/long/path ok", 8),
-            [
-                ("see ".into(), true),
-                ("/a/very/".into(), true),
-                ("long/pat".into(), true),
-                ("h ok".into(), false)
-            ]
+            [("see ".into(), true), ("/a/very/".into(), true), ("long/pat".into(), true), ("h ok".into(), false)]
         );
     }
 
@@ -128,22 +103,11 @@ mod tests {
 
     #[test]
     fn copy_round_trips_at_every_width() {
-        let texts = [
-            "one two three",
-            "aaaa bbbb",
-            "a    b  c",
-            "  lead and trail  ",
-            "漢字 かな x",
-            "/a/very/long/path ok",
-        ];
+        let texts = ["one two three", "aaaa bbbb", "a    b  c", "  lead and trail  ", "漢字 かな x", "/a/very/long/path ok"];
         for t in texts {
             for w in 1..12 {
                 let r = rows(t, w);
-                assert_eq!(
-                    r.iter().map(|x| x.0.as_str()).collect::<String>(),
-                    t,
-                    "{t:?} at {w}"
-                );
+                assert_eq!(r.iter().map(|x| x.0.as_str()).collect::<String>(), t, "{t:?} at {w}");
                 let line: Vec<(char, ())> = t.chars().map(|c| (c, ())).collect();
                 for (cells, _) in wrap(&line, w) {
                     // Only a wide char alone in a 1-cell row may overflow.
@@ -152,10 +116,7 @@ mod tests {
             }
         }
         // A word that exactly fills a row puts its space at the next row's start.
-        assert_eq!(
-            rows("aaaa bb", 4),
-            [("aaaa".into(), true), (" bb".into(), false)]
-        );
+        assert_eq!(rows("aaaa bb", 4), [("aaaa".into(), true), (" bb".into(), false)]);
         assert_eq!(rows("漢", 1), [("漢".into(), false)]);
     }
 

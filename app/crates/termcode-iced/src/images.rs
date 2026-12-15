@@ -93,7 +93,8 @@ pub fn from_clipboard() -> Result<Option<Vec<u8>>, String> {
 #[cfg_attr(not(windows), allow(dead_code))]
 fn png_of(rgba: image::RgbaImage) -> Vec<u8> {
     let img = image::DynamicImage::ImageRgba8(rgba);
-    let img = if img.width().max(img.height()) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle) } else { img };
+    let img =
+        if img.width().max(img.height()) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle) } else { img };
     let mut png = Vec::new();
     // Encoding RGBA pixels into memory can't fail; an empty result would read as a bad image.
     let _ = img.write_to(&mut io::Cursor::new(&mut png), ImageFormat::Png);
@@ -149,7 +150,8 @@ fn from_clipboard_with(wl_paste: &str, xclip: &str) -> Result<Option<Vec<u8>>, S
 /// Runs a clipboard tool: argv only, stdin from /dev/null, killed after 2 s or past 20 MB.
 #[cfg_attr(windows, allow(dead_code))]
 fn run(cmd: &str, args: &[&str]) -> io::Result<Vec<u8>> {
-    let mut child = termcode_core::platform::command(cmd).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let mut child =
+        termcode_core::platform::command(cmd).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     let mut out = child.stdout.take().expect("piped");
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -270,12 +272,12 @@ fn big_buffers_unmapped() {
 pub fn read_image_file(path: &Path) -> Option<io::Result<Vec<u8>>> {
     let mut head = [0u8; 16];
     let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)).ok()?;
-    matches!(image::guess_format(&head[..n]), Ok(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)).then(|| {
-        match std::fs::metadata(path) {
+    matches!(image::guess_format(&head[..n]), Ok(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)).then(
+        || match std::fs::metadata(path) {
             Ok(m) if m.len() as usize > CLIP_CAP => Err(io::Error::new(io::ErrorKind::InvalidData, "The image is over 20 MB.")),
             _ => std::fs::read(path),
-        }
-    })
+        },
+    )
 }
 
 /// The stored image as base64, for the prompt.
@@ -436,7 +438,8 @@ mod tests {
 
     /// A scratch data folder under app/target, never the real one.
     fn scratch(name: &str) -> PathBuf {
-        let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-tmp").join(format!("images-{}-{name}", std::process::id()));
+        let d =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-tmp").join(format!("images-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("images")).unwrap();
         d
@@ -485,7 +488,11 @@ mod tests {
         let unused = image(&store, "img-100-12.png", 40);
         let not_ours = image(&store, "photo.png", 400);
         std::fs::write(data.join("assets.json"), r#"[{"image": "img-100-1", "name": "Image #1"}]"#).unwrap();
-        std::fs::write(data.join("pins.json"), format!(r#"[{{"text": "see {}"}}]"#, in_pin_path.display().to_string().replace('\\', "\\\\"))).unwrap();
+        std::fs::write(
+            data.join("pins.json"),
+            format!(r#"[{{"text": "see {}"}}]"#, in_pin_path.display().to_string().replace('\\', "\\\\")),
+        )
+        .unwrap();
         std::fs::create_dir_all(data.join("notes")).unwrap();
         std::fs::write(data.join("notes").join("n1.md"), "![shot](img-100-3.webp)").unwrap();
         // Backups and other files beside them don't count.
@@ -537,7 +544,8 @@ mod tests {
     #[ignore]
     fn screenshot_timing() {
         let (w, h) = (2560, 1440);
-        let rgba = image::RgbaImage::from_fn(w, h, |x, y| image::Rgba([(x / 7 % 256) as u8, (y / 5 % 256) as u8, ((x ^ y) % 256) as u8, 255]));
+        let rgba =
+            image::RgbaImage::from_fn(w, h, |x, y| image::Rgba([(x / 7 % 256) as u8, (y / 5 % 256) as u8, ((x ^ y) % 256) as u8, 255]));
         let t = std::time::Instant::now();
         let png = png_of(rgba);
         let enc = t.elapsed();

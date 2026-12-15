@@ -134,7 +134,8 @@ impl WhatsNew {
 
     /// The welcome tour, from its first stop.
     pub fn welcome() -> WhatsNew {
-        let demos: Vec<(String, String, String, Vec<Point>)> = WELCOME.iter().map(|(t, h, b)| (t.to_string(), h.to_string(), b.to_string(), Vec::new())).collect();
+        let demos: Vec<(String, String, String, Vec<Point>)> =
+            WELCOME.iter().map(|(t, h, b)| (t.to_string(), h.to_string(), b.to_string(), Vec::new())).collect();
         WhatsNew { releases: Vec::new(), spot: Some(((0..demos.len()).collect(), 0)), demos, welcome: Some(Welcome::default()) }
     }
 
@@ -241,7 +242,8 @@ impl WhatsNew {
             }
             col = col.push(rel);
         }
-        let body = container(scrollable(container(col).padding(Padding { right: 14.0, ..Padding::ZERO })).height(Length::Shrink)).max_height((win.height - 220.0).max(160.0));
+        let body = container(scrollable(container(col).padding(Padding { right: 14.0, ..Padding::ZERO })).height(Length::Shrink))
+            .max_height((win.height - 220.0).max(160.0));
         let mut buttons = vec![modal::action("Close", wrap(Msg::Close), modal::Kind::Plain)];
         if !self.demos.is_empty() {
             buttons.push(modal::action("Show me around", wrap(Msg::Tour), modal::Kind::Primary));
@@ -313,19 +315,21 @@ fn change<'a>(c: &Change, show: Option<Message>) -> Element<'a, Message> {
     let line: Element<'a, Message> = if c.points.is_empty() {
         rich_text(spans(&c.text)).size(13).line_height(1.5).width(Length::Fill).into()
     } else {
-        column![rich_text(spans(&c.text)).size(13).line_height(1.5).width(Length::Fill), point_list(&c.points, 12.5)].spacing(3).width(Length::Fill).into()
+        column![rich_text(spans(&c.text)).size(13).line_height(1.5).width(Length::Fill), point_list(&c.points, 12.5)]
+            .spacing(3)
+            .width(Length::Fill)
+            .into()
     };
     let mut r = row![text("•").size(13).color(p().dim), line].spacing(8).align_y(Alignment::Start);
     if let Some(m) = show {
-        let b = button(text("Show me").size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }))
-            .padding([2, 8])
-            .on_press(m)
-            .style(|_, st| button::Style {
+        let b = button(text("Show me").size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT })).padding([2, 8]).on_press(m).style(
+            |_, st| button::Style {
                 background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
                 text_color: p().strong,
                 border: Border { color: p().mark, width: 1.0, radius: shape().control.into() },
                 ..Default::default()
-            });
+            },
+        );
         r = r.push(b);
     }
     r.into()
@@ -381,23 +385,42 @@ fn spans<'a>(md: &str) -> Vec<Span<'a, (), Font>> {
 /// and a note beside it.
 /// No `hole` (that part isn't on screen): all dimmed, the note in the middle.
 #[allow(clippy::too_many_arguments)]
-fn spotlight<'a>(win: iced::Size, hole: Option<Rectangle>, (title, body, points): (&str, &str, &[Point]), step: &str, (next, next_label): (Message, &'a str), skip: Option<Message>, close: Message) -> Element<'a, Message> {
+fn spotlight<'a>(
+    win: iced::Size,
+    hole: Option<Rectangle>,
+    (title, body, points): (&str, &str, &[Point]),
+    step: &str,
+    (next, next_label): (Message, &'a str),
+    skip: Option<Message>,
+    close: Message,
+) -> Element<'a, Message> {
     const W: f32 = 320.0;
     const H: f32 = 190.0;
     let hole = hole.unwrap_or(Rectangle { x: (win.width - W) / 2.0, y: (win.height - H) / 2.0, width: 0.0, height: 0.0 });
-    let hole = Rectangle { x: hole.x.max(0.0), y: hole.y.max(0.0), width: hole.width.min(win.width - hole.x.max(0.0)), height: hole.height.min(win.height - hole.y.max(0.0)) };
+    let hole = Rectangle {
+        x: hole.x.max(0.0),
+        y: hole.y.max(0.0),
+        width: hole.width.min(win.width - hole.x.max(0.0)),
+        height: hole.height.min(win.height - hole.y.max(0.0)),
+    };
     // Idle, not None: the layers under the scrim don't see the pointer (no hover there).
-    let scrim = || {
-        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(Color { a: 0.84, ..Color::BLACK })), ..Default::default() }))
+    let scrim =
+        || {
+            mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(|_| container::Style {
+                background: Some(Background::Color(Color { a: 0.84, ..Color::BLACK })),
+                ..Default::default()
+            }))
             .on_press(close.clone())
             .interaction(iced::mouse::Interaction::Idle)
-    };
+        };
     let edge = container(Space::new()).width(hole.width).height(hole.height).style(move |_| container::Style {
         border: Border { color: p().mark, width: if hole.width > 0.0 { 2.0 } else { 0.0 }, radius: shape().surface.into() },
         ..Default::default()
     });
-    let middle = row![container(scrim()).width(hole.x).height(hole.height), edge, container(scrim()).width(Length::Fill).height(hole.height)];
-    let dim = column![container(scrim()).width(Length::Fill).height(hole.y), middle, container(scrim()).width(Length::Fill).height(Length::Fill)];
+    let middle =
+        row![container(scrim()).width(hole.x).height(hole.height), edge, container(scrim()).width(Length::Fill).height(hole.height)];
+    let dim =
+        column![container(scrim()).width(Length::Fill).height(hole.y), middle, container(scrim()).width(Length::Fill).height(Length::Fill)];
     // The note: beside the hole when there's room, else under it, else over it; no hole: the
     // middle.
     let (x, y) = if hole.width == 0.0 {
@@ -418,7 +441,8 @@ fn spotlight<'a>(win: iced::Size, hole: Option<Rectangle>, (title, body, points)
     if !points.is_empty() {
         note = note.push(point_list(points, 12.5));
     }
-    let mut foot = row![text(step.to_owned()).size(11.5).color(p().dim), Space::new().width(Length::Fill)].align_y(Alignment::Center).spacing(8);
+    let mut foot =
+        row![text(step.to_owned()).size(11.5).color(p().dim), Space::new().width(Length::Fill)].align_y(Alignment::Center).spacing(8);
     if let Some(m) = skip {
         foot = foot.push(modal::action("Skip", m, modal::Kind::Plain));
     }
@@ -429,7 +453,8 @@ fn spotlight<'a>(win: iced::Size, hole: Option<Rectangle>, (title, body, points)
         border: Border { color: p().mark, width: 1.0, radius: shape().surface.into() },
         ..Default::default()
     });
-    let placed = column![Space::new().height(y.clamp(8.0, (win.height - H - 30.0).max(8.0))), row![Space::new().width(x.max(8.0)), opaque(card)]];
+    let placed =
+        column![Space::new().height(y.clamp(8.0, (win.height - H - 30.0).max(8.0))), row![Space::new().width(x.max(8.0)), opaque(card)]];
     iced::widget::stack![dim, placed].into()
 }
 
@@ -440,18 +465,36 @@ fn more<'a>(win: iced::Size, never_again: bool) -> Element<'a, Message> {
         let line = rich_text(spans(m)).size(13).line_height(1.5).width(Length::Fill);
         row![text("•").size(13).color(p().dim), line].spacing(8).into()
     });
-    let list = container(scrollable(container(column(items).spacing(8)).padding(Padding { right: 14.0, ..Padding::ZERO })).height(Length::Shrink)).max_height((win.height - 260.0).max(160.0));
-    let tick = iced::widget::checkbox(never_again).label("Don't show this again").on_toggle(|on| Message::WhatsNew(Msg::NeverAgain(on))).size(14).spacing(6).text_size(12.5).style(|_, st| {
-        use iced::widget::checkbox;
-        let checked = matches!(st, checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true });
-        let hover = matches!(st, checkbox::Status::Hovered { .. });
-        checkbox::Style {
-            background: Background::Color(if checked { p().fill } else { p().input }),
-            icon_color: p().on_fill,
-            border: Border { color: if checked { p().fill } else if hover { p().hover_edge } else { p().border_hi }, width: 1.0, radius: (shape().control / 2.0).into() },
-            text_color: Some(p().text),
-        }
-    });
+    let list =
+        container(scrollable(container(column(items).spacing(8)).padding(Padding { right: 14.0, ..Padding::ZERO })).height(Length::Shrink))
+            .max_height((win.height - 260.0).max(160.0));
+    let tick = iced::widget::checkbox(never_again)
+        .label("Don't show this again")
+        .on_toggle(|on| Message::WhatsNew(Msg::NeverAgain(on)))
+        .size(14)
+        .spacing(6)
+        .text_size(12.5)
+        .style(|_, st| {
+            use iced::widget::checkbox;
+            let checked = matches!(st, checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true });
+            let hover = matches!(st, checkbox::Status::Hovered { .. });
+            checkbox::Style {
+                background: Background::Color(if checked { p().fill } else { p().input }),
+                icon_color: p().on_fill,
+                border: Border {
+                    color: if checked {
+                        p().fill
+                    } else if hover {
+                        p().hover_edge
+                    } else {
+                        p().border_hi
+                    },
+                    width: 1.0,
+                    radius: (shape().control / 2.0).into(),
+                },
+                text_color: Some(p().text),
+            }
+        });
     let body = column![list, tick].spacing(14);
     let buttons = vec![modal::action("Done", wrap(Msg::Close), modal::Kind::Primary)];
     modal::sized_on(640.0_f32.min(win.width - 40.0), "More in throbac".to_owned(), body.into(), buttons, wrap(Msg::Close))

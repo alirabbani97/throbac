@@ -21,9 +21,9 @@ use iced::widget::{Space, button, column, container, mouse_area, row, scrollable
 use iced::{Alignment, Background, Border, Color, Element, Event, Font, Length, Padding, Rectangle, Size, Subscription, mouse};
 use serde_json::{Value, json};
 use termcode_chat::btw::{self, Btw};
+use termcode_chat::settings::Clock;
 use termcode_chat::sidebar::{self as data, Asset, AssetKind, BtwEntry, Entry, Here, Note, Pin, Scope, Source};
 use termcode_chat::usage::{self, Context, Usage};
-use termcode_chat::settings::Clock;
 use termcode_chat::{open, statusline};
 use termcode_core::conversation::Item;
 
@@ -33,8 +33,8 @@ use crate::terminal::FONT;
 use crate::theme::{p, shape};
 
 mod assets;
-pub use assets::{AssetInfo, AssetMsg, AssetTab, View};
 pub(crate) use assets::day_time;
+pub use assets::{AssetInfo, AssetMsg, AssetTab, View};
 
 // Design tokens.
 
@@ -153,9 +153,11 @@ impl TabLayout {
             .collect();
         // The first of a tab named twice wins.
         let mut seen = Vec::new();
-        tabs.retain(|t| !seen.contains(&t.0) && {
-            seen.push(t.0);
-            true
+        tabs.retain(|t| {
+            !seen.contains(&t.0) && {
+                seen.push(t.0);
+                true
+            }
         });
         for p in Panel::CUSTOM {
             if !tabs.iter().any(|t| t.0 == p) {
@@ -189,7 +191,16 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { open: true, width: WIDTH, panel: Panel::Btw, layout: TabLayout::default(), assets_tab: AssetTab::Images, image_view: View::Thumbs, doc_view: View::List, link_view: View::List }
+        Prefs {
+            open: true,
+            width: WIDTH,
+            panel: Panel::Btw,
+            layout: TabLayout::default(),
+            assets_tab: AssetTab::Images,
+            image_view: View::Thumbs,
+            doc_view: View::List,
+            link_view: View::List,
+        }
     }
 }
 
@@ -207,7 +218,11 @@ impl Prefs {
             open: v["open"].as_bool().unwrap_or(d.open),
             width: v["width"].as_f64().map_or(d.width, |w| (w as f32).clamp(MIN_WIDTH, MAX_WIDTH)),
             // Bookmarks became pins.
-            panel: Panel::ALL.into_iter().find(|p| v["panel"] == p.key()).or((v["panel"] == "bookmarks").then_some(Panel::Pins)).unwrap_or(d.panel),
+            panel: Panel::ALL
+                .into_iter()
+                .find(|p| v["panel"] == p.key())
+                .or((v["panel"] == "bookmarks").then_some(Panel::Pins))
+                .unwrap_or(d.panel),
             layout: TabLayout::from_value(&v["layout"]),
             assets_tab: AssetTab::ALL.into_iter().find(|t| v["assets_tab"] == t.key()).unwrap_or(d.assets_tab),
             image_view: view("image_view", d.image_view),
@@ -421,7 +436,9 @@ pub enum Msg {
 pub enum Effect {
     None,
     /// Replace the current workspace's By the way list, then save the store.
-    Save { by_the_way: Vec<Value> },
+    Save {
+        by_the_way: Vec<Value>,
+    },
     /// Replace the app's assets, then save.
     SaveAssets(Vec<Value>),
     /// Replace the app's pins, then save.
@@ -457,12 +474,20 @@ pub enum Effect {
     Open(open::Action),
     /// An image asset clicked: the viewer and annotator (a file's path, or the image store's id),
     /// with its name.
-    Annotate { path: Option<std::path::PathBuf>, image: Option<String>, name: String, tab: Option<u64> },
+    Annotate {
+        path: Option<std::path::PathBuf>,
+        image: Option<String>,
+        name: String,
+        tab: Option<u64>,
+    },
     /// Put this text into the input (a terminal tab: paste it).
     Insert(String),
     /// Copy to the clipboard.
     Copy(String),
-    Toast { title: String, body: String },
+    Toast {
+        title: String,
+        body: String,
+    },
     /// open / width / panel changed: save `prefs()`.
     Persist,
     /// Focus `BTW_INPUT_ID`.
@@ -575,7 +600,16 @@ impl Sidebar {
             (Panel::Steps, None) => (self.open, Panel::Btw),
             _ => (self.open, self.panel),
         };
-        Prefs { open, width: self.width, panel, layout: self.layout, assets_tab: self.assets_tab, image_view: self.image_view, doc_view: self.doc_view, link_view: self.link_view }
+        Prefs {
+            open,
+            width: self.width,
+            panel,
+            layout: self.layout,
+            assets_tab: self.assets_tab,
+            image_view: self.image_view,
+            doc_view: self.doc_view,
+            link_view: self.link_view,
+        }
     }
 
     /// Questions still running (in any workspace).
@@ -649,7 +683,11 @@ impl Sidebar {
                 Effect::None
             }
             Msg::DragEnd => {
-                if self.drag.take().is_some() { Effect::Persist } else { Effect::None }
+                if self.drag.take().is_some() {
+                    Effect::Persist
+                } else {
+                    Effect::None
+                }
             }
             Msg::DragReset => {
                 self.width = WIDTH;
@@ -789,11 +827,11 @@ impl Sidebar {
     }
 
     /// A PNG, JPEG or WebP file by its name (what the viewer can open).
-fn image_file(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.to_ascii_lowercase().as_str()))
-}
+    fn image_file(p: &Path) -> bool {
+        p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.to_ascii_lowercase().as_str()))
+    }
 
-/// Starts a side question on a fork of the current Claude tab.
+    /// Starts a side question on a fork of the current Claude tab.
     fn ask(&mut self, question: String, ctx: &Ctx) -> Effect {
         let Some((tab, sid)) = ctx.tab.and_then(|t| Some((t, t.session_id?))) else {
             return Effect::Toast {
@@ -802,7 +840,14 @@ fn image_file(p: &Path) -> bool {
             };
         };
         let model = self.model.clone().or_else(|| tab.model.map(str::to_owned));
-        let ask = btw::Ask { session_id: sid.to_owned(), cwd: tab.cwd.to_path_buf(), model: model.clone(), effort: self.effort.clone(), question: question.clone(), program: None };
+        let ask = btw::Ask {
+            session_id: sid.to_owned(),
+            cwd: tab.cwd.to_path_buf(),
+            model: model.clone(),
+            effort: self.effort.clone(),
+            question: question.clone(),
+            program: None,
+        };
         match btw::ask(&ask, || {}) {
             Ok(b) => {
                 let name = model.as_deref().map(|m| Self::model_title(Some(m), ctx)).unwrap_or_default();
@@ -881,7 +926,9 @@ fn image_file(p: &Path) -> bool {
             Panel::Notes => self.notes_view(ctx).map(wrap),
             Panel::Assets => self.assets_view(ctx).map(wrap),
             Panel::Mcp => self.mcp_view(ctx).map(wrap),
-            Panel::Steps => steps.unwrap_or_else(|| panel_body(side(empty("Click a ▸ steps line in the chat to see what Claude did there."))).map(wrap)),
+            Panel::Steps => {
+                steps.unwrap_or_else(|| panel_body(side(empty("Click a ▸ steps line in the chat to see what Claude did there."))).map(wrap))
+            }
         };
         let mut side = column![self.tabs(ctx).map(wrap), hline(p().border).map(wrap)];
         if self.customize {
@@ -917,36 +964,74 @@ fn image_file(p: &Path) -> bool {
             let cur = panel == self.panel;
             let n = count(panel);
             let bold = Font { weight: if cur { Weight::Bold } else { Weight::Semibold }, ..UI_FONT };
-            let mut inner = row![label(panel.label()).size(11.5).font(bold).color(if cur { p().strong } else { p().muted }).wrapping(text::Wrapping::None)]
-                .spacing(5)
-                .align_y(Alignment::Center);
+            let mut inner = row![
+                label(panel.label()).size(11.5).font(bold).color(if cur { p().strong } else { p().muted }).wrapping(text::Wrapping::None)
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center);
             if n > 0 {
-                inner = inner.push(label(n.to_string()).size(10).font(Font { weight: Weight::Semibold, ..FONT }).color(if cur { p().muted } else { p().dim }));
+                inner = inner.push(label(n.to_string()).size(10).font(Font { weight: Weight::Semibold, ..FONT }).color(if cur {
+                    p().muted
+                } else {
+                    p().dim
+                }));
             }
-            let bg = if cur { p().bg } else if i % 2 == 0 { p().tab_odd } else { p().tab_even };
+            let bg = if cur {
+                p().bg
+            } else if i % 2 == 0 {
+                p().tab_odd
+            } else {
+                p().tab_even
+            };
             // throbac's side edges; the Claude themes round the top corners instead (an edge
             // there would poke past the curve).
             let bars = shape().bars;
-            let edge = move || container(Space::new()).width(1).height(Length::Fill).style(move |_| if bars { fill(if cur { p().tab_edge } else { bg }) } else { container::Style::default() });
-            let sides = row![edge(), container(inner).padding([0, 5]).height(Length::Fill).align_y(Alignment::Center), edge()].height(Length::Fill);
+            let edge = move || {
+                container(Space::new())
+                    .width(1)
+                    .height(Length::Fill)
+                    .style(move |_| if bars { fill(if cur { p().tab_edge } else { bg }) } else { container::Style::default() })
+            };
+            let sides =
+                row![edge(), container(inner).padding([0, 5]).height(Length::Fill).align_y(Alignment::Center), edge()].height(Length::Fill);
             // The 2px top line spans the tab: a layer over the face, sized by it.
             let top = container(Space::new()).width(Length::Fill).height(2).style(move |_| fill(if cur { p().mark } else { bg }));
             let top = container(top).padding([0.0, shape().control]);
             let face = iced::widget::stack![sides, top];
-            let tab = button(face).padding(0).height(Length::Fill).on_press(Msg::Show(panel)).style(move |_, _| button::Style { border: Border { radius: iced::border::top(shape().control), ..Border::default() }, ..bare(bg) });
+            let tab = button(face).padding(0).height(Length::Fill).on_press(Msg::Show(panel)).style(move |_, _| button::Style {
+                border: Border { radius: iced::border::top(shape().control), ..Border::default() },
+                ..bare(bg)
+            });
             row![tab, container(Space::new()).width(1).height(Length::Fill).style(|_| fill(p().tab_gap))].into()
         });
-        let collapse = button(label("›").size(13).color(p().muted)).padding([0, 8]).height(Length::Fill).on_press(Msg::Toggle).style(|_, s| flat(p().panel, s));
-        let dots = button(label("⋯").size(13).color(if self.customize { p().strong } else { p().muted })).padding([0, 4]).height(Length::Fill).on_press(Msg::Customize).style(|_, s| flat(p().panel, s));
+        let collapse = button(label("›").size(13).color(p().muted))
+            .padding([0, 8])
+            .height(Length::Fill)
+            .on_press(Msg::Toggle)
+            .style(|_, s| flat(p().panel, s));
+        let dots = button(label("⋯").size(13).color(if self.customize { p().strong } else { p().muted }))
+            .padding([0, 4])
+            .height(Length::Fill)
+            .on_press(Msg::Customize)
+            .style(|_, s| flat(p().panel, s));
         // The tabs clip at the edge; ⋯ and › always show.
-        row![container(row(tabs)).width(Length::Fill).height(Length::Fill).clip(true), tip(dots, "Choose and order the sidebar's tabs"), collapse].height(32).into()
+        row![
+            container(row(tabs)).width(Length::Fill).height(Length::Fill).clip(true),
+            tip(dots, "Choose and order the sidebar's tabs"),
+            collapse
+        ]
+        .height(32)
+        .into()
     }
 
     /// The "⋯" menu: each tab with ✔ when shown (a click flips it) and ← → to move it, then
     /// Usage; under the tab row, over nothing.
     fn customize_view<'a>(&'a self) -> Element<'a, Msg> {
         let arrow = |s: &'a str, on: Option<Msg>| {
-            button(label(s).size(12).color(if on.is_some() { p().text } else { p().dim })).padding([1, 6]).on_press_maybe(on).style(|_, st| flat(p().panel, st))
+            button(label(s).size(12).color(if on.is_some() { p().text } else { p().dim }))
+                .padding([1, 6])
+                .on_press_maybe(on)
+                .style(|_, st| flat(p().panel, st))
         };
         let tick = |on: bool, name: &'a str, msg: Msg| {
             let mark = label(if on { "✔" } else { "" }).size(11).color(p().strong).width(14);
@@ -964,11 +1049,16 @@ fn image_file(p: &Path) -> bool {
                 Some(m) => tick(on, panel.label(), m).into(),
                 None => Element::from(tip(tick(on, panel.label(), Msg::Show(panel)), "One tab always shows")),
             };
-            row![t, arrow("←", (i > 0).then_some(Msg::TabMove(panel, -1))), arrow("→", (i + 1 < n).then_some(Msg::TabMove(panel, 1)))].spacing(2).align_y(Alignment::Center).into()
+            row![t, arrow("←", (i > 0).then_some(Msg::TabMove(panel, -1))), arrow("→", (i + 1 < n).then_some(Msg::TabMove(panel, 1)))]
+                .spacing(2)
+                .align_y(Alignment::Center)
+                .into()
         });
         let title = label("SIDEBAR TABS").size(10).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().muted);
         let usage = tick(self.layout.usage, "Usage (under the tabs)", Msg::UsageShown(!self.layout.usage));
-        container(column![title, column(rows).spacing(0), hline(p().hair), usage].spacing(4)).padding(Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 10.0 }).into()
+        container(column![title, column(rows).spacing(0), hline(p().hair), usage].spacing(4))
+            .padding(Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 10.0 })
+            .into()
     }
 
     /// The model menu's choices: the tab's own, then Claude's models (from any chat tab), or,
@@ -987,16 +1077,24 @@ fn image_file(p: &Path) -> bool {
     /// that family, else the family.
     fn model_title(id: Option<&str>, ctx: &Ctx<'_>) -> String {
         let Some(id) = id else { return "This tab's model".to_owned() };
-        ctx.models.iter().find(|(i, _)| i == id || (!id.contains('-') && i.contains(id))).map_or_else(|| statusline::model_name(id), |(_, n)| n.clone())
+        ctx.models
+            .iter()
+            .find(|(i, _)| i == id || (!id.contains('-') && i.contains(id)))
+            .map_or_else(|| statusline::model_name(id), |(_, n)| n.clone())
     }
 
     /// The model line (Model: Haiku 5.5 · high ▾, its menu), the questions and answers, and the
     /// question box at the bottom.
     fn btw_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
         let id = self.model.as_deref();
-        let mut picked = row![label(Self::model_title(id, ctx)).size(11.5).font(FONT).color(id.map_or(p().text, |i| color(statusline::model_color(i))))].spacing(5).align_y(Alignment::Center);
+        let mut picked =
+            row![label(Self::model_title(id, ctx)).size(11.5).font(FONT).color(id.map_or(p().text, |i| color(statusline::model_color(i))))]
+                .spacing(5)
+                .align_y(Alignment::Center);
         if let Some(e) = &self.effort {
-            picked = picked.push(label("·").size(11.5).color(p().dim)).push(label(e.clone()).size(11.5).font(FONT).color(color(statusline::effort_color(e))));
+            picked = picked
+                .push(label("·").size(11.5).color(p().dim))
+                .push(label(e.clone()).size(11.5).font(FONT).color(color(statusline::effort_color(e))));
         }
         picked = picked.push(label("▾").size(11).color(p().muted));
         let picker = button(picked).padding([3, 8]).on_press(Msg::ModelMenu).style(|_, st| button::Style {
@@ -1004,11 +1102,18 @@ fn image_file(p: &Path) -> bool {
             border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
             ..Default::default()
         });
-        let header = row![label("Model").size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().muted), picker, Space::new().width(Length::Fill)].spacing(8).align_y(Alignment::Center);
+        let header = row![
+            label("Model").size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().muted),
+            picker,
+            Space::new().width(Length::Fill)
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center);
         let mut top = column![container(header).padding(Padding { top: 8.0, right: 12.0, bottom: 6.0, left: 14.0 })];
         if self.model_menu {
             let items = Self::model_choices(ctx).into_iter().map(|(choice, name)| {
-                let on = choice.as_deref() == id || (choice.is_some() && Self::model_title(choice.as_deref(), ctx) == Self::model_title(id, ctx));
+                let on = choice.as_deref() == id
+                    || (choice.is_some() && Self::model_title(choice.as_deref(), ctx) == Self::model_title(id, ctx));
                 let c = choice.as_deref().map_or(p().text, |i| color(statusline::model_color(i)));
                 let mark = if on { "● " } else { "  " };
                 button(label(format!("{mark}{name}")).size(12).color(c))
@@ -1031,14 +1136,19 @@ fn image_file(p: &Path) -> bool {
                     .into()
             });
             let effort_row = row![label("Effort").size(11).color(p().dim)].spacing(2).align_y(Alignment::Center).extend(efforts);
-            let menu = container(column![column(items), container(hline(p().border)).padding([4, 0]), container(effort_row).padding([2.0, 10.0 - shape().inset])])
-                .style(|_| bordered(p().element, p().border_hi, shape().surface))
-                .padding([4.0, shape().inset]);
+            let menu = container(column![
+                column(items),
+                container(hline(p().border)).padding([4, 0]),
+                container(effort_row).padding([2.0, 10.0 - shape().inset])
+            ])
+            .style(|_| bordered(p().element, p().border_hi, shape().surface))
+            .padding([4.0, shape().inset]);
             top = top.push(container(menu).padding(Padding { top: 0.0, right: 12.0, bottom: 4.0, left: 14.0 }));
         }
 
         let mut list = column![].spacing(14);
-        let entries: Vec<(usize, BtwEntry)> = ctx.by_the_way.iter().enumerate().filter_map(|(i, v)| Some((i, BtwEntry::from_value(v)?))).collect();
+        let entries: Vec<(usize, BtwEntry)> =
+            ctx.by_the_way.iter().enumerate().filter_map(|(i, v)| Some((i, BtwEntry::from_value(v)?))).collect();
         for (i, e) in &entries {
             list = list.push(btw_entry(e, Some(*i), None, ctx.scale, ctx.clock));
         }
@@ -1066,7 +1176,11 @@ fn image_file(p: &Path) -> bool {
             .style(|theme, status| {
                 let focused = matches!(status, text_input::Status::Focused { .. });
                 text_input::Style {
-                    border: Border { color: if focused { p().mark } else { p().input_edge }, width: if focused { 2.0 } else { 1.0 }, radius: shape().input.into() },
+                    border: Border {
+                        color: if focused { p().mark } else { p().input_edge },
+                        width: if focused { 2.0 } else { 1.0 },
+                        radius: shape().input.into(),
+                    },
                     background: Background::Color(p().input),
                     value: p().strong,
                     placeholder: p().placeholder,
@@ -1074,13 +1188,17 @@ fn image_file(p: &Path) -> bool {
                     ..text_input::default(theme, status)
                 }
             });
-        let ask = button(label("Ask").size(12).font(Font { weight: Weight::Bold, ..UI_FONT })).padding([7, 12]).on_press(Msg::Ask).style(|_, st| button::Style {
-            background: Some(Background::Color(if st == button::Status::Hovered { Color { a: 0.85, ..p().mark } } else { p().mark })),
-            text_color: p().bg,
-            border: Border { radius: shape().input.into(), ..Border::default() },
-            ..Default::default()
-        });
-        let dock = container(row![input, ask].spacing(6).align_y(Alignment::Center)).padding(Padding { top: 8.0, right: 10.0, bottom: 10.0, left: 12.0 }).style(|_| fill(p().element));
+        let ask = button(label("Ask").size(12).font(Font { weight: Weight::Bold, ..UI_FONT })).padding([7, 12]).on_press(Msg::Ask).style(
+            |_, st| button::Style {
+                background: Some(Background::Color(if st == button::Status::Hovered { Color { a: 0.85, ..p().mark } } else { p().mark })),
+                text_color: p().bg,
+                border: Border { radius: shape().input.into(), ..Border::default() },
+                ..Default::default()
+            },
+        );
+        let dock = container(row![input, ask].spacing(6).align_y(Alignment::Center))
+            .padding(Padding { top: 8.0, right: 10.0, bottom: 10.0, left: 12.0 })
+            .style(|_| fill(p().element));
         column![top, list, hline(p().border), dock].height(Length::Fill).into()
     }
 
@@ -1088,8 +1206,13 @@ fn image_file(p: &Path) -> bool {
     /// `Ctx::pins` (unreadable entries are never shown, and stay where they are).
     fn pins(&self, ctx: &Ctx<'_>) -> Vec<(usize, Pin)> {
         let q = self.search.trim().to_lowercase();
-        let mut out: Vec<(usize, Pin)> =
-            ctx.pins.iter().enumerate().filter_map(|(i, v)| Some((i, Pin::from_value(v)?))).filter(|(_, p)| p.origin.shown(self.scope, ctx.here) && p.matches(&q)).collect();
+        let mut out: Vec<(usize, Pin)> = ctx
+            .pins
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| Some((i, Pin::from_value(v)?)))
+            .filter(|(_, p)| p.origin.shown(self.scope, ctx.here) && p.matches(&q))
+            .collect();
         out.reverse();
         out
     }
@@ -1102,22 +1225,40 @@ fn image_file(p: &Path) -> bool {
             .pins(ctx)
             .into_iter()
             .map(|(i, pin)| {
-                let meta = [pin.tab.as_str(), &hhmm(pin.time as i64, ctx.clock)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                let meta = [pin.tab.as_str(), &hhmm(pin.time as i64, ctx.clock)]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
                 // Press and release: a click goes to it; a press that moves on drags its text.
-                let face = mouse_area(container(column![item_text(clamp2(&pin.text, cols)), container(item_meta(meta)).height(18).align_y(Alignment::Center)].spacing(2)).padding([6, 0]).width(Length::Fill))
-                    .on_press(Msg::PinPress(i))
-                    .on_release(Msg::PinRelease(i))
-                    .interaction(iced::mouse::Interaction::Pointer);
+                let face = mouse_area(
+                    container(
+                        column![item_text(clamp2(&pin.text, cols)), container(item_meta(meta)).height(18).align_y(Alignment::Center)]
+                            .spacing(2),
+                    )
+                    .padding([6, 0])
+                    .width(Length::Fill),
+                )
+                .on_press(Msg::PinPress(i))
+                .on_release(Msg::PinRelease(i))
+                .interaction(iced::mouse::Interaction::Pointer);
                 let mut layers = iced::widget::Stack::new().push(face);
                 if self.hover == Some(i) {
-                    let actions = row![bar_button("Insert", Msg::InsertPin(i)), bar_button("Copy", Msg::CopyPin(i)), bar_x(Msg::RemovePin(i))].spacing(2);
+                    let actions =
+                        row![bar_button("Insert", Msg::InsertPin(i)), bar_button("Copy", Msg::CopyPin(i)), bar_x(Msg::RemovePin(i))]
+                            .spacing(2);
                     // Over the meta line's right end.
-                    let bar = container(container(actions).style(|_| fill(bar_bg()))).align_right(Length::Fill).align_bottom(Length::Fill).padding(Padding { bottom: 6.0, ..Padding::ZERO });
+                    let bar = container(container(actions).style(|_| fill(bar_bg())))
+                        .align_right(Length::Fill)
+                        .align_bottom(Length::Fill)
+                        .padding(Padding { bottom: 6.0, ..Padding::ZERO });
                     layers = layers.push(bar);
                 }
-                let mut col = column![pill(mouse_area(layers).on_enter(Msg::Hover(i, true)).on_exit(Msg::Hover(i, false)), self.hover == Some(i))];
+                let mut col =
+                    column![pill(mouse_area(layers).on_enter(Msg::Hover(i, true)).on_exit(Msg::Hover(i, false)), self.hover == Some(i))];
                 if let Some(n) = self.note.as_ref().filter(|n| n.pin == i) {
-                    let mut why = row![label(n.text.clone()).size(11.5).color(p().dim).width(Length::Fill)].spacing(6).align_y(Alignment::Center);
+                    let mut why =
+                        row![label(n.text.clone()).size(11.5).color(p().dim).width(Length::Fill)].spacing(6).align_y(Alignment::Center);
                     if let Some(r) = &n.reopen {
                         why = why.push(small_button(r, Msg::ReopenPin(i)));
                     }
@@ -1142,9 +1283,16 @@ fn image_file(p: &Path) -> bool {
     /// `Ctx::notes`. Search: the title, the tab, and the text (`note_hits`).
     fn notes(&self, ctx: &Ctx<'_>) -> Vec<(usize, Note)> {
         let q = self.notes_search.trim().to_lowercase();
-        let hit = |n: &Note| q.is_empty() || n.title.to_lowercase().contains(&q) || n.tab.to_lowercase().contains(&q) || self.note_hits.contains(&n.id);
-        let mut out: Vec<(usize, Note)> =
-            ctx.notes.iter().enumerate().filter_map(|(i, v)| Some((i, Note::from_value(v)?))).filter(|(_, n)| n.origin.shown(self.notes_scope, ctx.here) && hit(n)).collect();
+        let hit = |n: &Note| {
+            q.is_empty() || n.title.to_lowercase().contains(&q) || n.tab.to_lowercase().contains(&q) || self.note_hits.contains(&n.id)
+        };
+        let mut out: Vec<(usize, Note)> = ctx
+            .notes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| Some((i, Note::from_value(v)?)))
+            .filter(|(_, n)| n.origin.shown(self.notes_scope, ctx.here) && hit(n))
+            .collect();
         out.reverse();
         out
     }
@@ -1157,30 +1305,56 @@ fn image_file(p: &Path) -> bool {
             .width(28)
             .height(28)
             .on_press(Msg::NewNote)
-            .style(|_, st| button::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..flat(p().element, st) });
-        let head = filter_head("notes", &self.notes_search, Msg::NoteSearch, self.notes_scope, Msg::NoteScope, Some(tip(new, "New note (saves as you type)")));
+            .style(|_, st| button::Style {
+                border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+                ..flat(p().element, st)
+            });
+        let head = filter_head(
+            "notes",
+            &self.notes_search,
+            Msg::NoteSearch,
+            self.notes_scope,
+            Msg::NoteScope,
+            Some(tip(new, "New note (saves as you type)")),
+        );
         let rows: Vec<Element<'a, Msg>> = self
             .notes(ctx)
             .into_iter()
             .map(|(i, n)| {
-                let mut meta = [n.tab.as_str(), &hhmm(n.time as i64, ctx.clock)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                let mut meta =
+                    [n.tab.as_str(), &hhmm(n.time as i64, ctx.clock)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
                 if let Some(p) = &n.path {
-                    meta = format!("{meta} · {}", p.file_name().map_or_else(|| p.display().to_string(), |f| f.to_string_lossy().into_owned()));
+                    meta =
+                        format!("{meta} · {}", p.file_name().map_or_else(|| p.display().to_string(), |f| f.to_string_lossy().into_owned()));
                 }
-                let face = button(column![item_text(n.name().to_owned()), container(item_meta(meta)).height(18).align_y(Alignment::Center)].spacing(2))
-                    .padding([6, 0])
-                    .width(Length::Fill)
-                    .on_press(Msg::OpenNote(i))
-                    .style(|_, _| bare(if shape().bars { p().panel } else { Color::TRANSPARENT }));
+                let face = button(
+                    column![item_text(n.name().to_owned()), container(item_meta(meta)).height(18).align_y(Alignment::Center)].spacing(2),
+                )
+                .padding([6, 0])
+                .width(Length::Fill)
+                .on_press(Msg::OpenNote(i))
+                .style(|_, _| bare(if shape().bars { p().panel } else { Color::TRANSPARENT }));
                 let mut layers = iced::widget::Stack::new().push(face);
                 if self.hover == Some(i) && self.deleting != Some(i) {
-                    let bar = container(container(bar_x(Msg::DeleteNote(i))).style(|_| fill(bar_bg()))).align_right(Length::Fill).align_bottom(Length::Fill).padding(Padding { bottom: 6.0, ..Padding::ZERO });
+                    let bar = container(container(bar_x(Msg::DeleteNote(i))).style(|_| fill(bar_bg())))
+                        .align_right(Length::Fill)
+                        .align_bottom(Length::Fill)
+                        .padding(Padding { bottom: 6.0, ..Padding::ZERO });
                     layers = layers.push(bar);
                 }
-                let mut col = column![pill(mouse_area(layers).on_enter(Msg::Hover(i, true)).on_exit(Msg::Hover(i, false)), self.hover == Some(i) && self.deleting != Some(i))];
+                let mut col = column![pill(
+                    mouse_area(layers).on_enter(Msg::Hover(i, true)).on_exit(Msg::Hover(i, false)),
+                    self.hover == Some(i) && self.deleting != Some(i)
+                )];
                 if self.deleting == Some(i) {
                     let what = if n.path.is_some() { "Remove it from the list? The project file stays." } else { "Delete this note?" };
-                    let ask = row![label(what).size(11.5).color(p().dim).width(Length::Fill), small_button("Cancel", Msg::CancelDelete), small_button("Delete", Msg::ConfirmDelete(i))].spacing(6).align_y(Alignment::Center);
+                    let ask = row![
+                        label(what).size(11.5).color(p().dim).width(Length::Fill),
+                        small_button("Cancel", Msg::CancelDelete),
+                        small_button("Delete", Msg::ConfirmDelete(i))
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center);
                     col = col.push(side(container(ask).padding(Padding { bottom: 6.0, ..Padding::ZERO })));
                 }
                 col.push(side(hline(p().hair))).into()
@@ -1205,9 +1379,15 @@ fn image_file(p: &Path) -> bool {
         let tab = ctx.tab.filter(|t| t.session_id.is_some());
         let list = match (tab, tab.and_then(|t| t.mcp)) {
             (None, _) => return panel_body(side(empty("A Claude tab's MCP servers show here."))),
-            (Some(t), None) if !t.chat => return panel_body(side(empty("In the Native view, Claude's own /mcp shows this tab's servers. The Chat view lists them here."))),
+            (Some(t), None) if !t.chat => {
+                return panel_body(side(empty(
+                    "In the Native view, Claude's own /mcp shows this tab's servers. The Chat view lists them here.",
+                )));
+            }
             (Some(_), None) => return panel_body(side(empty("Shows once this tab's Claude has started: after your first message."))),
-            (Some(_), Some([])) => return panel_body(side(empty("No MCP servers in this session. Add one with claude mcp add, then restart the tab."))),
+            (Some(_), Some([])) => {
+                return panel_body(side(empty("No MCP servers in this session. Add one with claude mcp add, then restart the tab.")));
+            }
             (Some(_), Some(list)) => list,
         };
         let rows: Vec<Element<'a, Msg>> = list
@@ -1218,7 +1398,12 @@ fn image_file(p: &Path) -> bool {
                     "failed" => p().err,
                     _ => p().warn,
                 };
-                let line = row![container(item_text(m.name.clone())).width(Length::Fill), label(m.status.clone()).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(colour)].spacing(8).align_y(Alignment::Center);
+                let line = row![
+                    container(item_text(m.name.clone())).width(Length::Fill),
+                    label(m.status.clone()).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(colour)
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center);
                 // No count when none are listed: Claude Code can load a server's tools later.
                 let mut col = column![line].spacing(2);
                 if m.tools > 0 {
@@ -1227,7 +1412,11 @@ fn image_file(p: &Path) -> bool {
                 column![side(col), side(hline(p().hair))].spacing(6).into()
             })
             .collect();
-        let note = side(label("As the session started. /mcp in the Native view changes them; a restart of the tab shows the change.").size(11).color(p().dim));
+        let note = side(
+            label("As the session started. /mcp in the Native view changes them; a restart of the tab shows the change.")
+                .size(11)
+                .color(p().dim),
+        );
         panel_body(column![column(rows).spacing(6), note].spacing(10).into())
     }
 
@@ -1239,12 +1428,21 @@ fn image_file(p: &Path) -> bool {
             .style(|_, s| flat(p().panel, s));
         let small = |s: String| label(s).size(11).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().dim);
         let plan = ctx.usage.and_then(|u| u.plan.as_deref()).map(usage::plan_name).unwrap_or_default();
-        let at = if ctx.usage_loading { "updating…".to_owned() } else { ctx.usage_at.map_or(String::new(), |t| format!("at {}", hhmm(t, ctx.clock))) };
-        let refresh = button(label("↻").size(13).color(p().muted)).padding([0, 4]).on_press_maybe((!ctx.usage_loading).then_some(Msg::Refresh)).style(|_, s| flat(p().panel, s));
+        let at = if ctx.usage_loading {
+            "updating…".to_owned()
+        } else {
+            ctx.usage_at.map_or(String::new(), |t| format!("at {}", hhmm(t, ctx.clock)))
+        };
+        let refresh = button(label("↻").size(13).color(p().muted))
+            .padding([0, 4])
+            .on_press_maybe((!ctx.usage_loading).then_some(Msg::Refresh))
+            .style(|_, s| flat(p().panel, s));
         let header = row![toggle, small(plan), Space::new().width(Length::Fill), small(at), refresh].spacing(8).align_y(Alignment::Center);
         let now = usage::now();
         let rows = usage::rows(ctx.usage.unwrap_or(&Usage::default()), ctx.context, now, usage::local_offset, ctx.clock);
-        let mono = |s: String, size: f32, c: Color, bold: bool| label(s).size(size).font(Font { weight: if bold { Weight::Semibold } else { Weight::Normal }, ..FONT }).color(c);
+        let mono = |s: String, size: f32, c: Color, bold: bool| {
+            label(s).size(size).font(Font { weight: if bold { Weight::Semibold } else { Weight::Normal }, ..FONT }).color(c)
+        };
         let body: Element<'a, Msg> = if self.usage_open {
             column(rows.into_iter().map(|r| {
                 let c = color(r.color);
@@ -1252,7 +1450,8 @@ fn image_file(p: &Path) -> bool {
                 if let Some(tag) = r.tag {
                     name = name.push(label(tag).size(10.5).color(p().dim));
                 }
-                let top = row![name, Space::new().width(Length::Fill), mono(usage::percent(r.percent), 12.0, c, true)].align_y(Alignment::Center);
+                let top =
+                    row![name, Space::new().width(Length::Fill), mono(usage::percent(r.percent), 12.0, c, true)].align_y(Alignment::Center);
                 let pct = r.percent.unwrap_or(0.0).clamp(0.0, 100.0);
                 let filled = (pct * 10.0).round() as u16;
                 let mut bar = row![].height(3);
@@ -1292,11 +1491,20 @@ fn image_file(p: &Path) -> bool {
         if let Some(note) = note {
             words = words.push(label(note).size(10.5).font(UI_FONT).color(p().dim));
         }
-        let switch = button(words)
-            .padding([1, 0])
-            .on_press(Msg::AutoContinue(!on))
-            .style(move |_, s| button::Style { text_color: if matches!(s, button::Status::Hovered) { p().strong } else if on { p().text } else { p().dim }, ..flat(p().panel, s) });
-        container(column![header, body, switch].spacing(8)).padding(Padding { top: 8.0, right: 12.0, bottom: 10.0, left: 14.0 }).width(Length::Fill).into()
+        let switch = button(words).padding([1, 0]).on_press(Msg::AutoContinue(!on)).style(move |_, s| button::Style {
+            text_color: if matches!(s, button::Status::Hovered) {
+                p().strong
+            } else if on {
+                p().text
+            } else {
+                p().dim
+            },
+            ..flat(p().panel, s)
+        });
+        container(column![header, body, switch].spacing(8))
+            .padding(Padding { top: 8.0, right: 12.0, bottom: 10.0, left: 14.0 })
+            .width(Length::Fill)
+            .into()
     }
 }
 
@@ -1342,7 +1550,9 @@ fn btw_entry<'a>(e: &BtwEntry, saved: Option<usize>, live: Option<(usize, &[Item
 /// `p` with the home folder as `~`.
 pub(crate) fn tilde(p: &Path) -> String {
     match termcode_core::platform::home() {
-        Some(h) if !h.as_os_str().is_empty() => p.strip_prefix(&h).map_or_else(|_| p.display().to_string(), |r| format!("~/{}", r.display())),
+        Some(h) if !h.as_os_str().is_empty() => {
+            p.strip_prefix(&h).map_or_else(|_| p.display().to_string(), |r| format!("~/{}", r.display()))
+        }
         _ => p.display().to_string(),
     }
 }
@@ -1405,7 +1615,9 @@ fn empty<'a>(s: &'a str) -> Element<'a, Msg> {
 /// the sides for the rows' hover pills, and every child gives it back (`side`, `pill`).
 fn panel_body(content: Element<'_, Msg>) -> Element<'_, Msg> {
     let k = shape().inset;
-    scrollable(container(content).padding(Padding { top: 8.0, right: 12.0 - k, bottom: 10.0, left: 14.0 - k }).width(Length::Fill)).height(Length::Fill).into()
+    scrollable(container(content).padding(Padding { top: 8.0, right: 12.0 - k, bottom: 10.0, left: 14.0 - k }).width(Length::Fill))
+        .height(Length::Fill)
+        .into()
 }
 
 /// A Pins / Notes / Assets child that isn't a row: padded back in line with the rows' text.
@@ -1429,7 +1641,11 @@ fn bar_bg() -> Color {
 
 /// `small_button` on a hovered row's action bar.
 fn bar_button<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
-    button(label(s).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT })).padding([0, 5]).on_press(on).style(|_, s| flat(bar_bg(), s)).into()
+    button(label(s).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }))
+        .padding([0, 5])
+        .on_press(on)
+        .style(|_, s| flat(bar_bg(), s))
+        .into()
 }
 
 /// `x_button` on a hovered row's action bar.
@@ -1438,7 +1654,11 @@ fn bar_x<'a>(on: Msg) -> Element<'a, Msg> {
 }
 
 fn small_button<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
-    button(label(s).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT })).padding([0, 5]).on_press(on).style(|_, s| flat(p().panel, s)).into()
+    button(label(s).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }))
+        .padding([0, 5])
+        .on_press(on)
+        .style(|_, s| flat(p().panel, s))
+        .into()
 }
 
 /// × (UI 13, muted, white on hover).
@@ -1480,7 +1700,8 @@ fn save_asset(ctx: &Ctx, i: usize, name: &str) -> Result<Effect, String> {
     let src = asset_file(&a.source).ok_or("throbac no longer has that image.")?;
     let own = matches!(&a.source, Source::Path(p) if termcode_chat::assets::own(p, ctx.assets_dir));
     let dest = folder.join(name);
-    termcode_chat::assets::to_project(&src, own, &dest).map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { format!("{name} already exists there.") } else { e.to_string() })?;
+    termcode_chat::assets::to_project(&src, own, &dest)
+        .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { format!("{name} already exists there.") } else { e.to_string() })?;
     a.source = Source::Path(dest);
     a.name = name.to_owned();
     let mut list = ctx.assets.to_vec();
@@ -1491,21 +1712,42 @@ fn save_asset(ctx: &Ctx, i: usize, name: &str) -> Result<Effect, String> {
 /// Pins', Notes' and Assets' top: one search box, a magnifier at its left and the This tab ·
 /// This workspace · All icons docked at its right; its placeholder says which is on ("Search this
 /// tab's pins"). `extra` sits right of the box.
-fn filter_head<'a>(what: &str, value: &str, on_input: fn(String) -> Msg, scope: Scope, on: fn(Scope) -> Msg, extra: Option<Element<'a, Msg>>) -> Element<'a, Msg> {
+fn filter_head<'a>(
+    what: &str,
+    value: &str,
+    on_input: fn(String) -> Msg,
+    scope: Scope,
+    on: fn(Scope) -> Msg,
+    extra: Option<Element<'a, Msg>>,
+) -> Element<'a, Msg> {
     let placeholder = match scope {
         Scope::Tab => format!("Search this tab's {what}"),
         Scope::Workspace => format!("Search workspace {what}"),
         Scope::All => format!("Search all {what}"),
     };
-    let input = text_input(&placeholder, value).on_input(on_input).size(12).font(FONT).padding(Padding { top: 5.0, right: 2.0, bottom: 5.0, left: 2.0 }).style(bare_input);
-    let scopes = [(Scope::Tab, Icon::Tab, "This tab's"), (Scope::Workspace, Icon::Folder, "This workspace's"), (Scope::All, Icon::Globe, "Every workspace's")].map(|(sc, ic, tip_text)| {
+    let input = text_input(&placeholder, value)
+        .on_input(on_input)
+        .size(12)
+        .font(FONT)
+        .padding(Padding { top: 5.0, right: 2.0, bottom: 5.0, left: 2.0 })
+        .style(bare_input);
+    let scopes = [
+        (Scope::Tab, Icon::Tab, "This tab's"),
+        (Scope::Workspace, Icon::Folder, "This workspace's"),
+        (Scope::All, Icon::Globe, "Every workspace's"),
+    ]
+    .map(|(sc, ic, tip_text)| {
         let cur = sc == scope;
         tip(icon_button(icons::icon(ic, 13.0, if cur { p().strong } else { p().dim }), cur, on(sc)), tip_text)
     });
-    let field = container(row![icons::icon(Icon::Search, 13.0, p().dim), container(input).width(Length::Fill), row(scopes).spacing(1)].spacing(4).align_y(Alignment::Center))
-        .padding(Padding { top: 0.0, right: 3.0, bottom: 0.0, left: 8.0 })
-        .width(Length::Fill)
-        .style(|_| bordered(p().input, p().border_hi, shape().control));
+    let field = container(
+        row![icons::icon(Icon::Search, 13.0, p().dim), container(input).width(Length::Fill), row(scopes).spacing(1)]
+            .spacing(4)
+            .align_y(Alignment::Center),
+    )
+    .padding(Padding { top: 0.0, right: 3.0, bottom: 0.0, left: 8.0 })
+    .width(Length::Fill)
+    .style(|_| bordered(p().input, p().border_hi, shape().control));
     // `extra` (Notes' "+") goes first, left of the search.
     let mut r = row![].spacing(6).align_y(Alignment::Center);
     if let Some(e) = extra {
@@ -1555,7 +1797,11 @@ fn tip<'a>(content: impl Into<Element<'a, Msg>>, text: &'a str) -> Element<'a, M
 /// The text boxes: black, a border-hi edge, white when focused.
 pub(crate) fn input_style(theme: &iced::Theme, status: text_input::Status) -> text_input::Style {
     text_input::Style {
-        border: Border { color: if matches!(status, text_input::Status::Focused { .. }) { p().mark } else { p().border_hi }, width: 1.0, radius: shape().control.into() },
+        border: Border {
+            color: if matches!(status, text_input::Status::Focused { .. }) { p().mark } else { p().border_hi },
+            width: 1.0,
+            radius: shape().control.into(),
+        },
         background: Background::Color(p().input),
         value: p().text,
         placeholder: p().placeholder,
@@ -1599,17 +1845,29 @@ fn fill(c: Color) -> container::Style {
 }
 
 fn bordered(bg: Color, edge: Color, radius: f32) -> container::Style {
-    container::Style { background: Some(Background::Color(bg)), border: Border { color: edge, width: 1.0, radius: radius.into() }, ..Default::default() }
+    container::Style {
+        background: Some(Background::Color(bg)),
+        border: Border { color: edge, width: 1.0, radius: radius.into() },
+        ..Default::default()
+    }
 }
 
 fn rounded(bg: Color, radius: f32) -> container::Style {
-    container::Style { background: Some(Background::Color(bg)), border: Border { radius: radius.into(), ..Border::default() }, ..Default::default() }
+    container::Style {
+        background: Some(Background::Color(bg)),
+        border: Border { radius: radius.into(), ..Border::default() },
+        ..Default::default()
+    }
 }
 
 /// A menu row's hover in the Claude themes: a rounded fill (throbac: the text alone lights up).
 fn pill_hover(st: button::Style, status: button::Status) -> button::Style {
     if matches!(status, button::Status::Hovered) && !shape().bars {
-        button::Style { background: Some(Background::Color(p().hover)), border: Border { radius: shape().row.into(), ..Border::default() }, ..st }
+        button::Style {
+            background: Some(Background::Color(p().hover)),
+            border: Border { radius: shape().row.into(), ..Border::default() },
+            ..st
+        }
     } else {
         st
     }
@@ -1625,7 +1883,13 @@ fn vline<'a>(c: Color) -> Element<'a, Msg> {
 
 /// A button that draws only its content (rows, tiles, tabs).
 fn bare(bg: Color) -> button::Style {
-    button::Style { background: Some(Background::Color(bg)), text_color: p().text, border: Border::default(), shadow: Default::default(), snap: true }
+    button::Style {
+        background: Some(Background::Color(bg)),
+        text_color: p().text,
+        border: Border::default(),
+        shadow: Default::default(),
+        snap: true,
+    }
 }
 
 /// Muted text, white on hover.
@@ -1702,7 +1966,16 @@ impl<Theme, R: text::Renderer<Font = Font>> Widget<Msg, Theme, R> for Blocks {
         layout::Node::new(Size::new(width, st.rows.borrow().len() as f32 * h))
     }
 
-    fn draw(&self, tree: &Tree, renderer: &mut R, _: &Theme, _: &renderer::Style, layout: Layout<'_>, _: mouse::Cursor, viewport: &Rectangle) {
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut R,
+        _: &Theme,
+        _: &renderer::Style,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
         let st = tree.state.downcast_ref::<BlocksState>();
         let Some(advance) = st.advance else { return };
         let (font_size, w, h) = self.metrics(advance);
@@ -1718,8 +1991,12 @@ impl<Theme, R: text::Renderer<Font = Font>> Widget<Msg, Theme, R> for Blocks {
             let cols = st.key.as_ref().map_or(0, |(_, c)| *c);
             let bg = Background::Color(crate::theme::chat(crate::theme::Slot::Bg, termcode_chat::style::YOU_BG));
             for (top, bottom) in crate::chat::you_spans(|l| rows.get(l).is_some_and(crate::chat::is_you), first, last, rows.len()) {
-                let r = Rectangle::new(iced::Point::new(b.x, b.y + top as f32 * h), Size::new(cols as f32 * w, (bottom - top + 1) as f32 * h));
-                renderer.fill_quad(renderer::Quad { bounds: r, border: Border { radius: shape().row.into(), ..Border::default() }, ..Default::default() }, bg);
+                let r =
+                    Rectangle::new(iced::Point::new(b.x, b.y + top as f32 * h), Size::new(cols as f32 * w, (bottom - top + 1) as f32 * h));
+                renderer.fill_quad(
+                    renderer::Quad { bounds: r, border: Border { radius: shape().row.into(), ..Border::default() }, ..Default::default() },
+                    bg,
+                );
             }
         }
         for (i, row) in rows.iter().enumerate().take(last).skip(first) {
@@ -1749,7 +2026,12 @@ mod tests {
             notes_dir: Path::new("/nonexistent"),
             assets,
             assets_dir: Path::new("/nonexistent"),
-            here: Box::leak(Box::new(Here { tab_id: Some(7), session_id: Some("abc".into()), workspace: 1, tabs: vec![(7, Some("abc".into())), (8, None)] })),
+            here: Box::leak(Box::new(Here {
+                tab_id: Some(7),
+                session_id: Some("abc".into()),
+                workspace: 1,
+                tabs: vec![(7, Some("abc".into())), (8, None)],
+            })),
             by_the_way: btws,
             tab,
             models: &[],
@@ -1912,7 +2194,9 @@ mod tests {
         s.update(a(AssetMsg::Tick(2)), &c);
         assert_eq!(s.ticked, [0, 2]);
         match s.update(a(AssetMsg::Press(2)), &c) {
-            Effect::DragAssets(l) => assert_eq!(l.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["Image #1", "Image #3"], "in the order ticked"),
+            Effect::DragAssets(l) => {
+                assert_eq!(l.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["Image #1", "Image #3"], "in the order ticked")
+            }
             e => panic!("{e:?}"),
         }
         s.update(a(AssetMsg::Release(2)), &c);
@@ -1942,7 +2226,16 @@ mod tests {
         layout.moved(Panel::Mcp, -1);
         layout.set_shown(Panel::Pins, false);
         layout.usage = false;
-        let p = Prefs { open: false, width: 400.0, panel: Panel::Assets, layout, assets_tab: AssetTab::Links, image_view: View::Details, doc_view: View::Details, link_view: View::List };
+        let p = Prefs {
+            open: false,
+            width: 400.0,
+            panel: Panel::Assets,
+            layout,
+            assets_tab: AssetTab::Links,
+            image_view: View::Details,
+            doc_view: View::Details,
+            link_view: View::List,
+        };
         assert_eq!(Prefs::from_value(&p.to_value()), p);
         assert_eq!(Prefs::from_value(&json!({"image_view": "nope"})).image_view, View::Thumbs);
         assert_eq!(Prefs::from_value(&json!({"width": 9999, "panel": "nope"})), Prefs { width: MAX_WIDTH, ..Prefs::default() });
@@ -1966,7 +2259,8 @@ mod tests {
         }
         assert_eq!(l.visible().count(), 1);
         // A saved layout from before a tab existed gets it, shown, at the end; junk is dropped.
-        let old = TabLayout::from_value(&json!({"tabs": [["notes", true], ["btw", false], ["nope", true], ["notes", false]], "usage": false}));
+        let old =
+            TabLayout::from_value(&json!({"tabs": [["notes", true], ["btw", false], ["nope", true], ["notes", false]], "usage": false}));
         assert_eq!(old.tabs, [(Panel::Notes, true), (Panel::Btw, false), (Panel::Pins, true), (Panel::Assets, true), (Panel::Mcp, true)]);
         assert!(!old.usage);
         let none = json!({"tabs": Panel::CUSTOM.map(|p| json!([p.key(), false]))});
@@ -2048,7 +2342,19 @@ mod tests {
             json!({"image": "img-1", "name": "Image #1", "tab_id": 7, "workspace": 1}),
             json!({"path": "/a/shot.throbac-marks 2.json", "kind": "file", "name": "shot.throbac-marks.json", "tab_id": 8, "workspace": 1}),
         ];
-        let c = ctx(&pins, &[], &assets, Some(TabInfo { title: "s1", session_id: None, cwd: Path::new(env!("CARGO_MANIFEST_DIR")), model: None, mcp: None, chat: false }));
+        let c = ctx(
+            &pins,
+            &[],
+            &assets,
+            Some(TabInfo {
+                title: "s1",
+                session_id: None,
+                cwd: Path::new(env!("CARGO_MANIFEST_DIR")),
+                model: None,
+                mcp: None,
+                chat: false,
+            }),
+        );
         let mut s = Sidebar::new(Prefs::default());
         assert_eq!(s.update(Msg::InsertPin(1), &c), Effect::Insert("cargo test".into()));
         assert_eq!(s.update(Msg::CopyPin(1), &c), Effect::Copy("cargo test".into()));
@@ -2087,7 +2393,9 @@ mod tests {
         assert_eq!(s.update(a(AssetMsg::ProjectDoc(5)), &pc), Effect::None);
         assert_eq!(s.update(a(AssetMsg::Open(0)), &c), Effect::Open(open::Action::View(cargo.clone())));
         // Assets press and release like pins: the press offers the asset to drag.
-        assert!(matches!(s.update(a(AssetMsg::Press(0)), &c), Effect::DragAssets(l) if matches!(&l[0].source, Source::Path(p) if p == Path::new("Cargo.toml"))));
+        assert!(
+            matches!(s.update(a(AssetMsg::Press(0)), &c), Effect::DragAssets(l) if matches!(&l[0].source, Source::Path(p) if p == Path::new("Cargo.toml")))
+        );
         assert_eq!(s.update(a(AssetMsg::Release(0)), &c), Effect::Open(open::Action::View(cargo.clone())));
         s.update(a(AssetMsg::Press(0)), &c);
         s.update(Msg::DragStarted, &c);
@@ -2095,7 +2403,15 @@ mod tests {
         assert_eq!(s.update(a(AssetMsg::Release(0)), &c), Effect::None, "a release without a press");
         assert!(matches!(s.update(a(AssetMsg::Open(1)), &c), Effect::Annotate { image: Some(_), tab: Some(7), .. }));
         // A copy saved from the annotator (numbered on import) opens there too, for its tab.
-        assert_eq!(s.update(a(AssetMsg::Open(2)), &c), Effect::Annotate { path: Some("/a/shot.throbac-marks 2.json".into()), image: None, name: "shot.throbac-marks.json".into(), tab: Some(8) });
+        assert_eq!(
+            s.update(a(AssetMsg::Open(2)), &c),
+            Effect::Annotate {
+                path: Some("/a/shot.throbac-marks 2.json".into()),
+                image: None,
+                name: "shot.throbac-marks.json".into(),
+                tab: Some(8)
+            }
+        );
         // No Claude tab: asking explains instead of starting anything.
         s.update(Msg::Input("why?".into()), &c);
         assert!(matches!(s.update(Msg::Ask, &c), Effect::Toast { .. }));

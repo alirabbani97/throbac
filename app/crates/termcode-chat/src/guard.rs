@@ -21,10 +21,7 @@ impl State {
     pub fn load(path: &Path) -> State {
         let Ok(text) = std::fs::read_to_string(path) else { return State::default() };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { return State::default() };
-        State {
-            version: v["version"].as_str().unwrap_or_default().to_owned(),
-            failed: v["failed"].as_str().map(str::to_owned),
-        }
+        State { version: v["version"].as_str().unwrap_or_default().to_owned(), failed: v["failed"].as_str().map(str::to_owned) }
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {

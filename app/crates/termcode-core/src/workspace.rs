@@ -69,7 +69,24 @@ fn shown() -> bool {
 
 impl Default for Store {
     fn default() -> Self {
-        Store { version: VERSION, workspaces: Vec::new(), current: None, next_id: 1, panel_shown: true, panel_width: None, header_shown: true, recent: Vec::new(), sidebar: Value::Null, resources: Value::Null, seen_version: None, tour_pending: false, pins: Vec::new(), notes: Vec::new(), assets: Vec::new(), keep_out: Vec::new() }
+        Store {
+            version: VERSION,
+            workspaces: Vec::new(),
+            current: None,
+            next_id: 1,
+            panel_shown: true,
+            panel_width: None,
+            header_shown: true,
+            recent: Vec::new(),
+            sidebar: Value::Null,
+            resources: Value::Null,
+            seen_version: None,
+            tour_pending: false,
+            pins: Vec::new(),
+            notes: Vec::new(),
+            assets: Vec::new(),
+            keep_out: Vec::new(),
+        }
     }
 }
 
@@ -319,7 +336,12 @@ pub fn common_prefix(items: &[String]) -> String {
     let Some(first) = items.first() else { return String::new() };
     let mut end = first.len();
     for s in &items[1..] {
-        end = first.char_indices().zip(s.chars()).take_while(|((_, a), b)| a == b).last().map_or(0, |((i, a), _)| (i + a.len_utf8()).min(end));
+        end = first
+            .char_indices()
+            .zip(s.chars())
+            .take_while(|((_, a), b)| a == b)
+            .last()
+            .map_or(0, |((i, a), _)| (i + a.len_utf8()).min(end));
     }
     first[..end].to_owned()
 }
@@ -454,9 +476,9 @@ impl Store {
     /// current. The name defaults to the folder name.
     pub fn create(&mut self, root: &Path, name: Option<&str>) -> u64 {
         let id = self.id();
-        let name = name.map(str::to_owned).unwrap_or_else(|| {
-            root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned())
-        });
+        let name = name
+            .map(str::to_owned)
+            .unwrap_or_else(|| root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned()));
         self.workspaces.push(Workspace {
             id,
             name,
@@ -599,7 +621,8 @@ impl Store {
             return Err(NewError::Missing(folder.to_owned()));
         }
         // A folder may already be another workspace's: the dialog says so, and allows it.
-        let name: String = if name.trim().is_empty() { self.free_name(&folder_name(folder)) } else { name.trim().chars().take(NAME_MAX).collect() };
+        let name: String =
+            if name.trim().is_empty() { self.free_name(&folder_name(folder)) } else { name.trim().chars().take(NAME_MAX).collect() };
         if self.workspaces.iter().any(|w| w.name.to_lowercase() == name.to_lowercase()) {
             return Err(NewError::NameTaken(name));
         }
@@ -716,7 +739,8 @@ impl Store {
             return Some(id);
         }
         let root = crate::platform::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-        let name = self.free_name(&root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned()));
+        let name =
+            self.free_name(&root.file_name().map_or_else(|| root.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned()));
         Some(self.create(&root, Some(&name)))
     }
 
@@ -890,7 +914,8 @@ fn migrate(store: &mut Value, keys: &[&str], list: &mut Vec<Value>, fill: fn(&Ob
     let mut moved = false;
     for w in store.get_mut("workspaces").and_then(Value::as_array_mut).into_iter().flatten() {
         let Some(w) = w.as_object_mut() else { continue };
-        let old: Vec<Value> = keys.iter().filter_map(|k| w.remove(*k)).flat_map(|l| if let Value::Array(a) = l { a } else { Vec::new() }).collect();
+        let old: Vec<Value> =
+            keys.iter().filter_map(|k| w.remove(*k)).flat_map(|l| if let Value::Array(a) = l { a } else { Vec::new() }).collect();
         for mut e in old {
             moved = true;
             if let Value::Object(o) = &mut e {
@@ -908,10 +933,15 @@ fn migrate(store: &mut Value, keys: &[&str], list: &mut Vec<Value>, fill: fn(&Ob
 /// A pin or bookmark: when its Claude session is one of the workspace's tabs, that tab's id and
 /// name (old shell pins have neither: workspace only). A bookmark's label becomes its text.
 fn pin_origin(w: &Obj, o: &mut Obj) {
-    if !o.contains_key("text") && let Some(l) = o.get("label").and_then(Value::as_str).map(str::to_owned) {
+    if !o.contains_key("text")
+        && let Some(l) = o.get("label").and_then(Value::as_str).map(str::to_owned)
+    {
         o.insert("text".into(), if l.is_empty() { "(a message)".into() } else { l }.into());
     }
-    let tab = o.get("session_id").and_then(Value::as_str).and_then(|sid| w.get("tabs")?.as_array()?.iter().find(|t| t["kind"]["session_id"] == sid).cloned());
+    let tab = o
+        .get("session_id")
+        .and_then(Value::as_str)
+        .and_then(|sid| w.get("tabs")?.as_array()?.iter().find(|t| t["kind"]["session_id"] == sid).cloned());
     if let Some(t) = tab {
         o.entry("tab_id").or_insert(t["id"].clone());
         // Bookmarks had no tab name.
@@ -1054,7 +1084,10 @@ mod tests {
         assert_eq!(chk(&s, "~/nope", "").unwrap_err().to_string(), "No such folder: ~/nope");
         // Already a workspace's folder: allowed, named " 2".
         assert_eq!(chk(&s, "~/code/ferry/", "").unwrap().1, "ferry 2");
-        assert_eq!(chk(&s, "~/code/fern", "FERRY").unwrap_err().to_string(), "There is already a workspace called FERRY. Pick another name.");
+        assert_eq!(
+            chk(&s, "~/code/fern", "FERRY").unwrap_err().to_string(),
+            "There is already a workspace called FERRY. Pick another name."
+        );
         let (path, name) = chk(&s, "~/code/fern", "").unwrap();
         assert_eq!((path, name.as_str()), (crate::platform::canonicalize(&home.join("code/fern")).unwrap(), "fern"));
         assert_eq!(chk(&s, "~/code/khaata", "  ledger ").unwrap().1, "ledger");
@@ -1347,7 +1380,10 @@ mod tests {
         assert_eq!((w.tabs.len(), w.current_tab), (2, 1));
         assert!(matches!(w.tabs[0].kind, Kind::Claude(_)), "a new workspace starts with a Claude tab");
         let shell = Tab { id: 99, title: "shell".into(), cwd: "/home/user/alpha".into(), kind: Kind::Shell, name: None, unread: false };
-        assert_eq!(shell.launch(true), Launch { program: None, args: vec![], cwd: "/home/user/alpha".into(), env: vec![], scrollback: None });
+        assert_eq!(
+            shell.launch(true),
+            Launch { program: None, args: vec![], cwd: "/home/user/alpha".into(), env: vec![], scrollback: None }
+        );
         let claude = &w.tabs[1];
         let Kind::Claude(c) = &claude.kind else { panic!() };
         assert_eq!(c.session_id.len(), 36);
@@ -1359,7 +1395,10 @@ mod tests {
         }
         assert_eq!(picked.launch(false).args[2..], ["--model", "sonnet"]);
         let resume = claude.launch(true);
-        assert_eq!((resume.program.as_deref(), resume.args[0].as_str(), resume.cwd.as_path()), (Some("claude"), "--resume", Path::new("/home/user/alpha/src")));
+        assert_eq!(
+            (resume.program.as_deref(), resume.args[0].as_str(), resume.cwd.as_path()),
+            (Some("claude"), "--resume", Path::new("/home/user/alpha/src"))
+        );
         // One native start's extras: flags after the tab's own, the command last.
         let sid = c.session_id.as_str();
         let rc = Extras { remote_control: Some("Fix the decoder".into()), command: None };

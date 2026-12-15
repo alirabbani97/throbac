@@ -52,7 +52,11 @@ pub fn newer(a: &str, b: &str) -> bool {
 
 /// The version in `claude --version`'s output ("2.1.334 (Claude Code)" → "2.1.334").
 pub fn version_of(output: &str) -> Option<String> {
-    output.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, ',' | ';' | '(' | ')'))).find(|w| parts(w).is_some()).map(|w| w.strip_prefix('v').unwrap_or(w).to_owned())
+    output
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| matches!(c, ',' | ';' | '(' | ')')))
+        .find(|w| parts(w).is_some())
+        .map(|w| w.strip_prefix('v').unwrap_or(w).to_owned())
 }
 
 /// The `"version"` in npm's record of the latest release.

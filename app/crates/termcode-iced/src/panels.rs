@@ -17,11 +17,10 @@ use termcode_chat::notes;
 use termcode_chat::open::{self, Editor};
 
 use crate::chat::{ChatView, Pane, Source};
-use crate::terminal::FONT;
 use crate::icons::Icon;
+use crate::terminal::FONT;
 use crate::theme::{p, shape};
 use crate::{Message, UI_FONT};
-
 
 /// The markdown panel's editor id (focused on Edit).
 pub const EDITOR_ID: &str = "markdown-panel-editor";
@@ -44,7 +43,10 @@ pub enum Effect {
     None,
     /// Drop the panel.
     Close,
-    Toast { title: String, body: String },
+    Toast {
+        title: String,
+        body: String,
+    },
     /// Reveal in the file manager, or open in the editor: the app's usual open action.
     Open(open::Action),
     /// The ▾ menu picked an editor: set `editor` in config.toml and save it.
@@ -54,9 +56,15 @@ pub enum Effect {
     /// Focus `NAME_ID`.
     FocusName,
     /// A note's first line changed: its new title, for the Notes list.
-    NoteTitle { id: String, title: String },
+    NoteTitle {
+        id: String,
+        title: String,
+    },
     /// A note was saved into the project: that file is the note now.
-    NoteMoved { id: String, path: PathBuf },
+    NoteMoved {
+        id: String,
+        path: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -150,7 +158,18 @@ impl MdPanel {
     /// Opens `path`; `Err` is the toast text (too big, not text, unreadable).
     pub fn open(path: &Path) -> Result<MdPanel, String> {
         let doc = Doc::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(MdPanel { editor: text_editor::Content::with_text(&doc.text), markdown: open::is_markdown(path), doc, mode: Mode::Preview, place: Place::Docked, pane: Pane::new(), menu: false, ask: None, note: None, fold: Default::default() })
+        Ok(MdPanel {
+            editor: text_editor::Content::with_text(&doc.text),
+            markdown: open::is_markdown(path),
+            doc,
+            mode: Mode::Preview,
+            place: Place::Docked,
+            pane: Pane::new(),
+            menu: false,
+            ask: None,
+            note: None,
+            fold: Default::default(),
+        })
     }
 
     /// Opens note `id` (its text at `path`; `own`: throbac's copy, not a project file): Edit
@@ -293,7 +312,11 @@ impl MdPanel {
                 Err(e) => Effect::Toast { title: "Saved, but can't open it".into(), body: format!("{}: {e}", dest.display()) },
             },
             Err(e) => {
-                n.name_error = Some(if e.kind() == std::io::ErrorKind::AlreadyExists { format!("{name} already exists there.") } else { e.to_string() });
+                n.name_error = Some(if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    format!("{name} already exists there.")
+                } else {
+                    e.to_string()
+                });
                 self.ask = Some(Ask::SaveTo);
                 Effect::FocusName
             }
@@ -326,14 +349,18 @@ impl MdPanel {
         };
         let seg = |label: &'static str, m: Mode| {
             let on = self.mode == m;
-            button(text(label).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT })).padding([3, 10]).on_press(MdMsg::Mode(m)).style(move |_, _| button::Style {
-                background: on.then_some(Background::Color(p().raised)),
-                text_color: if on { p().strong } else { p().muted },
-                border: (if on { edge(p().mark) } else { Border::default() }).rounded(shape().control),
-                ..button::Style::default()
-            })
+            button(text(label).size(11.5).font(Font { weight: Weight::Semibold, ..UI_FONT }))
+                .padding([3, 10])
+                .on_press(MdMsg::Mode(m))
+                .style(move |_, _| button::Style {
+                    background: on.then_some(Background::Color(p().raised)),
+                    text_color: if on { p().strong } else { p().muted },
+                    border: (if on { edge(p().mark) } else { Border::default() }).rounded(shape().control),
+                    ..button::Style::default()
+                })
         };
-        let editor_name = open::editor_launch(ctx.editor, &self.doc.path, 1).map_or_else(|_| "editor".to_owned(), |l| l.editor.title().to_owned());
+        let editor_name =
+            open::editor_launch(ctx.editor, &self.doc.path, 1).map_or_else(|_| "editor".to_owned(), |l| l.editor.title().to_owned());
         let note = self.note.is_some();
         // Only a big file's start: no Edit, no Save.
         let read_only = self.doc.cut.is_some();
@@ -346,13 +373,22 @@ impl MdPanel {
             self.fold.set(fold);
             let mut controls = vec![];
             if fold == 0 {
-                controls.push(container(row![seg(shown, Mode::Preview), seg("Edit", Mode::Edit)]).style(|_| container::Style { border: edge(p().border_hi).rounded(shape().control), ..Default::default() }).into());
+                controls.push(
+                    container(row![seg(shown, Mode::Preview), seg("Edit", Mode::Edit)])
+                        .style(|_| container::Style { border: edge(p().border_hi).rounded(shape().control), ..Default::default() })
+                        .into(),
+                );
             }
             // A note saves as you type: no Save button.
-            controls.push(if note || fold == 2 { cta("▾", MdMsg::Menu) } else { row![cta("Save", MdMsg::Save), cta("▾", MdMsg::Menu)].spacing(1).into() });
+            controls.push(if note || fold == 2 {
+                cta("▾", MdMsg::Menu)
+            } else {
+                row![cta("Save", MdMsg::Save), cta("▾", MdMsg::Menu)].spacing(1).into()
+            });
             // Expand or dock, minimize, then ×.
             let wide = self.place == Place::Wide;
-            controls.push(icon_x(if wide { Icon::Dock } else { Icon::Expand }, MdMsg::Place(if wide { Place::Docked } else { Place::Wide })));
+            controls
+                .push(icon_x(if wide { Icon::Dock } else { Icon::Expand }, MdMsg::Place(if wide { Place::Docked } else { Place::Wide })));
             controls.push(icon_x(Icon::Minimize, MdMsg::Place(Place::Min)));
             controls.push(close_x(MdMsg::Close));
             // UI 14 semibold is about 7.5 px a char, UI 11 about 6.3.
@@ -361,9 +397,19 @@ impl MdPanel {
             let state = state.as_ref().map(|(s, c)| {
                 let w = (s.chars().count() as f32 * 6.3).min(left * 0.5);
                 left -= w + 10.0;
-                text(crate::sidebar::ellipsize_end(s, (w / 6.3) as usize)).size(11).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(*c).wrapping(text::Wrapping::None)
+                text(crate::sidebar::ellipsize_end(s, (w / 6.3) as usize))
+                    .size(11)
+                    .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                    .color(*c)
+                    .wrapping(text::Wrapping::None)
             });
-            title = title.push(text(crate::sidebar::ellipsize_end(&name, (left / 7.5) as usize)).size(14).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong).wrapping(text::Wrapping::None));
+            title = title.push(
+                text(crate::sidebar::ellipsize_end(&name, (left / 7.5) as usize))
+                    .size(14)
+                    .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                    .color(p().strong)
+                    .wrapping(text::Wrapping::None),
+            );
             if let Some(s) = state {
                 title = title.push(s);
             }
@@ -378,13 +424,18 @@ impl MdPanel {
             let mut items = column![];
             if fold >= 1 && !read_only {
                 let mark = |m: Mode, s: &str| format!("{}{s}", if self.mode == m { "✔ " } else { "   " });
-                items = items.push(menu_row(mark(Mode::Preview, shown), Some(MdMsg::Mode(Mode::Preview)))).push(menu_row(mark(Mode::Edit, "Edit"), Some(MdMsg::Mode(Mode::Edit))));
+                items = items
+                    .push(menu_row(mark(Mode::Preview, shown), Some(MdMsg::Mode(Mode::Preview))))
+                    .push(menu_row(mark(Mode::Edit, "Edit"), Some(MdMsg::Mode(Mode::Edit))));
             }
             if fold == 2 && !note && !read_only {
                 items = items.push(menu_row("Save".into(), Some(MdMsg::Save)));
             }
             let items = if note {
-                items.push(menu_row("Save to project…".into(), Some(MdMsg::SaveTo))).push(menu_row("Show in file manager".into(), Some(MdMsg::Reveal))).push(menu_row(format!("Open in {editor_name}"), Some(MdMsg::OpenEditor)))
+                items
+                    .push(menu_row("Save to project…".into(), Some(MdMsg::SaveTo)))
+                    .push(menu_row("Show in file manager".into(), Some(MdMsg::Reveal)))
+                    .push(menu_row(format!("Open in {editor_name}"), Some(MdMsg::OpenEditor)))
             } else {
                 items
                     .push(menu_row("Show in file manager".into(), Some(MdMsg::Reveal)))
@@ -421,7 +472,8 @@ impl MdPanel {
                     .padding(10)
                     .style(|_, st| text_editor::Style {
                         background: Background::Color(p().input),
-                        border: edge(if matches!(st, text_editor::Status::Focused { .. }) { p().mark } else { p().border_hi }).rounded(shape().control),
+                        border: edge(if matches!(st, text_editor::Status::Focused { .. }) { p().mark } else { p().border_hi })
+                            .rounded(shape().control),
                         placeholder: p().dim,
                         value: p().text,
                         selection: p().selection[0],
@@ -429,7 +481,11 @@ impl MdPanel {
                 Element::from(container(ed).padding(Padding { top: 20.0, right: 26.0, bottom: 20.0, left: 26.0 })).map(wrap)
             }
         };
-        let body = container(body).padding(if self.mode == Mode::Preview { Padding { top: 10.0, right: 8.0, bottom: 0.0, left: 18.0 } } else { Padding::ZERO });
+        let body = container(body).padding(if self.mode == Mode::Preview {
+            Padding { top: 10.0, right: 8.0, bottom: 0.0, left: 18.0 }
+        } else {
+            Padding::ZERO
+        });
         side(column![chrome, over(body.into(), menu)].into())
     }
 
@@ -450,14 +506,22 @@ impl MdPanel {
             ),
             Ask::SaveTo => {
                 let n = self.note.as_ref()?;
-                let input = text_input("name.md", &n.name).id(NAME_ID).on_input(MdMsg::SaveName).on_submit(MdMsg::SaveToGo).size(13).font(FONT).padding(7).style(|_, st| text_input::Style {
-                    background: Background::Color(p().input),
-                    border: edge(if matches!(st, text_input::Status::Focused { .. }) { p().mark } else { p().border_hi }).rounded(shape().control),
-                    icon: p().dim,
-                    placeholder: p().dim,
-                    value: p().text,
-                    selection: p().selection[0],
-                });
+                let input = text_input("name.md", &n.name)
+                    .id(NAME_ID)
+                    .on_input(MdMsg::SaveName)
+                    .on_submit(MdMsg::SaveToGo)
+                    .size(13)
+                    .font(FONT)
+                    .padding(7)
+                    .style(|_, st| text_input::Style {
+                        background: Background::Color(p().input),
+                        border: edge(if matches!(st, text_input::Status::Focused { .. }) { p().mark } else { p().border_hi })
+                            .rounded(shape().control),
+                        icon: p().dim,
+                        placeholder: p().dim,
+                        value: p().text,
+                        selection: p().selection[0],
+                    });
                 let mut col = column![say(format!("In {}", tilde(&n.folder))), input].spacing(8);
                 if let Some(e) = &n.name_error {
                     col = col.push(text(e.clone()).size(12).color(p().warn));
@@ -470,13 +534,26 @@ impl MdPanel {
                 vec![plain("Cancel", MdMsg::Cancel), cta("Save anyway", MdMsg::SaveAnyway)],
             ),
         };
-        let head = row![text(title).size(24).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong)].padding(Padding { top: 22.0, right: 24.0, bottom: 14.0, left: 24.0 });
+        let head = row![text(title).size(24).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong)].padding(Padding {
+            top: 22.0,
+            right: 24.0,
+            bottom: 14.0,
+            left: 24.0,
+        });
         let buttons = row![Space::new().width(Length::Fill)].extend(buttons).spacing(8);
         let body = container(column![body, buttons].spacing(16)).padding(Padding { top: 18.0, right: 24.0, bottom: 22.0, left: 24.0 });
-        let card = container(column![head, hrule(), body]).width(520).style(|_| container::Style { background: Some(Background::Color(p().panel)), border: edge(p().border_hi).rounded(shape().surface), ..Default::default() });
-        let scrim = mouse_area(container(opaque(card)).center(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().scrim)), ..Default::default() }))
-            .on_press(MdMsg::Cancel)
-            .interaction(iced::mouse::Interaction::Idle);
+        let card = container(column![head, hrule(), body]).width(520).style(|_| container::Style {
+            background: Some(Background::Color(p().panel)),
+            border: edge(p().border_hi).rounded(shape().surface),
+            ..Default::default()
+        });
+        let scrim = mouse_area(
+            container(opaque(card))
+                .center(Length::Fill)
+                .style(|_| container::Style { background: Some(Background::Color(p().scrim)), ..Default::default() }),
+        )
+        .on_press(MdMsg::Cancel)
+        .interaction(iced::mouse::Interaction::Idle);
         Some(Element::from(scrim).map(wrap))
     }
 }
@@ -534,7 +611,15 @@ pub enum PeekMsg {
 impl Peek {
     pub fn open(path: &Path, line: u32) -> Peek {
         let window = doc::window(path, line as usize, doc::AROUND).map_err(|e| e.to_string());
-        Peek { path: path.to_path_buf(), line, window, pane: Pane::new(), center: std::cell::Cell::new(true), menu: false, fold: Default::default() }
+        Peek {
+            path: path.to_path_buf(),
+            line,
+            window,
+            pane: Pane::new(),
+            center: std::cell::Cell::new(true),
+            menu: false,
+            fold: Default::default(),
+        }
     }
 
     pub fn update(&mut self, msg: PeekMsg) -> Effect {
@@ -578,16 +663,30 @@ impl Peek {
             let room = size.width - 24.0; // padding 16 + 8
             let fold = peek_fold(room, open_label.chars().count());
             self.fold.set(fold);
-            let buttons = if fold { row![cta("▾", PeekMsg::Menu)] } else { row![cta_owned(open_label.clone(), PeekMsg::OpenEditor), cta("▾", PeekMsg::Menu)].spacing(1) };
+            let buttons = if fold {
+                row![cta("▾", PeekMsg::Menu)]
+            } else {
+                row![cta_owned(open_label.clone(), PeekMsg::OpenEditor), cta("▾", PeekMsg::Menu)].spacing(1)
+            };
             // UI 17 semibold is about 9.5 px a char, UI 11 about 6.3.
             let left = (room - peek_controls(fold, open_label.chars().count()) - 12.0).max(0.0);
-            let meta = if path_meta { crate::sidebar::ellipsize_start(&meta, (left / 6.3) as usize) } else { crate::sidebar::ellipsize_end(&meta, (left / 6.3) as usize) };
+            let meta = if path_meta {
+                crate::sidebar::ellipsize_start(&meta, (left / 6.3) as usize)
+            } else {
+                crate::sidebar::ellipsize_end(&meta, (left / 6.3) as usize)
+            };
             let titles = column![
-                text(crate::sidebar::ellipsize_end(&title, (left / 9.5) as usize)).size(17).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong).wrapping(text::Wrapping::None),
+                text(crate::sidebar::ellipsize_end(&title, (left / 9.5) as usize))
+                    .size(17)
+                    .font(Font { weight: Weight::Semibold, ..UI_FONT })
+                    .color(p().strong)
+                    .wrapping(text::Wrapping::None),
                 text(meta).size(11).font(Font { weight: Weight::Medium, ..UI_FONT }).color(p().muted).wrapping(text::Wrapping::None),
             ]
             .spacing(2);
-            let r = row![container(titles).width(Length::Fill).clip(true), buttons, close_x(PeekMsg::Close)].spacing(12).align_y(Alignment::Center);
+            let r = row![container(titles).width(Length::Fill).clip(true), buttons, close_x(PeekMsg::Close)]
+                .spacing(12)
+                .align_y(Alignment::Center);
             container(r).padding(Padding { top: 10.0, right: 8.0, bottom: 10.0, left: 16.0 }).width(Length::Fill).into()
         })
         .height(Length::Shrink);
@@ -611,7 +710,8 @@ impl Peek {
                     let b = doc::peek(w, path, cols);
                     // First layout: centre the target line (its row is the one on the hover grey).
                     if center.replace(false)
-                        && let Some(row) = b.rows.iter().position(|r| r.cells.first().is_some_and(|c| c.style.bg == Some(termcode_chat::style::HOVER)))
+                        && let Some(row) =
+                            b.rows.iter().position(|r| r.cells.first().is_some_and(|c| c.style.bg == Some(termcode_chat::style::HOVER)))
                     {
                         pane.jump.set(Some(row));
                     }
@@ -660,7 +760,11 @@ fn peek_fold(room: f32, label_chars: usize) -> bool {
 
 /// A ▾ menu: 240 wide, right-aligned under the header, floating over the body.
 fn dropdown<'a, M: 'a>(items: Column<'a, M>) -> Element<'a, M> {
-    let card = container(items).width(240).padding([4, 0]).style(|_| container::Style { background: Some(Background::Color(p().element)), border: edge(p().border_hi).rounded(shape().surface), ..Default::default() });
+    let card = container(items).width(240).padding([4, 0]).style(|_| container::Style {
+        background: Some(Background::Color(p().element)),
+        border: edge(p().border_hi).rounded(shape().surface),
+        ..Default::default()
+    });
     container(opaque(card)).padding([0, 8]).align_right(Length::Fill).into()
 }
 
@@ -674,8 +778,14 @@ fn over<'a>(body: Element<'a, Message>, menu: Option<Element<'a, Message>>) -> E
 /// `panel` fill with the 1px border-hi left edge.
 fn side(content: Element<'_, Message>) -> Element<'_, Message> {
     row![
-        container(Space::new()).width(1).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().border_hi)), ..Default::default() }),
-        container(content).width(Length::Fill).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() })
+        container(Space::new())
+            .width(1)
+            .height(Length::Fill)
+            .style(|_| container::Style { background: Some(Background::Color(p().border_hi)), ..Default::default() }),
+        container(content)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() })
     ]
     .into()
 }
@@ -685,7 +795,11 @@ fn edge(c: Color) -> Border {
 }
 
 fn hrule<'a, M: 'a>() -> Element<'a, M> {
-    container(Space::new()).width(Length::Fill).height(1).style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() }).into()
+    container(Space::new())
+        .width(Length::Fill)
+        .height(1)
+        .style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() })
+        .into()
 }
 
 /// The split CTA's parts: the theme's strong fill, bold text, lighter on hover.
@@ -694,43 +808,55 @@ fn cta<'a, M: Clone + 'a>(s: &'a str, on: M) -> Element<'a, M> {
 }
 
 fn cta_owned<'a, M: Clone + 'a>(s: String, on: M) -> Element<'a, M> {
-    button(text(s).size(12.5).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().on_fill)).padding([5, 12]).on_press(on).style(|_, st| button::Style {
-        background: Some(Background::Color(if st == button::Status::Hovered { p().fill_hover } else { p().fill })),
-        text_color: p().on_fill,
-        border: Border { radius: shape().control.into(), ..Border::default() },
-        ..button::Style::default()
-    })
-    .into()
+    button(text(s).size(12.5).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().on_fill))
+        .padding([5, 12])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered { p().fill_hover } else { p().fill })),
+            text_color: p().on_fill,
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..button::Style::default()
+        })
+        .into()
 }
 
 /// A dialog's plain button (element fill).
 fn plain<'a, M: Clone + 'a>(s: &'a str, on: M) -> Element<'a, M> {
-    button(text(s).size(12.5).font(UI_FONT)).padding([6, 14]).on_press(on).style(|_, st| button::Style {
-        background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
-        text_color: p().text,
-        border: Border { radius: shape().control.into(), ..Border::default() },
-        ..button::Style::default()
-    })
-    .into()
+    button(text(s).size(12.5).font(UI_FONT))
+        .padding([6, 14])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if st == button::Status::Hovered { p().hover } else { p().element })),
+            text_color: p().text,
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..button::Style::default()
+        })
+        .into()
 }
 
 /// A header icon button (expand, dock, minimize): dim, white on hover.
 fn icon_x<'a, M: Clone + 'a>(icon: Icon, on: M) -> Element<'a, M> {
-    button(crate::icons::icon(icon, 14.0, p().muted)).padding(5).on_press(on).style(|_, st| button::Style {
-        background: (st == button::Status::Hovered).then_some(Background::Color(p().hover)),
-        border: Border { radius: shape().control.into(), ..Border::default() },
-        ..button::Style::default()
-    })
-    .into()
+    button(crate::icons::icon(icon, 14.0, p().muted))
+        .padding(5)
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: (st == button::Status::Hovered).then_some(Background::Color(p().hover)),
+            border: Border { radius: shape().control.into(), ..Border::default() },
+            ..button::Style::default()
+        })
+        .into()
 }
 
 fn close_x<'a, M: Clone + 'a>(on: M) -> Element<'a, M> {
-    button(text("×").size(18)).padding([0, 6]).on_press(on).style(|_, st| button::Style {
-        background: None,
-        text_color: if st == button::Status::Hovered { p().strong } else { p().dim },
-        ..button::Style::default()
-    })
-    .into()
+    button(text("×").size(18))
+        .padding([0, 6])
+        .on_press(on)
+        .style(|_, st| button::Style {
+            background: None,
+            text_color: if st == button::Status::Hovered { p().strong } else { p().dim },
+            ..button::Style::default()
+        })
+        .into()
 }
 
 /// A menu row (pad 5 12, hover #2a2a2a); `None` draws it disabled. A pill in the Claude themes
@@ -738,12 +864,16 @@ fn close_x<'a, M: Clone + 'a>(on: M) -> Element<'a, M> {
 fn menu_row<'a, M: Clone + 'a>(s: String, on: Option<M>) -> Element<'a, M> {
     let enabled = on.is_some();
     let inset = shape().inset;
-    let row = button(text(s).size(12).color(if enabled { p().text } else { p().dim })).width(Length::Fill).padding([5.0, 12.0 - inset]).on_press_maybe(on).style(move |_, st| button::Style {
-        background: (enabled && st == button::Status::Hovered).then_some(Background::Color(p().hover)),
-        text_color: p().text,
-        border: Border { radius: shape().row.into(), ..Border::default() },
-        ..button::Style::default()
-    });
+    let row = button(text(s).size(12).color(if enabled { p().text } else { p().dim }))
+        .width(Length::Fill)
+        .padding([5.0, 12.0 - inset])
+        .on_press_maybe(on)
+        .style(move |_, st| button::Style {
+            background: (enabled && st == button::Status::Hovered).then_some(Background::Color(p().hover)),
+            text_color: p().text,
+            border: Border { radius: shape().row.into(), ..Border::default() },
+            ..button::Style::default()
+        });
     container(row).padding([0.0, inset]).into()
 }
 
@@ -758,7 +888,9 @@ fn short_path(p: &Path) -> String {
 
 fn tilde(p: &Path) -> String {
     match termcode_core::platform::home() {
-        Some(h) if !h.as_os_str().is_empty() => p.strip_prefix(&h).map_or_else(|_| p.display().to_string(), |r| format!("~/{}", r.display())),
+        Some(h) if !h.as_os_str().is_empty() => {
+            p.strip_prefix(&h).map_or_else(|_| p.display().to_string(), |r| format!("~/{}", r.display()))
+        }
         _ => p.display().to_string(),
     }
 }
@@ -847,7 +979,10 @@ mod tests {
         // Every edit is on disk at once; the first line is the title.
         assert_eq!(p.update(MdMsg::Edit(text_editor::Action::Edit(text_editor::Edit::Insert('#')))), Effect::None, "no title yet");
         assert_eq!(p.update(MdMsg::Edit(text_editor::Action::Edit(text_editor::Edit::Insert(' ')))), Effect::None);
-        assert_eq!(p.update(MdMsg::Edit(text_editor::Action::Edit(text_editor::Edit::Insert('P')))), Effect::NoteTitle { id: id.clone(), title: "P".into() });
+        assert_eq!(
+            p.update(MdMsg::Edit(text_editor::Action::Edit(text_editor::Edit::Insert('P')))),
+            Effect::NoteTitle { id: id.clone(), title: "P".into() }
+        );
         typed(&mut p, "lan");
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "# Plan");
         assert!(!p.doc.dirty() && p.note.as_ref().unwrap().title == "Plan");

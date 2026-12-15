@@ -89,11 +89,7 @@ const STDERR_KEEP: usize = 2048;
 pub fn ask(q: &Ask, notify: impl Fn() + Send + 'static) -> io::Result<Btw> {
     // On Windows: `claude` found the way a shell finds it, and no console window.
     let mut cmd = termcode_core::platform::command(q.program.as_deref().unwrap_or("claude".as_ref()));
-    cmd.args(args(q))
-        .current_dir(&q.cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    cmd.args(args(q)).current_dir(&q.cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     termcode_core::scrub_env(&mut cmd);
     let mut child = cmd.spawn()?;
     let stdout = child.stdout.take().expect("piped stdout");
@@ -141,13 +137,7 @@ pub fn ask(q: &Ask, notify: impl Fn() + Send + 'static) -> io::Result<Btw> {
         let _ = tx.send(Msg::Exited(code));
         notify();
     });
-    Ok(Btw {
-        conv: Conversation::default(),
-        state: State::Running,
-        rx,
-        child,
-        stderr,
-    })
+    Ok(Btw { conv: Conversation::default(), state: State::Running, rx, child, stderr })
 }
 
 impl Btw {
@@ -172,9 +162,7 @@ impl Btw {
                 Ok(Msg::Exited(code)) => {
                     changed = true;
                     if self.state == State::Running {
-                        let err = String::from_utf8_lossy(&self.stderr.lock().unwrap())
-                            .trim()
-                            .to_owned();
+                        let err = String::from_utf8_lossy(&self.stderr.lock().unwrap()).trim().to_owned();
                         let code = code.map_or("a signal".into(), |c| format!("code {c}"));
                         self.state = State::Failed(if err.is_empty() {
                             format!("Claude exited ({code}) without an answer")
@@ -233,9 +221,7 @@ mod tests {
     fn spawn(q: &Ask, notify: impl Fn() + Send + Clone + 'static) -> io::Result<Btw> {
         for _ in 0..50 {
             match ask(q, notify.clone()) {
-                Err(e) if e.kind() == io::ErrorKind::ExecutableFileBusy => {
-                    std::thread::sleep(Duration::from_millis(10))
-                }
+                Err(e) if e.kind() == io::ErrorKind::ExecutableFileBusy => std::thread::sleep(Duration::from_millis(10)),
                 r => return r,
             }
         }
@@ -244,10 +230,7 @@ mod tests {
 
     /// A fake claude: writes its args to `args.txt`, then runs `body` (sh).
     fn fake(tag: &str, body: &str) -> (PathBuf, PathBuf) {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "../../target/test-tmp/btw-{tag}-{}",
-            std::process::id()
-        ));
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/test-tmp/btw-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let bin = dir.join("claude");
         std::fs::write(
@@ -345,10 +328,7 @@ EOF"#;
             ]
         );
         // This test may run inside Claude Code: CLAUDECODE must not reach the child.
-        assert_eq!(
-            std::fs::read_to_string(dir.join("env.txt")).unwrap().trim(),
-            "0"
-        );
+        assert_eq!(std::fs::read_to_string(dir.join("env.txt")).unwrap().trim(), "0");
         drop(b);
         cleanup(&dir);
     }
@@ -356,47 +336,18 @@ EOF"#;
     #[test]
     fn errors_and_cancel() {
         // Exits without a result: the stderr tail is the reason.
-        let (dir, bin) = fake(
-            "fail",
-            "echo 'No conversation found with session ID: x' >&2; exit 1",
-        );
-        let q = Ask {
-            session_id: "x".into(),
-            cwd: dir.clone(),
-            question: "why?".into(),
-            program: Some(bin),
-            ..Ask::default()
-        };
+        let (dir, bin) = fake("fail", "echo 'No conversation found with session ID: x' >&2; exit 1");
+        let q = Ask { session_id: "x".into(), cwd: dir.clone(), question: "why?".into(), program: Some(bin), ..Ask::default() };
         let mut b = spawn(&q, || {}).unwrap();
         run(&mut b);
-        assert_eq!(
-            *b.state(),
-            State::Failed(
-                "Claude exited (code 1): No conversation found with session ID: x".into()
-            )
-        );
-        assert!(
-            !std::fs::read_to_string(dir.join("args.txt"))
-                .unwrap()
-                .contains("--model")
-        );
+        assert_eq!(*b.state(), State::Failed("Claude exited (code 1): No conversation found with session ID: x".into()));
+        assert!(!std::fs::read_to_string(dir.join("args.txt")).unwrap().contains("--model"));
         drop(b);
         cleanup(&dir);
 
         // An error result.
-        let (dir, bin) = fake(
-            "err",
-            r#"echo '{"type":"result","subtype":"error_during_execution","is_error":true}'"#,
-        );
-        let mut b = spawn(
-            &Ask {
-                cwd: dir.clone(),
-                program: Some(bin),
-                ..q.clone()
-            },
-            || {},
-        )
-        .unwrap();
+        let (dir, bin) = fake("err", r#"echo '{"type":"result","subtype":"error_during_execution","is_error":true}'"#);
+        let mut b = spawn(&Ask { cwd: dir.clone(), program: Some(bin), ..q.clone() }, || {}).unwrap();
         run(&mut b);
         assert_eq!(*b.state(), State::Failed("error_during_execution".into()));
         drop(b);
@@ -404,15 +355,7 @@ EOF"#;
 
         // Cancel kills a slow one at once; the exit afterwards doesn't turn it into a failure.
         let (dir, bin) = fake("slow", "exec sleep 30");
-        let mut b = spawn(
-            &Ask {
-                cwd: dir.clone(),
-                program: Some(bin),
-                ..q
-            },
-            || {},
-        )
-        .unwrap();
+        let mut b = spawn(&Ask { cwd: dir.clone(), program: Some(bin), ..q }, || {}).unwrap();
         let t = Instant::now();
         b.cancel();
         while !matches!(b.rx.try_recv(), Ok(Msg::Exited(_))) {
@@ -428,23 +371,11 @@ EOF"#;
     #[test]
     fn exit_reason_waits_for_the_last_stderr_line() {
         // The process exits at once; its stderr's last line arrives 200 ms later.
-        let (dir, bin) = fake(
-            "late",
-            "(exec >/dev/null; sleep 0.2; echo 'Session expired' >&2) &\nexit 1",
-        );
-        let q = Ask {
-            session_id: "x".into(),
-            cwd: dir.clone(),
-            question: "why?".into(),
-            program: Some(bin),
-            ..Ask::default()
-        };
+        let (dir, bin) = fake("late", "(exec >/dev/null; sleep 0.2; echo 'Session expired' >&2) &\nexit 1");
+        let q = Ask { session_id: "x".into(), cwd: dir.clone(), question: "why?".into(), program: Some(bin), ..Ask::default() };
         let mut b = spawn(&q, || {}).unwrap();
         run(&mut b);
-        assert_eq!(
-            *b.state(),
-            State::Failed("Claude exited (code 1): Session expired".into())
-        );
+        assert_eq!(*b.state(), State::Failed("Claude exited (code 1): Session expired".into()));
         drop(b);
         cleanup(&dir);
     }

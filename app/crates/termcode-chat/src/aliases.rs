@@ -64,17 +64,9 @@ pub fn parse(src: &str) -> (Vec<Alias>, Vec<String>) {
         }
         let n = i + 1;
         if let Some(name) = l.strip_prefix("[alias.").and_then(|r| r.strip_suffix(']')) {
-            if !name.is_empty()
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            {
+            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
                 out.retain(|a| a.name != name); // a later table wins
-                out.push(Alias {
-                    name: name.to_owned(),
-                    description: None,
-                    run: Vec::new(),
-                });
+                out.push(Alias { name: name.to_owned(), description: None, run: Vec::new() });
             } else {
                 errs.push(format!("line {n}: bad alias name: {l}"));
             }
@@ -84,21 +76,12 @@ pub fn parse(src: &str) -> (Vec<Alias>, Vec<String>) {
             errs.push(format!("line {n}: expected [alias.name] first"));
             continue;
         };
-        let (key, value) = l
-            .split_once('=')
-            .map(|(k, v)| (k.trim(), v.trim()))
-            .unwrap_or(("", ""));
+        let (key, value) = l.split_once('=').map(|(k, v)| (k.trim(), v.trim())).unwrap_or(("", ""));
         match key {
-            "run" => match value
-                .strip_prefix('[')
-                .and_then(|v| v.strip_suffix(']'))
-                .map(strings)
-            {
+            "run" => match value.strip_prefix('[').and_then(|v| v.strip_suffix(']')).map(strings) {
                 Some(run) if !run.is_empty() => cur.run = run,
                 Some(_) => errs.push(format!("line {n}: run = [] is empty")),
-                None => errs.push(format!(
-                    "line {n}: run must be a list on one line: run = [\"…\"]"
-                )),
+                None => errs.push(format!("line {n}: run must be a list on one line: run = [\"…\"]")),
             },
             "description" => match strings(value).pop() {
                 Some(d) if value.starts_with('"') => cur.description = Some(d),
@@ -140,21 +123,11 @@ pub(crate) fn strings(s: &str) -> Vec<String> {
 
 /// An alias's lines with `$1`, `$2` … and `${1:-default}` filled from `args`.
 pub fn expand(alias: &Alias, args: &[&str]) -> Vec<String> {
-    alias
-        .run
-        .iter()
-        .map(|r| fill(r, args).trim().to_owned())
-        .collect()
+    alias.run.iter().map(|r| fill(r, args).trim().to_owned()).collect()
 }
 
 fn fill(template: &str, args: &[&str]) -> String {
-    let arg = |n: &str| {
-        n.parse::<usize>()
-            .ok()
-            .and_then(|n| n.checked_sub(1))
-            .and_then(|i| args.get(i))
-            .copied()
-    };
+    let arg = |n: &str| n.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).and_then(|i| args.get(i)).copied();
     let mut out = String::new();
     let mut rest = template;
     while let Some(k) = rest.find('$') {
@@ -190,12 +163,7 @@ pub struct Preview {
 
 /// `input` as an alias call, if it is one. `efforts` and `models` check `/effort` and `/model`
 /// lines (a model matches by id, by name prefix, or by a part of its id, like `/model`).
-pub fn preview(
-    aliases: &[Alias],
-    input: &str,
-    efforts: &[&str],
-    models: &[(&str, &str)],
-) -> Option<Preview> {
+pub fn preview(aliases: &[Alias], input: &str, efforts: &[&str], models: &[(&str, &str)]) -> Option<Preview> {
     let rest = input.strip_prefix('/')?;
     let (name, args) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
     let alias = aliases.iter().find(|a| a.name == name)?;
@@ -211,19 +179,13 @@ pub fn preview(
         }
         if let Some(m) = l.strip_prefix("/model ").map(str::trim) {
             let q = m.to_lowercase();
-            let known = models.iter().any(|(id, name)| {
-                *id == m || name.to_lowercase().starts_with(&q) || id.contains(&q)
-            });
+            let known = models.iter().any(|(id, name)| *id == m || name.to_lowercase().starts_with(&q) || id.contains(&q));
             if !known {
                 warnings.push(format!("unknown model “{m}”"));
             }
         }
     }
-    Some(Preview {
-        name: name.to_owned(),
-        lines,
-        warnings,
-    })
+    Some(Preview { name: name.to_owned(), lines, warnings })
 }
 
 #[cfg(test)]
@@ -231,10 +193,7 @@ mod tests {
     use super::*;
 
     const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
-    const MODELS: &[(&str, &str)] = &[
-        ("claude-opus-5-5", "Opus 5.5"),
-        ("claude-sonnet-5-5", "Sonnet 5.5"),
-    ];
+    const MODELS: &[(&str, &str)] = &[("claude-opus-5-5", "Opus 5.5"), ("claude-sonnet-5-5", "Sonnet 5.5")];
 
     #[test]
     fn defaults_parse_and_expand() {
@@ -242,45 +201,24 @@ mod tests {
         assert!(errs.is_empty(), "{errs:?}");
         let names: Vec<&str> = aliases.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["sonnet", "opus", "haiku", "fable", "ship"]);
-        assert_eq!(
-            aliases[4].description.as_deref(),
-            Some("lint + test before a commit")
-        );
+        assert_eq!(aliases[4].description.as_deref(), Some("lint + test before a commit"));
         let p = preview(&aliases, "/sonnet xhigh", EFFORTS, MODELS).unwrap();
         assert_eq!(p.lines, ["/model claude-sonnet-5-5", "/effort xhigh"]);
         assert!(p.warnings.is_empty());
         // ${1:-high}: word 1, or high.
-        assert_eq!(
-            preview(&aliases, "/opus", EFFORTS, MODELS).unwrap().lines,
-            ["/model claude-opus-5-5", "/effort high"]
-        );
+        assert_eq!(preview(&aliases, "/opus", EFFORTS, MODELS).unwrap().lines, ["/model claude-opus-5-5", "/effort high"]);
         let bad = preview(&aliases, "/sonnet hgih", EFFORTS, MODELS).unwrap();
-        assert_eq!(
-            bad.warnings,
-            ["unknown effort “hgih”. Use low / medium / high / xhigh / max"]
-        );
+        assert_eq!(bad.warnings, ["unknown effort “hgih”. Use low / medium / high / xhigh / max"]);
         // haiku isn't in this model list.
-        assert_eq!(
-            preview(&aliases, "/haiku", EFFORTS, MODELS)
-                .unwrap()
-                .warnings,
-            ["unknown model “claude-haiku-5-5”"]
-        );
+        assert_eq!(preview(&aliases, "/haiku", EFFORTS, MODELS).unwrap().warnings, ["unknown model “claude-haiku-5-5”"]);
         assert_eq!(preview(&aliases, "/nope x", EFFORTS, MODELS), None);
         assert_eq!(preview(&aliases, "sonnet", EFFORTS, MODELS), None);
     }
 
     #[test]
     fn placeholders() {
-        let a = Alias {
-            name: "a".into(),
-            description: None,
-            run: vec!["go $1 then $2 or ${3:-x} costs $".into()],
-        };
-        assert_eq!(
-            expand(&a, &["one", "two"]),
-            ["go one then two or x costs $"]
-        );
+        let a = Alias { name: "a".into(), description: None, run: vec!["go $1 then $2 or ${3:-x} costs $".into()] };
+        assert_eq!(expand(&a, &["one", "two"]), ["go one then two or x costs $"]);
         assert_eq!(expand(&a, &[]), ["go  then  or x costs $"]);
     }
 
@@ -288,14 +226,7 @@ mod tests {
     fn errors_are_reported_by_line() {
         let src = "run = [\"x\"]\n[alias.ok]\nrun = [\"say \\\"hi\\\"\"]\n[alias.empty]\nrun = []\n[alias.multi]\nrun = [\n  \"x\"]\ncolor = 3\n[alias.b@d]";
         let (aliases, errs) = parse(src);
-        assert_eq!(
-            aliases,
-            [Alias {
-                name: "ok".into(),
-                description: None,
-                run: vec!["say \"hi\"".into()]
-            }]
-        );
+        assert_eq!(aliases, [Alias { name: "ok".into(), description: None, run: vec!["say \"hi\"".into()] }]);
         assert_eq!(
             errs,
             [

@@ -20,9 +20,7 @@ pub fn create(dir: &Path) -> io::Result<String> {
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
     b.create(dir)?;
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     for n in 0..100u32 {
         let id = format!("n{nanos:x}{n:02}");
         let mut o = fs::OpenOptions::new();
@@ -47,16 +45,8 @@ pub fn valid_id(id: &str) -> bool {
 /// The first non-empty line without leading `#` marks, on one line, cut to TITLE_MAX chars;
 /// empty for an empty note.
 pub fn title(text: &str) -> String {
-    let line = text
-        .lines()
-        .map(|l| l.trim().trim_start_matches('#').trim())
-        .find(|l| !l.is_empty())
-        .unwrap_or("");
-    if line.chars().count() <= TITLE_MAX {
-        line.to_owned()
-    } else {
-        line.chars().take(TITLE_MAX - 1).collect::<String>() + "…"
-    }
+    let line = text.lines().map(|l| l.trim().trim_start_matches('#').trim()).find(|l| !l.is_empty()).unwrap_or("");
+    if line.chars().count() <= TITLE_MAX { line.to_owned() } else { line.chars().take(TITLE_MAX - 1).collect::<String>() + "…" }
 }
 
 /// What in `text` looks like a key or token, said for a warning ("an AWS access key"); `None`

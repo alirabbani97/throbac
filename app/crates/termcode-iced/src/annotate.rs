@@ -49,7 +49,13 @@ pub enum Tool {
 }
 
 impl Tool {
-    const ALL: [(Tool, &'static str, &'static str); 5] = [(Tool::Select, "Select", "V"), (Tool::Rect, "Rectangle", "R"), (Tool::Ellipse, "Ellipse", "E"), (Tool::Arrow, "Arrow", "A"), (Tool::Free, "Freehand", "F")];
+    const ALL: [(Tool, &'static str, &'static str); 5] = [
+        (Tool::Select, "Select", "V"),
+        (Tool::Rect, "Rectangle", "R"),
+        (Tool::Ellipse, "Ellipse", "E"),
+        (Tool::Arrow, "Arrow", "A"),
+        (Tool::Free, "Freehand", "F"),
+    ];
 
     fn noun(self) -> &'static str {
         match self {
@@ -265,8 +271,14 @@ pub enum Save {
 
 /// The image at `path`, downscaled to 2000 px on its longer side. Run off the UI thread.
 pub fn load(path: &Path) -> Result<RgbaImage, String> {
-    let img = image::ImageReader::open(path).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?.decode().map_err(|e| format!("It can't be read: {e}"))?;
-    let img = if img.width().max(img.height()) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle) } else { img };
+    let img = image::ImageReader::open(path)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .decode()
+        .map_err(|e| format!("It can't be read: {e}"))?;
+    let img =
+        if img.width().max(img.height()) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle) } else { img };
     Ok(img.to_rgba8())
 }
 
@@ -293,7 +305,12 @@ pub const MARKS_EXT: &str = ".throbac-marks.json";
 /// A saved copy (by its name), which opens in the annotator with its marks. Also a copy the
 /// Assets list numbered on a name clash ("shot.throbac-marks 2.json").
 pub fn is_marks_file(path: &Path) -> bool {
-    path.file_name().is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().strip_suffix(".json").is_some_and(|s| s.contains(".throbac-marks") || s.contains(".termcode-marks")))
+    path.file_name().is_some_and(|n| {
+        n.to_string_lossy()
+            .to_ascii_lowercase()
+            .strip_suffix(".json")
+            .is_some_and(|s| s.contains(".throbac-marks") || s.contains(".termcode-marks"))
+    })
 }
 
 impl Tool {
@@ -342,9 +359,11 @@ pub fn from_json(text: &str) -> Result<Opened, String> {
     if v["throbac"] != "marks" && v["termcode"] != "marks" {
         return Err("It isn't a throbac marks file.".into());
     }
-    let png = v["image"].as_str().and_then(|s| base64::engine::general_purpose::STANDARD.decode(s).ok()).ok_or("The file has no image in it.")?;
+    let png =
+        v["image"].as_str().and_then(|s| base64::engine::general_purpose::STANDARD.decode(s).ok()).ok_or("The file has no image in it.")?;
     let img = image::load_from_memory(&png).map_err(|e| format!("Its image can't be read: {e}"))?;
-    let img = if img.width().max(img.height()) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle) } else { img };
+    let img =
+        if img.width().max(img.height()) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle) } else { img };
     let pixels = img.to_rgba8();
     let (w, h) = (pixels.width() as f32, pixels.height() as f32);
     // Marks are in the pixels of the size saved with them; a different image size scales them.
@@ -454,7 +473,8 @@ pub fn native_pastes(marked: Option<&Path>, original: &Path, lines: &[String], b
     let quote = |p: &Path| crate::terminal::shell_quote(&p.to_string_lossy());
     let paths = marked.into_iter().chain([original]).map(quote).collect::<Vec<_>>().join(" ");
     let lines: Vec<String> = lines.iter().map(|l| l.replace(['\n', '\r'], " ")).collect();
-    let text = message_text("The first image", "the second (the original)", &lines).map(|t| format!(" {}", if bracketed { t } else { t.replace('\n', " · ") }));
+    let text = message_text("The first image", "the second (the original)", &lines)
+        .map(|t| format!(" {}", if bracketed { t } else { t.replace('\n', " · ") }));
     (paths, text)
 }
 
@@ -666,7 +686,11 @@ impl Annotator {
             _ => Some(home.join("Pictures")).filter(|p| p.is_dir()).unwrap_or_else(|| home.to_path_buf()),
         };
         // A marks file saves over itself by default (its edits).
-        let first = if kind == Save::Editable && is_marks_file(&self.path) { self.path.clone() } else { dir.join(save_name(kind, &self.name, &self.path)) };
+        let first = if kind == Save::Editable && is_marks_file(&self.path) {
+            self.path.clone()
+        } else {
+            dir.join(save_name(kind, &self.name, &self.path))
+        };
         SaveJob { kind, first, pixels: self.pixels.clone(), marks: self.marks.clone(), name: self.name.clone(), source: self.path.clone() }
     }
 }
@@ -733,7 +757,11 @@ pub struct Sent {
 
 impl Job {
     pub fn run(self) -> Result<Sent, String> {
-        let marked = if self.marks.is_empty() { None } else { Some(crate::images::take(png_bytes(&render(&self.pixels, &self.marks))?, "annotated")?) };
+        let marked = if self.marks.is_empty() {
+            None
+        } else {
+            Some(crate::images::take(png_bytes(&render(&self.pixels, &self.marks))?, "annotated")?)
+        };
         let original = match &self.image_id {
             Some(id) => {
                 let media = match self.path.extension().and_then(|e| e.to_str()) {
@@ -754,8 +782,20 @@ impl Job {
 /// "top-left", "center", "bottom": where a box sits, by thirds.
 fn place(b: (f32, f32, f32, f32), w: f32, h: f32) -> String {
     let (cx, cy) = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0);
-    let v = if cy < h / 3.0 { "top" } else if cy > 2.0 * h / 3.0 { "bottom" } else { "middle" };
-    let hz = if cx < w / 3.0 { "left" } else if cx > 2.0 * w / 3.0 { "right" } else { "center" };
+    let v = if cy < h / 3.0 {
+        "top"
+    } else if cy > 2.0 * h / 3.0 {
+        "bottom"
+    } else {
+        "middle"
+    };
+    let hz = if cx < w / 3.0 {
+        "left"
+    } else if cx > 2.0 * w / 3.0 {
+        "right"
+    } else {
+        "center"
+    };
     match (v, hz) {
         ("middle", "center") => "center".into(),
         ("middle", hz) => hz.into(),
@@ -772,7 +812,16 @@ pub fn describe(marks: &[Mark], w: f32, h: f32) -> Vec<String> {
         .map(|(i, m)| {
             let b = m.bbox();
             let n = CIRCLED.get(i).map_or_else(|| format!("({})", i + 1), |c| (*c).to_owned());
-            let mut line = format!("{n} {} {}, {} (x {}–{}, y {}–{})", m.colour.name(), m.kind.noun(), place(b, w, h), b.0.round(), b.2.round(), b.1.round(), b.3.round());
+            let mut line = format!(
+                "{n} {} {}, {} (x {}–{}, y {}–{})",
+                m.colour.name(),
+                m.kind.noun(),
+                place(b, w, h),
+                b.0.round(),
+                b.2.round(),
+                b.1.round(),
+                b.3.round()
+            );
             if m.kind == Tool::Arrow {
                 let end = *m.pts.last().unwrap_or(&m.pts[0]);
                 line += &format!(", pointing at x {}, y {}", end.0.round(), end.1.round());
@@ -888,7 +937,9 @@ impl Stage<'_> {
     }
 }
 
-impl<Theme, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Handle = iced::widget::image::Handle>> Widget<Message, Theme, R> for Stage<'_> {
+impl<Theme, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Handle = iced::widget::image::Handle>>
+    Widget<Message, Theme, R> for Stage<'_>
+{
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fill, Length::Fill)
     }
@@ -905,7 +956,17 @@ impl<Theme, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Ha
         layout::Node::new(limits.max())
     }
 
-    fn update(&mut self, tree: &mut Tree, event: &Event, layout: Layout<'_>, cursor: mouse::Cursor, _: &R, _: &mut dyn Clipboard, shell: &mut Shell<'_, Message>, _: &Rectangle) {
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _: &R,
+        _: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        _: &Rectangle,
+    ) {
         let bounds = layout.bounds();
         if bounds.size() != self.a.stage {
             shell.publish(Message::Annotate(Msg::Stage(bounds.size())));
@@ -975,7 +1036,9 @@ impl<Theme, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Ha
         if tree.state.downcast_ref::<StageState>().pan.is_some() {
             return mouse::Interaction::Grabbing;
         }
-        let Some(p) = cursor.position().filter(|p| r.contains(*p) && layout.bounds().contains(*p)) else { return mouse::Interaction::default() };
+        let Some(p) = cursor.position().filter(|p| r.contains(*p) && layout.bounds().contains(*p)) else {
+            return mouse::Interaction::default();
+        };
         if self.a.tool != Tool::Select {
             return mouse::Interaction::Crosshair;
         }
@@ -990,7 +1053,14 @@ impl<Theme, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Ha
         let (lw, badge) = sizes(w.max(h));
         let at = |p: (f32, f32)| Point::new(r.x + p.0 * s, r.y + p.1 * s);
         let dot = |rd: &mut R, c: Point, rad: f32, col: Color| {
-            rd.fill_quad(Quad { bounds: Rectangle::new(Point::new(c.x - rad, c.y - rad), Size::new(2.0 * rad, 2.0 * rad)), border: Border { radius: rad.into(), ..Border::default() }, ..Quad::default() }, Background::Color(col));
+            rd.fill_quad(
+                Quad {
+                    bounds: Rectangle::new(Point::new(c.x - rad, c.y - rad), Size::new(2.0 * rad, 2.0 * rad)),
+                    border: Border { radius: rad.into(), ..Border::default() },
+                    ..Quad::default()
+                },
+                Background::Color(col),
+            );
         };
         // Zoomed, the image is bigger than the stage: everything is clipped to it.
         let clip = r.intersection(&bounds).unwrap_or(Rectangle::new(bounds.position(), Size::ZERO));
@@ -1017,7 +1087,11 @@ impl<Theme, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Ha
                     let mut k = 0.0;
                     while k < len {
                         let seg = 5.0f32.min(len - k);
-                        let b = if horiz { Rectangle::new(Point::new(x + k, y), Size::new(seg, 1.0)) } else { Rectangle::new(Point::new(x, y + k), Size::new(1.0, seg)) };
+                        let b = if horiz {
+                            Rectangle::new(Point::new(x + k, y), Size::new(seg, 1.0))
+                        } else {
+                            Rectangle::new(Point::new(x, y + k), Size::new(1.0, seg))
+                        };
                         rd.fill_quad(Quad { bounds: b, ..Quad::default() }, Background::Color(Color::WHITE));
                         k += 9.0;
                     }
@@ -1053,7 +1127,9 @@ impl<Theme, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Ha
     }
 }
 
-impl<'a, Theme: 'a, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Handle = iced::widget::image::Handle> + 'a> From<Stage<'a>> for iced::Element<'a, Message, Theme, R> {
+impl<'a, Theme: 'a, R: atext::Renderer<Font = Font> + iced::advanced::image::Renderer<Handle = iced::widget::image::Handle> + 'a>
+    From<Stage<'a>> for iced::Element<'a, Message, Theme, R>
+{
     fn from(s: Stage<'a>) -> Self {
         Self::new(s)
     }
@@ -1095,17 +1171,26 @@ pub fn view(a: &Annotator) -> Element<'_, Message> {
     let tools = row(Tool::ALL.iter().map(|&(t, label, key)| seg_button(format!("{label}  {key}"), a.tool == t, Msg::Tool(t)))).spacing(2);
     let swatch = |c: Colour| {
         let on = a.colour == c;
-        button(container(Space::new()).width(14).height(14).style(move |_| container::Style { background: Some(Background::Color(c.color())), border: Border { radius: 7.0.into(), ..Border::default() }, ..Default::default() }))
-            .padding(3)
-            .on_press(Message::Annotate(Msg::Colour(c)))
-            .style(move |_, _| button::Style { border: Border { color: if on { p().mark } else { Color::TRANSPARENT }, width: 2.0, radius: 10.0.into() }, ..button::Style::default() })
+        button(container(Space::new()).width(14).height(14).style(move |_| container::Style {
+            background: Some(Background::Color(c.color())),
+            border: Border { radius: 7.0.into(), ..Border::default() },
+            ..Default::default()
+        }))
+        .padding(3)
+        .on_press(Message::Annotate(Msg::Colour(c)))
+        .style(move |_, _| button::Style {
+            border: Border { color: if on { p().mark } else { Color::TRANSPARENT }, width: 2.0, radius: 10.0.into() },
+            ..button::Style::default()
+        })
     };
     let colours = row(Colour::ALL.map(|c| swatch(c).into())).spacing(2).align_y(Alignment::Center);
-    let plain = |label: &'static str, m: Option<Msg>| crate::modal::action_maybe(label, m.map(Message::Annotate), crate::modal::Kind::Plain);
+    let plain =
+        |label: &'static str, m: Option<Msg>| crate::modal::action_maybe(label, m.map(Message::Annotate), crate::modal::Kind::Plain);
     let send_label = if a.sending { "Sending…" } else { "Send to Claude" };
     let send = crate::modal::action_maybe(send_label, (!a.sending).then_some(Message::Annotate(Msg::Send)), crate::modal::Kind::Primary);
     // Short labels (the bar is full); the tooltip says what each saves.
-    let save = |label: &'static str, tip: &str, kind: Save| crate::path_tip(plain(label, (!a.saving).then_some(Msg::Save(kind))), tip.to_owned());
+    let save =
+        |label: &'static str, tip: &str, kind: Save| crate::path_tip(plain(label, (!a.saving).then_some(Msg::Save(kind))), tip.to_owned());
     let close = button(text("×").size(20)).padding([0, 8]).on_press(Message::Annotate(Msg::Close)).style(|_, status| button::Style {
         text_color: if status == button::Status::Hovered { p().strong } else { p().dim },
         ..button::Style::default()
@@ -1114,7 +1199,10 @@ pub fn view(a: &Annotator) -> Element<'_, Message> {
     let zoom = row![
         crate::path_tip(seg_button("−".into(), false, Msg::ZoomAt(1.0 / ZOOM_STEP, (0.0, 0.0))), "Zoom out (Ctrl+-)".to_owned()),
         crate::path_tip(seg_button(format!("{}%", a.percent()), false, Msg::Fit), "Fit the whole image (Ctrl+0)".to_owned()),
-        crate::path_tip(seg_button("+".into(), false, Msg::ZoomAt(ZOOM_STEP, (0.0, 0.0))), "Zoom in (Ctrl+=, Ctrl+scroll or double-click)".to_owned()),
+        crate::path_tip(
+            seg_button("+".into(), false, Msg::ZoomAt(ZOOM_STEP, (0.0, 0.0))),
+            "Zoom in (Ctrl+=, Ctrl+scroll or double-click)".to_owned()
+        ),
     ]
     .spacing(2)
     .align_y(Alignment::Center);
@@ -1134,12 +1222,19 @@ pub fn view(a: &Annotator) -> Element<'_, Message> {
     ]
     .spacing(10)
     .align_y(Alignment::Center);
-    let bar = container(bar).padding([10, 16]).width(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() });
+    let bar = container(bar)
+        .padding([10, 16])
+        .width(Length::Fill)
+        .style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() });
 
     let stage = container(Stage { a }).padding(20).width(Length::Fill).height(Length::Fill);
 
     let notes: Element<'_, Message> = if a.marks.is_empty() {
-        text("Drag on the image to mark it. Each mark gets a number and a note: what should change there.").size(12).font(UI_FONT).color(p().dim).into()
+        text("Drag on the image to mark it. Each mark gets a number and a note: what should change there.")
+            .size(12)
+            .font(UI_FONT)
+            .color(p().dim)
+            .into()
     } else {
         let rows = a.marks.iter().enumerate().map(|(i, m)| {
             let picked = a.sel == Some(i);
@@ -1165,19 +1260,32 @@ pub fn view(a: &Annotator) -> Element<'_, Message> {
         scrollable(column(rows).spacing(4)).into()
     };
     let side = column![text("Marks").size(12).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().muted), notes].spacing(10);
-    let side = container(side).padding(16).width(280).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() });
+    let side = container(side)
+        .padding(16)
+        .width(280)
+        .height(Length::Fill)
+        .style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() });
     let rule = |vertical: bool| {
-        let c = container(Space::new()).style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() });
+        let c =
+            container(Space::new()).style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() });
         if vertical { c.width(1).height(Length::Fill) } else { c.width(Length::Fill).height(1) }
     };
     let foot = text("Drag to draw · V select, then drag a mark to move it · Delete removes · Ctrl+Z undo · Ctrl+scroll or double-click zooms, Ctrl+0 fits · scroll or middle-drag moves · Esc closes. Send puts the marked copy, the original and your notes into the Claude tab's message (Chat or Native); Enter there sends it.")
         .size(11.5)
         .font(UI_FONT)
         .color(p().dim);
-    let foot = container(foot).padding([7, 16]).width(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() });
+    let foot = container(foot)
+        .padding([7, 16])
+        .width(Length::Fill)
+        .style(|_| container::Style { background: Some(Background::Color(p().panel)), ..Default::default() });
     let body = row![stage, rule(true), side].height(Length::Fill);
     let all = column![bar, rule(false), body, rule(false), foot];
-    iced::widget::opaque(container(all).width(Length::Fill).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().bg)), ..Default::default() }))
+    iced::widget::opaque(
+        container(all)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| container::Style { background: Some(Background::Color(p().bg)), ..Default::default() }),
+    )
 }
 
 /// Keys for the viewer that nothing else took (no note field focused): V R E A F pick a tool,
@@ -1203,7 +1311,13 @@ mod tests {
     #[test]
     fn zoom_keeps_the_point_under_the_pointer() {
         // A 2000×1000 image in a 1000×1000 stage: fitted at 50%.
-        let mut a = Annotator::new("x.png".into(), "x".into(), None, None, Opened { pixels: Arc::new(RgbaImage::new(2000, 1000)), marks: Vec::new(), name: None });
+        let mut a = Annotator::new(
+            "x.png".into(),
+            "x".into(),
+            None,
+            None,
+            Opened { pixels: Arc::new(RgbaImage::new(2000, 1000)), marks: Vec::new(), name: None },
+        );
         a.update(Msg::Stage(Size::new(1000.0, 1000.0)));
         assert_eq!(a.percent(), 50);
         // The pointer 200 px right of centre: image x 1000 + 200 / 0.5 = 1400 stays under it.
@@ -1226,7 +1340,13 @@ mod tests {
 
     #[test]
     fn draw_move_undo() {
-        let mut a = Annotator::new("x.png".into(), "x".into(), None, None, Opened { pixels: Arc::new(RgbaImage::new(400, 300)), marks: Vec::new(), name: None });
+        let mut a = Annotator::new(
+            "x.png".into(),
+            "x".into(),
+            None,
+            None,
+            Opened { pixels: Arc::new(RgbaImage::new(400, 300)), marks: Vec::new(), name: None },
+        );
         a.update(Msg::Press((10.0, 10.0)));
         a.update(Msg::Drag((100.0, 80.0)));
         a.update(Msg::Release);
@@ -1272,7 +1392,8 @@ mod tests {
         assert_eq!(out.get_pixel(100, 80).0[..3], [0xff, 0x4d, 0x5e]);
         assert_eq!(out.get_pixel(100, 55).0, [255, 255, 255, 255]);
         // The badge sits on the top-left corner, with a white number on it.
-        let near = (30..50).flat_map(|x| (20..40).map(move |y| (x, y))).filter(|&(x, y)| out.get_pixel(x, y).0[..3] == [255, 255, 255]).count();
+        let near =
+            (30..50).flat_map(|x| (20..40).map(move |y| (x, y))).filter(|&(x, y)| out.get_pixel(x, y).0[..3] == [255, 255, 255]).count();
         assert!(near > 0, "the number shows on the badge");
         assert_eq!(base.get_pixel(100, 80).0, [255, 255, 255, 255], "the original is kept");
     }
@@ -1286,7 +1407,8 @@ mod tests {
         rect.note = "bigger \"title\"".into();
         let mut free = mark(Tool::Free, vec![(1.0, 2.0), (3.5, 4.25), (9.0, 9.0)]);
         free.colour = Colour::Blue;
-        let marks = vec![rect, mark(Tool::Ellipse, vec![(0.0, 0.0), (120.0, 80.0)]), mark(Tool::Arrow, vec![(5.0, 5.0), (100.0, 70.0)]), free];
+        let marks =
+            vec![rect, mark(Tool::Ellipse, vec![(0.0, 0.0), (120.0, 80.0)]), mark(Tool::Arrow, vec![(5.0, 5.0), (100.0, 70.0)]), free];
         let json = to_json(&img, &marks, "Image #2", Path::new("/tmp/x.png")).unwrap();
         let back = from_json(&json).unwrap();
         assert_eq!(back.marks, marks);
@@ -1343,7 +1465,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("throbac-annotate-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let img = RgbaImage::from_pixel(20, 10, image::Rgba([1, 2, 3, 255]));
-        let job = |kind| SaveJob { kind, first: dir.join("x"), pixels: Arc::new(img.clone()), marks: vec![mark(Tool::Rect, vec![(1.0, 1.0), (15.0, 8.0)])], name: "x".into(), source: dir.join("x.png") };
+        let job = |kind| SaveJob {
+            kind,
+            first: dir.join("x"),
+            pixels: Arc::new(img.clone()),
+            marks: vec![mark(Tool::Rect, vec![(1.0, 1.0), (15.0, 8.0)])],
+            name: "x".into(),
+            source: dir.join("x.png"),
+        };
         let first = job(Save::Editable).write(dir.join("notes")).unwrap();
         assert_eq!(first, dir.join("notes.throbac-marks.json"));
         assert!(from_json(&std::fs::read_to_string(&first).unwrap()).unwrap().marks.len() == 1);
@@ -1375,13 +1504,19 @@ mod tests {
         let (paths, text) = native_pastes(Some(Path::new("/i/a.png")), Path::new("/i/my shot.png"), &lines, true);
         assert_eq!(paths, "/i/a.png '/i/my shot.png'");
         let text = text.unwrap();
-        assert_eq!(text, " The first image is my marked-up copy of the second (the original).\n① red rectangle, center (x 1–2, y 3–4): bigger\n② red arrow split");
+        assert_eq!(
+            text,
+            " The first image is my marked-up copy of the second (the original).\n① red rectangle, center (x 1–2, y 3–4): bigger\n② red arrow split"
+        );
         // Without bracketed paste a line break would send it: one line then.
         let (_, flat) = native_pastes(Some(Path::new("/i/a.png")), Path::new("/i/b.png"), &lines, false);
         assert!(!flat.unwrap().contains(['\n', '\r']));
         // No marks: the image alone.
         let (paths, text) = native_pastes(None, Path::new("/i/b.png"), &[], true);
         assert_eq!((paths.as_str(), text), ("/i/b.png", None));
-        assert_eq!(message_text("Image #3", "Image #4", &lines[..1]).unwrap(), "Image #3 is my marked-up copy of Image #4.\n① red rectangle, center (x 1–2, y 3–4): bigger");
+        assert_eq!(
+            message_text("Image #3", "Image #4", &lines[..1]).unwrap(),
+            "Image #3 is my marked-up copy of Image #4.\n① red rectangle, center (x 1–2, y 3–4): bigger"
+        );
     }
 }

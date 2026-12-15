@@ -157,7 +157,8 @@ pub fn footer<'a>(running: String, t: Option<Totals>, ram: u64, width: f32) -> E
     };
     let share = (ram > 0).then(|| t.mem as f64 / ram as f64);
     let tint = |f: Option<f64>| f.map_or(p().muted, |f| if f > 0.75 { level(f) } else { p().muted });
-    let mut cells: Vec<(Icon, String, Color)> = vec![(Icon::Cpu, pct(t.cpu), tint(Some(t.cpu / 100.0))), (Icon::Ram, short(t.mem), tint(share))];
+    let mut cells: Vec<(Icon, String, Color)> =
+        vec![(Icon::Cpu, pct(t.cpu), tint(Some(t.cpu / 100.0))), (Icon::Ram, short(t.mem), tint(share))];
     if let Some(g) = t.gpu {
         cells.push((Icon::Gpu, pct(g), tint(Some(g / 100.0))));
     }
@@ -168,7 +169,10 @@ pub fn footer<'a>(running: String, t: Option<Totals>, ram: u64, width: f32) -> E
     let values: Vec<&str> = cells.iter().map(|c| c.1.as_str()).collect();
     let all = cells_width(&values);
     let cell = |(which, value, colour): (Icon, String, Color)| -> Element<'a, Message> {
-        row![icon(which, 13.0, p().dim), text(value).size(11).font(FONT).color(colour).wrapping(text::Wrapping::None)].spacing(4).align_y(Alignment::Center).into()
+        row![icon(which, 13.0, p().dim), text(value).size(11).font(FONT).color(colour).wrapping(text::Wrapping::None)]
+            .spacing(4)
+            .align_y(Alignment::Center)
+            .into()
     };
     let stats: Element<'a, Message> = if all <= room {
         iced::widget::Row::with_children(cells.into_iter().map(cell)).spacing(FOOT_GAP).align_y(Alignment::Center).into()
@@ -200,7 +204,12 @@ fn figure<'a>(value: String, colour: Color) -> Element<'a, Message> {
 
 /// A meter's parts: the label, the figure at the right end, and what goes under (its bar).
 fn gauge<'a>(label: &'static str, value: Element<'a, Message>, under: Element<'a, Message>) -> Element<'a, Message> {
-    let head = row![text(label).size(9.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().dim), Space::new().width(Length::Fill), value].align_y(Alignment::Center);
+    let head = row![
+        text(label).size(9.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().dim),
+        Space::new().width(Length::Fill),
+        value
+    ]
+    .align_y(Alignment::Center);
     column![head, under].spacing(3).width(Length::FillPortion(1)).into()
 }
 
@@ -223,13 +232,17 @@ fn bar<'a>(frac: Option<f64>) -> Element<'a, Message> {
             let f = f.clamp(0.0, 1.0);
             let colour = level(f);
             let filled = (f * 1000.0).round() as u16;
-            let part = |portion: u16, c: Color| container(Space::new()).width(Length::FillPortion(portion)).height(3).style(move |_| fill(c));
+            let part =
+                |portion: u16, c: Color| container(Space::new()).width(Length::FillPortion(portion)).height(3).style(move |_| fill(c));
             let track = match filled {
                 0 => row![part(1, p().border_hi)],
                 1000.. => row![part(1, colour)],
                 n => row![part(n, colour), part(1000 - n, p().border_hi)],
             };
-            container(track).clip(true).style(|_| container::Style { border: Border { radius: 1.5.into(), ..Border::default() }, ..Default::default() }).into()
+            container(track)
+                .clip(true)
+                .style(|_| container::Style { border: Border { radius: 1.5.into(), ..Border::default() }, ..Default::default() })
+                .into()
         }
     }
 }
@@ -574,7 +587,15 @@ impl Fig {
     /// The figure in `c` as shown ("12%", "386 MB"): rows sort by what they show, so two that
     /// look equal don't swap places every sample.
     fn rank(&self, c: Col) -> Option<f64> {
-        let pct = |v: f64| if v <= 0.0 { 0.0 } else if v < 1.0 { 0.5 } else { v.round() };
+        let pct = |v: f64| {
+            if v <= 0.0 {
+                0.0
+            } else if v < 1.0 {
+                0.5
+            } else {
+                v.round()
+            }
+        };
         let size = |n: u64| {
             let mb = n as f64 / (1024.0 * 1024.0);
             if mb >= 1024.0 { (mb / 102.4).round() * 102.4 } else { mb.round() }
@@ -694,7 +715,17 @@ impl Tree {
             pids.iter()
                 .filter_map(|&pid| {
                     let pr = s.procs.get(&pid)?;
-                    Some(Node { id: RowId::Proc(pid), what: What::Proc, name: pr.name.clone(), num: None, idle: None, fig: Fig::proc(pid, pr), owner: owner.to_owned(), warned: false, kids: Vec::new() })
+                    Some(Node {
+                        id: RowId::Proc(pid),
+                        what: What::Proc,
+                        name: pr.name.clone(),
+                        num: None,
+                        idle: None,
+                        fig: Fig::proc(pid, pr),
+                        owner: owner.to_owned(),
+                        warned: false,
+                        kids: Vec::new(),
+                    })
                 })
                 .collect()
         };
@@ -1121,16 +1152,21 @@ fn quiet(status: button::Status, colour: Color) -> button::Style {
 fn tip<'a>(content: impl Into<Element<'a, Message>>, words: String, mono: bool) -> Element<'a, Message> {
     let t = text(words).size(11).color(p().strong);
     let t = if mono { t.font(FONT) } else { t.font(UI_FONT) };
-    let tip = container(t)
-        .max_width(560)
-        .padding([3, 8])
-        .style(|_| container::Style { border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() }, ..fill(p().element) });
+    let tip = container(t).max_width(560).padding([3, 8]).style(|_| container::Style {
+        border: Border { color: p().border_hi, width: 1.0, radius: shape().control.into() },
+        ..fill(p().element)
+    });
     iced::widget::tooltip(content, tip, iced::widget::tooltip::Position::Bottom).delay(Duration::from_millis(450)).into()
 }
 
 /// The one row layout every line uses (header, pinned strip, body), so columns line up: the
 /// name fills what's left, each figure column has its fixed width, the actions cell last.
-fn cells<'a>(cols: &[Col], name: Element<'a, Message>, mut cell: impl FnMut(Col) -> Element<'a, Message>, act: Element<'a, Message>) -> Element<'a, Message> {
+fn cells<'a>(
+    cols: &[Col],
+    name: Element<'a, Message>,
+    mut cell: impl FnMut(Col) -> Element<'a, Message>,
+    act: Element<'a, Message>,
+) -> Element<'a, Message> {
     let mut r = iced::widget::Row::new().spacing(GAP).align_y(Alignment::Center);
     r = r.push(container(name).width(Length::Fill).clip(true));
     for &c in cols {
@@ -1169,7 +1205,10 @@ impl<M> canvas::Program<M> for Spark {
 
 fn trend<'a>(h: Option<&VecDeque<u64>>, warned: bool) -> Element<'a, Message> {
     match h.filter(|h| h.len() >= 2) {
-        Some(h) => canvas::Canvas::new(Spark { pts: spark(h), colour: if warned { p().warn } else { p().muted } }).width(Length::Fixed(TREND_W - 4.0)).height(Length::Fixed(16.0)).into(),
+        Some(h) => canvas::Canvas::new(Spark { pts: spark(h), colour: if warned { p().warn } else { p().muted } })
+            .width(Length::Fixed(TREND_W - 4.0))
+            .height(Length::Fixed(16.0))
+            .into(),
         None => Space::new().into(),
     }
 }
@@ -1202,7 +1241,13 @@ fn row_view<'a>(cx: &Ctx, l: &Line, strip: bool) -> Element<'a, Message> {
         What::Termcode => Some(container(iced::widget::image(app_icon()).width(14).height(14)).width(ICON_W).into()),
         // As the panel draws a tab's kind.
         What::Tab { claude, .. } => Some(
-            text(if claude { "✳" } else { ">" }).size(12).font(Font { weight: Weight::Bold, ..FONT }).color(if idle { p().dim } else { p().muted }).wrapping(text::Wrapping::None).width(ICON_W).into(),
+            text(if claude { "✳" } else { ">" })
+                .size(12)
+                .font(Font { weight: Weight::Bold, ..FONT })
+                .color(if idle { p().dim } else { p().muted })
+                .wrapping(text::Wrapping::None)
+                .width(ICON_W)
+                .into(),
         ),
         _ => None,
     };
@@ -1266,15 +1311,15 @@ fn row_view<'a>(cx: &Ctx, l: &Line, strip: bool) -> Element<'a, Message> {
     // The app's row has an edge too: it isn't one of the workspaces.
     let app = n.what == What::Termcode && !strip;
     let r = container(line).padding([0.0, ROW_PAD]).width(Length::Fill).center_y(ROW_H).style(move |_| container::Style {
-        background: if hovered {
-            Some(Background::Color(p().hover))
-        } else {
-            band.then_some(Background::Color(p().element))
-        },
+        background: if hovered { Some(Background::Color(p().hover)) } else { band.then_some(Background::Color(p().element)) },
         border: Border { radius: shape().row.into(), color: p().border_hi, width: if app { 1.0 } else { 0.0 } },
         ..Default::default()
     });
-    mouse_area(r).on_enter(Message::ResView(Msg::Hover(n.id))).on_exit(Message::ResView(Msg::Unhover(n.id))).on_right_press(Message::ResView(Msg::RowMenu(n.id))).into()
+    mouse_area(r)
+        .on_enter(Message::ResView(Msg::Hover(n.id)))
+        .on_exit(Message::ResView(Msg::Unhover(n.id)))
+        .on_right_press(Message::ResView(Msg::RowMenu(n.id)))
+        .into()
 }
 
 /// The actions cell: a process's quiet × on hover ("End?" in red once asked, until answered);
@@ -1282,7 +1327,9 @@ fn row_view<'a>(cx: &Ctx, l: &Line, strip: bool) -> Element<'a, Message> {
 /// it's pinned (a click pins or unpins, as the row menu's Pin to top). Right-aligned in a cell of
 /// fixed width, so nothing moves when they show.
 fn actions<'a>(t: &Table, n: &Node, hovered: bool) -> Element<'a, Message> {
-    let small = |label: &'static str, on: Message, colour: Color| -> Element<'a, Message> { button(text(label).size(11).font(UI_FONT)).padding([1, 6]).on_press(on).style(move |_, st| quiet(st, colour)).into() };
+    let small = |label: &'static str, on: Message, colour: Color| -> Element<'a, Message> {
+        button(text(label).size(11).font(UI_FONT)).padding([1, 6]).on_press(on).style(move |_, st| quiet(st, colour)).into()
+    };
     let main: Option<Element<'a, Message>> = match (n.id, n.what) {
         (RowId::Proc(pid), _) if t.ask == Some(pid) => Some(
             button(text("End?").size(11).font(Font { weight: Weight::Bold, ..UI_FONT }))
@@ -1296,17 +1343,30 @@ fn actions<'a>(t: &Table, n: &Node, hovered: bool) -> Element<'a, Message> {
                 })
                 .into(),
         ),
-        (RowId::Proc(pid), _) if hovered && pid != std::process::id() => {
-            Some(tip(button(text("×").size(14).font(UI_FONT)).padding([0, 6]).on_press(Message::EndAsk(pid)).style(|_, st| quiet(st, p().dim)), "End this process (asks first)".into(), false))
-        }
-        (RowId::Tab(id), What::Tab { act: Some(TabAct::Sleep), .. }) if hovered => Some(tip(small("Sleep", Message::GuardSleep(id), p().dim), "Close its Claude; the chat stays, and your next message starts it again".into(), false)),
+        (RowId::Proc(pid), _) if hovered && pid != std::process::id() => Some(tip(
+            button(text("×").size(14).font(UI_FONT)).padding([0, 6]).on_press(Message::EndAsk(pid)).style(|_, st| quiet(st, p().dim)),
+            "End this process (asks first)".into(),
+            false,
+        )),
+        (RowId::Tab(id), What::Tab { act: Some(TabAct::Sleep), .. }) if hovered => Some(tip(
+            small("Sleep", Message::GuardSleep(id), p().dim),
+            "Close its Claude; the chat stays, and your next message starts it again".into(),
+            false,
+        )),
         (RowId::Tab(id), What::Tab { act: Some(TabAct::Stop), .. }) if hovered => Some(small("Stop…", Message::GuardStopAsk(id), p().dim)),
         _ => None,
     };
     let pinned = t.prefs.pins.contains(&n.id);
     let pin = (matches!(n.what, What::Ws | What::Tab { .. }) && (hovered || pinned)).then(|| {
         let (icon, colour, words) = if pinned { (Icon::Pinned, p().strong, "Unpin") } else { (Icon::Pin, p().dim, "Pin to top") };
-        tip(button(icons::icon(icon, 12.0, colour)).padding([2, 3]).on_press(Message::ResView(Msg::Pin(n.id))).style(|_, st| quiet(st, p().dim)), words.into(), false)
+        tip(
+            button(icons::icon(icon, 12.0, colour))
+                .padding([2, 3])
+                .on_press(Message::ResView(Msg::Pin(n.id)))
+                .style(|_, st| quiet(st, p().dim)),
+            words.into(),
+            false,
+        )
     });
     match (main, pin) {
         (Some(m), Some(pin)) => row![m, pin].spacing(2).align_y(Alignment::Center).into(),
@@ -1325,19 +1385,26 @@ fn header<'a>(prefs: &Prefs, cols: &[Col]) -> Element<'a, Message> {
             (true, true) => " ↓",
             (true, false) => " ↑",
         };
-        let t = text(format!("{}{arrow}", c.label())).size(10.5).font(Font { weight: Weight::Bold, ..UI_FONT }).wrapping(text::Wrapping::None);
+        let t =
+            text(format!("{}{arrow}", c.label())).size(10.5).font(Font { weight: Weight::Bold, ..UI_FONT }).wrapping(text::Wrapping::None);
         // No padding on the right: the label ends where the figures below end.
         let pad = iced::Padding { top: 1.0, bottom: 1.0, left: 4.0, right: 0.0 };
         let face: Element<'a, Message> = if c == Col::Trend {
             container(t.color(p().dim)).padding(pad).into()
         } else {
-            button(t).padding(pad).on_press(Message::ResView(Msg::Sort(c))).style(move |_, st| quiet(st, if on { p().strong } else { p().dim })).into()
+            button(t)
+                .padding(pad)
+                .on_press(Message::ResView(Msg::Sort(c)))
+                .style(move |_, st| quiet(st, if on { p().strong } else { p().dim }))
+                .into()
         };
         tip(face, c.tip().into(), false)
     };
     let name = row![Space::new().width(FOLD_W - 4.0), label(Col::Name)].align_y(Alignment::Center);
     let line = cells(cols, name.into(), label, Space::new().into());
-    mouse_area(container(line).padding([0.0, ROW_PAD]).width(Length::Fill).center_y(ROW_H)).on_right_press(Message::ResView(Msg::HeaderMenu)).into()
+    mouse_area(container(line).padding([0.0, ROW_PAD]).width(Length::Fill).center_y(ROW_H))
+        .on_right_press(Message::ResView(Msg::HeaderMenu))
+        .into()
 }
 
 /// A switch in the toolbar: filled while on.
@@ -1404,7 +1471,13 @@ fn gpu_lines(gpus: &[GpuStat]) -> String {
 fn core_lines(cores: &[f64]) -> String {
     let per = if cores.len() > 16 { 8 } else { 4 };
     let w = cores.len().to_string().len();
-    let rows: Vec<String> = cores.chunks(per).enumerate().map(|(r, ch)| ch.iter().enumerate().map(|(i, &v)| format!("{:>w$} {:>4}", r * per + i + 1, pct(v))).collect::<Vec<_>>().join("   ")).collect();
+    let rows: Vec<String> = cores
+        .chunks(per)
+        .enumerate()
+        .map(|(r, ch)| {
+            ch.iter().enumerate().map(|(i, &v)| format!("{:>w$} {:>4}", r * per + i + 1, pct(v))).collect::<Vec<_>>().join("   ")
+        })
+        .collect();
     format!("Each core, over the last 2 s:\n{}", rows.join("\n"))
 }
 
@@ -1449,7 +1522,11 @@ impl<M> canvas::Program<M> for CoreBars {
 /// The CPUS meter: "4 cores" over a bar per core (10px tall), 4px a core within 84–180px.
 fn cores_meter<'a>(cores: &[f64]) -> (f32, Element<'a, Message>) {
     let w = (cores.len() as f32 * 4.0).clamp(84.0, 180.0);
-    let bars = CoreBars { vals: cores.iter().map(|&c| (c / 100.0) as f32).collect(), colours: cores.iter().map(|&c| level(c / 100.0)).collect(), track: p().border_hi };
+    let bars = CoreBars {
+        vals: cores.iter().map(|&c| (c / 100.0) as f32).collect(),
+        colours: cores.iter().map(|&c| level(c / 100.0)).collect(),
+        track: p().border_hi,
+    };
     let under = canvas::Canvas::new(bars).width(Length::Fill).height(Length::Fixed(10.0));
     (w, gauge("CPUS", figure(format!("{} cores", cores.len()), p().muted), under.into()))
 }
@@ -1463,7 +1540,11 @@ fn temps_meter<'a>(temps: &[(&'static str, f64)]) -> Element<'a, Message> {
             1 => p().warn,
             _ => p().muted,
         };
-        value = value.push(row![text(what).size(9.5).font(UI_FONT).color(p().dim), figure(format!("{c:.0} °C"), colour)].spacing(4).align_y(Alignment::Center));
+        value = value.push(
+            row![text(what).size(9.5).font(UI_FONT).color(p().dim), figure(format!("{c:.0} °C"), colour)]
+                .spacing(4)
+                .align_y(Alignment::Center),
+        );
     }
     gauge("TEMP", value.into(), bar(None))
 }
@@ -1482,7 +1563,11 @@ fn summary<'a>(app: &App, u: &Usage) -> Element<'a, Message> {
     }
     let pc = app.res.pc.as_deref();
     if let Some(c) = pc.and_then(|p| p.cpu) {
-        cells.push(tip(cell(60.0, meter("CPU", pct(c), Some(c / 100.0))), "The whole PC, all cores together, over the last 2 s".into(), false));
+        cells.push(tip(
+            cell(60.0, meter("CPU", pct(c), Some(c / 100.0))),
+            "The whole PC, all cores together, over the last 2 s".into(),
+            false,
+        ));
     }
     if let Some(cores) = pc.map(|p| p.cores.as_slice()).filter(|c| c.len() > 1) {
         let (w, m) = cores_meter(cores);
@@ -1494,7 +1579,8 @@ fn summary<'a>(app: &App, u: &Usage) -> Element<'a, Message> {
         cells.push(tip(cell(60.0, meter("GPU", pct(b), Some(b / 100.0))), gpu_lines(gpus), false));
     }
     // The cards' own figure; else (Windows, before the first reading) every program's added up.
-    let vram = g.used.map(|v| (v, g.total)).or_else(|| u.sample.procs.values().filter_map(|p| p.vram).reduce(|a, b| a + b).map(|v| (v, None)));
+    let vram =
+        g.used.map(|v| (v, g.total)).or_else(|| u.sample.procs.values().filter_map(|p| p.vram).reduce(|a, b| a + b).map(|v| (v, None)));
     if let Some((used, total)) = vram {
         let (w, m) = match total.filter(|&t| t > 0) {
             Some(t) => (150.0, meter("VRAM", format!("{} of {}", bytes(used), bytes(t)), Some(used as f64 / t as f64))),
@@ -1502,7 +1588,8 @@ fn summary<'a>(app: &App, u: &Usage) -> Element<'a, Message> {
         };
         cells.push(tip(cell(w, m), "Dedicated GPU memory in use, all programs".into(), false));
     }
-    let temps: Vec<(&'static str, f64)> = [("CPU", pc.and_then(|p| p.cpu_temp)), ("GPU", g.temp)].into_iter().filter_map(|(what, c)| Some((what, c?))).collect();
+    let temps: Vec<(&'static str, f64)> =
+        [("CPU", pc.and_then(|p| p.cpu_temp)), ("GPU", g.temp)].into_iter().filter_map(|(what, c)| Some((what, c?))).collect();
     if !temps.is_empty() {
         let w = 34.0 + 62.0 * temps.len() as f32;
         cells.push(tip(cell(w, temps_meter(&temps)), "CPU and GPU temperature: amber from 80 °C, red from 90 °C".into(), false));
@@ -1524,9 +1611,12 @@ fn summary<'a>(app: &App, u: &Usage) -> Element<'a, Message> {
         .collect();
     if !warn.is_empty() {
         col = col.push(
-            row![text("⚠").size(12).font(FONT).color(p().warn), text(format!("Memory guard: {}", warn.join(" · "))).size(12).font(UI_FONT).color(p().warn)]
-                .spacing(6)
-                .align_y(Alignment::Center),
+            row![
+                text("⚠").size(12).font(FONT).color(p().warn),
+                text(format!("Memory guard: {}", warn.join(" · "))).size(12).font(UI_FONT).color(p().warn)
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
         );
     }
     col.into()
@@ -1576,8 +1666,20 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let lay = layout(&t, &st.prefs, &st.folded);
 
     let flat = st.prefs.flat;
-    let fold_btn = |label: &'static str, all: bool| button(text(label).size(11.5).font(UI_FONT)).padding([3, 8]).on_press_maybe((!flat).then_some(Message::ResView(Msg::FoldAll(all)))).style(|_, st| quiet(st, p().muted));
-    let controls = row![switch("Flat", flat, Msg::Flat), switch("Hide idle", st.prefs.hide_idle, Msg::HideIdle), fold_btn("Collapse all", true), fold_btn("Expand all", false)].spacing(6).align_y(Alignment::Center);
+    let fold_btn = |label: &'static str, all: bool| {
+        button(text(label).size(11.5).font(UI_FONT))
+            .padding([3, 8])
+            .on_press_maybe((!flat).then_some(Message::ResView(Msg::FoldAll(all))))
+            .style(|_, st| quiet(st, p().muted))
+    };
+    let controls = row![
+        switch("Flat", flat, Msg::Flat),
+        switch("Hide idle", st.prefs.hide_idle, Msg::HideIdle),
+        fold_btn("Collapse all", true),
+        fold_btn("Expand all", false)
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center);
     let top = row![container(summary(app, u)).width(Length::Fill), controls].spacing(16).align_y(Alignment::Start);
 
     let mut fixed_part = column![top, Space::new().height(4), pad(header(&st.prefs, &cx.cols)), rule()].spacing(4);
@@ -1590,7 +1692,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
         fixed_part = fixed_part.push(pad(strip.into())).push(rule());
     }
     let mut body = column![].spacing(1);
-    let heading = |words: &'static str| container(text(words).size(9.5).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().dim)).padding(iced::Padding { left: ROW_PAD + FOLD_W, top: 2.0, bottom: 2.0, ..Default::default() });
+    let heading = |words: &'static str| {
+        container(text(words).size(9.5).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().dim)).padding(iced::Padding {
+            left: ROW_PAD + FOLD_W,
+            top: 2.0,
+            bottom: 2.0,
+            ..Default::default()
+        })
+    };
     let mut workspaces_head = false;
     for (i, l) in lay.body.iter().enumerate() {
         // Headings (not in Flat): the app itself, then the workspaces, apart.
@@ -1633,7 +1742,15 @@ mod tests {
         let me = std::process::id();
         let p = |ppid, cpu, mem| Proc { gpu: Some(1.0), vram: Some(10), ..pr(ppid, "", cpu, mem) };
         // throbac (me) → tab roots 10 and 20 (20 has a child 21), and a terminal host 30.
-        let s = Arc::new(Sample { procs: HashMap::from([(me, p(1, 1.0, 100)), (10, p(me, 2.0, 200)), (20, p(me, 3.0, 300)), (21, p(20, 4.0, 400)), (30, p(me, 0.5, 50))]) });
+        let s = Arc::new(Sample {
+            procs: HashMap::from([
+                (me, p(1, 1.0, 100)),
+                (10, p(me, 2.0, 200)),
+                (20, p(me, 3.0, 300)),
+                (21, p(20, 4.0, 400)),
+                (30, p(me, 0.5, 50)),
+            ]),
+        });
         let u = Usage::new(s, &[(1, 100, 10), (1, 200, 20), (2, 300, 99)]);
         assert_eq!(u.tabs[&200].0, [20, 21]);
         assert_eq!((u.tabs[&200].1.mem, u.tabs[&300].1.count), (700, 0), "a stopped tab's root isn't running");
@@ -1670,8 +1787,20 @@ mod tests {
         let u = Usage::new(s, &[(1, 100, 10), (1, 200, 20), (2, 400, 40)]);
         let tab = |id, name: &str, claude, state| TabIn { id, name: name.into(), claude, state, act: None, warned: false };
         let ws = vec![
-            WsIn { id: 1, name: "alpha".into(), tabs: vec![tab(100, "main", true, TabState::Running), tab(200, "main", true, TabState::Running), tab(300, "shell", false, TabState::Asleep)] },
-            WsIn { id: 2, name: "beta".into(), tabs: vec![tab(400, "shell", false, TabState::Running), tab(500, "notes", true, TabState::NotRunning)] },
+            WsIn {
+                id: 1,
+                name: "alpha".into(),
+                tabs: vec![
+                    tab(100, "main", true, TabState::Running),
+                    tab(200, "main", true, TabState::Running),
+                    tab(300, "shell", false, TabState::Asleep),
+                ],
+            },
+            WsIn {
+                id: 2,
+                name: "beta".into(),
+                tabs: vec![tab(400, "shell", false, TabState::Running), tab(500, "notes", true, TabState::NotRunning)],
+            },
         ];
         (u, ws)
     }
@@ -1706,7 +1835,22 @@ mod tests {
         // (300 MB), the asleep tab last; in tab 100, node (500) above claude (100).
         assert_eq!(
             ids(&lay.body),
-            [Termcode, Proc(me), Proc(30), Ws(2), Tab(400), Proc(40), Tab(500), Ws(1), Tab(100), Proc(11), Proc(10), Tab(200), Proc(20), Tab(300)]
+            [
+                Termcode,
+                Proc(me),
+                Proc(30),
+                Ws(2),
+                Tab(400),
+                Proc(40),
+                Tab(500),
+                Ws(1),
+                Tab(100),
+                Proc(11),
+                Proc(10),
+                Tab(200),
+                Proc(20),
+                Tab(300)
+            ]
         );
         // The depth makes the tree; groups fold, idle tabs and processes don't.
         let depth: Vec<usize> = lay.body.iter().map(|l| l.depth).collect();
@@ -1743,7 +1887,11 @@ mod tests {
         let a = Fig { mem: Some(386 * MB + MB / 5), ..Fig::default() };
         let b = Fig { mem: Some(386 * MB + 2 * MB / 5), ..Fig::default() };
         assert_eq!(a.rank(Col::Ram), b.rank(Col::Ram));
-        assert_eq!(Fig { cpu: Some(0.2), ..Fig::default() }.rank(Col::Cpu), Fig { cpu: Some(0.7), ..Fig::default() }.rank(Col::Cpu), "both <1%");
+        assert_eq!(
+            Fig { cpu: Some(0.2), ..Fig::default() }.rank(Col::Cpu),
+            Fig { cpu: Some(0.7), ..Fig::default() }.rank(Col::Cpu),
+            "both <1%"
+        );
         assert_eq!(Fig::default().rank(Col::Ram), None);
     }
 
@@ -1822,7 +1970,10 @@ mod tests {
         let (u, ws) = fixture();
         let t = Tree::new(&u, &ws, false);
         let tab = |id| t.find(RowId::Tab(id)).unwrap();
-        assert_eq!((tab(100).label(), tab(200).label(), tab(300).label()), ("main #1".to_owned(), "main #2".to_owned(), "shell".to_owned()));
+        assert_eq!(
+            (tab(100).label(), tab(200).label(), tab(300).label()),
+            ("main #1".to_owned(), "main #2".to_owned(), "shell".to_owned())
+        );
         assert_eq!(tab(400).label(), "shell", "numbered within its own workspace");
         assert_eq!(tab(100).what, What::Tab { claude: true, act: None });
     }
@@ -1845,11 +1996,19 @@ mod tests {
 
     #[test]
     fn prefs_round_trip() {
-        let p = Prefs { sort: Col::Cpu, desc: false, hidden: vec![Col::Pid, Col::Gpu], flat: true, hide_idle: true, pins: vec![RowId::Tab(7), RowId::Proc(42), RowId::Ws(3)] };
+        let p = Prefs {
+            sort: Col::Cpu,
+            desc: false,
+            hidden: vec![Col::Pid, Col::Gpu],
+            flat: true,
+            hide_idle: true,
+            pins: vec![RowId::Tab(7), RowId::Proc(42), RowId::Ws(3)],
+        };
         let back = Prefs::from_value(&p.to_value());
         assert_eq!(back, Prefs { pins: vec![RowId::Tab(7), RowId::Ws(3)], ..p }, "processes aren't kept");
         assert_eq!(Prefs::from_value(&Value::Null), Prefs::default());
-        let odd = json!({"sort": "trend", "hidden": ["name", "pid", "pid", "nope"], "pins": [{"ws": 1}, {"ws": 1}, {"x": 2}], "flat": "yes"});
+        let odd =
+            json!({"sort": "trend", "hidden": ["name", "pid", "pid", "nope"], "pins": [{"ws": 1}, {"ws": 1}, {"x": 2}], "flat": "yes"});
         assert_eq!(Prefs::from_value(&odd), Prefs { hidden: vec![Col::Pid], pins: vec![RowId::Ws(1)], ..Prefs::default() });
     }
 
@@ -1896,7 +2055,10 @@ mod tests {
         assert_eq!(gpu_sum(&[g(Some(5.0), None, Some(MB), None), g(None, Some(MB), Some(2 * MB), None)]).total, Some(2 * MB));
         let k2200 = GpuStat { name: "Quadro K2200".into(), ..g(Some(12.0), Some(790 * MB), Some(4096 * MB), Some(40.0)) };
         assert_eq!(gpu_lines(&[k2200]), "Quadro K2200: 12% · 790 MB of 4.0 GB · 40 °C");
-        assert_eq!(gpu_lines(&[g(None, None, None, Some(50.0)), g(Some(1.0), Some(MB), None, None)]), "The busiest card's use; memory of all cards together:\nGPU 1: 50 °C\nGPU 2: 1% · 1 MB");
+        assert_eq!(
+            gpu_lines(&[g(None, None, None, Some(50.0)), g(Some(1.0), Some(MB), None, None)]),
+            "The busiest card's use; memory of all cards together:\nGPU 1: 50 °C\nGPU 2: 1% · 1 MB"
+        );
     }
 
     #[test]
@@ -1924,5 +2086,4 @@ mod tests {
         let room = 214.0 - 9.0 * 6.0 - 12.0;
         assert!(two <= room && four > room);
     }
-
 }
