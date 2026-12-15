@@ -1,5 +1,5 @@
-//! Finds URLs and file paths in plain text, so they can be clicked (DESIGN.md section 4: links and
-//! clickable paths; `file:line` opens a peek at that line).
+//! Finds URLs and file paths in plain text, so they can be clicked (`file:line`
+//! opens a peek at that line).
 use crate::LinkKind;
 
 /// A link found in text, as a char range `[start, end)`.

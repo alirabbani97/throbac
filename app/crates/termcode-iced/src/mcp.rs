@@ -1,10 +1,9 @@
-//! throbac's MCP server (user, 2026-12-10, roadmap item 8): `throbac --mcp`, which Claude Code
-//! starts as a stdio MCP server once the user has added it. Like `--hook` (relay.rs) it is a
-//! small mode of the same binary with no window and no listening port. This first part is
-//! read-only and needs no running throbac: it reads throbac's own files (workspaces, notes,
+//! throbac's MCP server: `throbac --mcp`, which Claude Code starts as a stdio MCP server once
+//! the user has added it. Like `--hook` (relay.rs) it is a small mode of the same binary with no
+//! window and no listening port. It is read-only and needs no running throbac: it reads throbac's own files (workspaces, notes,
 //! pins, assets) to answer "where is this note?", "which workspace has this asset?".
 //!
-//! The protocol is MCP's legacy-era stdio (spec 2025-11-25): one JSON-RPC message per line,
+//! The protocol is MCP's stdio transport with the `initialize` handshake (spec 2025-11-25): one JSON-RPC message per line,
 //! `initialize`, then `tools/list` and `tools/call`. A newer client's `server/discover` probe
 //! gets "method not found", which the spec says makes it fall back to `initialize`.
 use std::io::{BufRead, Write};
@@ -55,6 +54,7 @@ pub fn set(on: bool) -> Result<(), String> {
         Err(if why.is_empty() { String::from_utf8_lossy(&out.stdout).trim().to_owned() } else { why })
     }
 }
+
 /// The versions it speaks, newest first; a client asking for another gets the newest.
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 /// A note's text read for search, at most.

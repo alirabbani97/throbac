@@ -970,7 +970,7 @@ mod tests {
         assert_eq!(c.status, Status::Error);
     }
 
-    /// The false "Claude is working" (2026-12-02): events that aren't a turn of the main
+    /// Regression: events that aren't a turn of the main
     /// conversation left it Working after the turn's result, with nothing to end it.
     #[test]
     fn idle_stays_idle_without_a_turn() {

@@ -1,7 +1,7 @@
 //! Images for the chat: from the clipboard or a dropped file, kept in the image store
 //! (`$XDG_DATA_HOME/throbac/images`, 0700 / files 0600), sent to Claude as base64.
 //!
-//! Clean-up (agreed with the user 2026-12-04: automatic and a button): an image goes when it is
+//! Clean-up (by itself, and a button in Settings): an image goes when it is
 //! older than `KEEP_DAYS` and nothing points at it. In use means its id (or a path to it) is in
 //! one of throbac's own files (`assets.json`, `pins.json`, `notes.json`, `workspaces.json`,
 //! any other `.json` beside them, the notes' texts) or held by the app now (a draft's chips, the
@@ -95,6 +95,7 @@ fn png_of(rgba: image::RgbaImage) -> Vec<u8> {
     let img = image::DynamicImage::ImageRgba8(rgba);
     let img = if img.width().max(img.height()) > MAX_SIDE { img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle) } else { img };
     let mut png = Vec::new();
+    // Encoding RGBA pixels into memory can't fail; an empty result would read as a bad image.
     let _ = img.write_to(&mut io::Cursor::new(&mut png), ImageFormat::Png);
     png
 }

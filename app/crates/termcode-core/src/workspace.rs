@@ -57,6 +57,10 @@ pub struct Store {
     /// Copies throbac keeps are files in `assets/` beside it.
     #[serde(skip)]
     pub assets: Vec<Value>,
+    /// Files that couldn't be used at load and couldn't be backed up either: `save` leaves them
+    /// alone, so nothing overwrites the only copy.
+    #[serde(skip)]
+    pub keep_out: Vec<PathBuf>,
 }
 
 fn shown() -> bool {
@@ -65,7 +69,7 @@ fn shown() -> bool {
 
 impl Default for Store {
     fn default() -> Self {
-        Store { version: VERSION, workspaces: Vec::new(), current: None, next_id: 1, panel_shown: true, panel_width: None, header_shown: true, recent: Vec::new(), sidebar: Value::Null, resources: Value::Null, seen_version: None, tour_pending: false, pins: Vec::new(), notes: Vec::new(), assets: Vec::new() }
+        Store { version: VERSION, workspaces: Vec::new(), current: None, next_id: 1, panel_shown: true, panel_width: None, header_shown: true, recent: Vec::new(), sidebar: Value::Null, resources: Value::Null, seen_version: None, tour_pending: false, pins: Vec::new(), notes: Vec::new(), assets: Vec::new(), keep_out: Vec::new() }
     }
 }
 
@@ -238,7 +242,7 @@ fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Why the New workspace modal can't create; Display gives the §10 error texts.
+/// Why the New workspace modal can't create; Display gives the error texts.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NewError {
     NoFolder,
@@ -739,26 +743,32 @@ impl Store {
     /// store is written leaves the old workspace lists in place, and `migrate` skips what the
     /// list files already have.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        write_atomic(&pins_path(path), &serde_json::to_string_pretty(&self.pins)?)?;
-        write_atomic(&notes_path(path), &serde_json::to_string_pretty(&self.notes)?)?;
-        write_atomic(&assets_path(path), &serde_json::to_string_pretty(&self.assets)?)?;
+        let write = |p: &Path, text: String| if self.keep_out.iter().any(|k| k == p) { Ok(()) } else { write_atomic(p, &text) };
+        write(&pins_path(path), serde_json::to_string_pretty(&self.pins)?)?;
+        write(&notes_path(path), serde_json::to_string_pretty(&self.notes)?)?;
+        write(&assets_path(path), serde_json::to_string_pretty(&self.assets)?)?;
+        if self.keep_out.iter().any(|k| k == path) {
+            return Err(std::io::Error::other(format!("{} left as it was: it couldn't be read or backed up", path.display())));
+        }
         write_atomic(path, &serde_json::to_string_pretty(self)?)
     }
 
     /// Loads the store, `pins.json`, `notes.json` and `assets.json`. A missing file: empty.
-    /// Unreadable, corrupt or from a newer throbac: the file is kept as `.bak`, that part starts
-    /// empty, and the returned warning says so. Never fails. Old workspace pins, bookmarks and
+    /// Unreadable, corrupt or from a newer throbac: the file is copied to a `.bak`, that part
+    /// starts empty, and the returned warning says so; if the copy fails, `save` never writes over
+    /// it (`keep_out`). Never fails. Old workspace pins, bookmarks and
     /// assets move to the app-wide lists (see `migrate`); the file they were in is first copied to
     /// `workspaces.json.pre-pins.bak` / `.pre-assets.bak`, once each.
     pub fn load(path: &Path) -> (Store, Option<String>) {
-        let (pins, pins_warning) = read_list(&pins_path(path));
-        let (notes, notes_warning) = read_list(&notes_path(path));
-        let (assets, assets_warning) = read_list(&assets_path(path));
+        let mut keep_out = Vec::new();
+        let (pins, pins_warning) = read_list(&pins_path(path), &mut keep_out);
+        let (notes, notes_warning) = read_list(&notes_path(path), &mut keep_out);
+        let (assets, assets_warning) = read_list(&assets_path(path), &mut keep_out);
         let lists_warning = [pins_warning, notes_warning, assets_warning].into_iter().flatten().collect::<Vec<_>>().join("; ");
         let lists_warning = (!lists_warning.is_empty()).then_some(lists_warning);
         let (mut store, warning) = match read(path) {
             Ok(None) => (Store::default(), None),
-            Err(why) => (Store::default(), Some(why)),
+            Err(why) => (Store::default(), Some(keep_bak(path, &why, &mut keep_out))),
             Ok(Some(text)) => {
                 let (mut pins, mut assets) = (pins.clone(), assets.clone());
                 let problem = match serde_json::from_str::<Value>(&text) {
@@ -780,7 +790,7 @@ impl Store {
                                 // A hand-edited file may have a stale counter; never hand out an id already in use.
                                 let max = s.workspaces.iter().flat_map(|w| std::iter::once(w.id).chain(w.tabs.iter().map(|t| t.id))).max();
                                 s.next_id = s.next_id.max(max.map_or(1, |m| m + 1));
-                                (s.pins, s.notes, s.assets) = (pins, notes, assets);
+                                (s.pins, s.notes, s.assets, s.keep_out) = (pins, notes, assets, keep_out);
                                 return (s, lists_warning);
                             }
                             Ok(s) => format!("written by a newer throbac (version {})", s.version),
@@ -789,10 +799,10 @@ impl Store {
                     }
                     Err(e) => format!("unreadable ({e})"),
                 };
-                (Store::default(), Some(keep_bak(path, &problem)))
+                (Store::default(), Some(keep_bak(path, &problem, &mut keep_out)))
             }
         };
-        (store.pins, store.notes, store.assets) = (pins, notes, assets);
+        (store.pins, store.notes, store.assets, store.keep_out) = (pins, notes, assets, keep_out);
         let warning = [warning, lists_warning].into_iter().flatten().collect::<Vec<_>>().join("; ");
         (store, (!warning.is_empty()).then_some(warning))
     }
@@ -813,15 +823,16 @@ fn assets_path(store: &Path) -> PathBuf {
     store.with_file_name("assets.json")
 }
 
-/// An app-wide list file: empty when missing; unreadable: kept as `.bak`, empty, and a warning.
-fn read_list(path: &Path) -> (Vec<Value>, Option<String>) {
+/// An app-wide list file: empty when missing; unreadable: backed up (`keep_bak`), empty, and a
+/// warning.
+fn read_list(path: &Path, keep_out: &mut Vec<PathBuf>) -> (Vec<Value>, Option<String>) {
     match read(path) {
         Ok(None) => (Vec::new(), None),
         Ok(Some(text)) => match serde_json::from_str::<Vec<Value>>(&text) {
             Ok(l) => (l, None),
-            Err(e) => (Vec::new(), Some(keep_bak(path, &format!("unreadable ({e})")))),
+            Err(e) => (Vec::new(), Some(keep_bak(path, &format!("unreadable ({e})"), keep_out))),
         },
-        Err(why) => (Vec::new(), Some(why)),
+        Err(why) => (Vec::new(), Some(keep_bak(path, &why, keep_out))),
     }
 }
 
@@ -851,11 +862,21 @@ fn read(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-/// Copies a file that can't be used to `.bak`; the warning saying so.
-fn keep_bak(path: &Path, problem: &str) -> String {
-    let bak = path.with_extension("json.bak");
-    let note = if fs::copy(path, &bak).is_ok() { format!("; kept as {}", bak.display()) } else { String::new() };
-    format!("{} {problem}, starting empty{note}", path.display())
+/// Copies a file that can't be used to `<name>.json.bak` (or `.json.<seconds>.bak` when that is
+/// taken, so an earlier backup survives); the warning saying so. When the copy fails, the file
+/// goes into `keep_out` and is never saved over.
+fn keep_bak(path: &Path, problem: &str, keep_out: &mut Vec<PathBuf>) -> String {
+    let mut bak = path.with_extension("json.bak");
+    if bak.exists() {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        bak = path.with_extension(format!("json.{secs}.bak"));
+    }
+    if fs::copy(path, &bak).is_ok() {
+        format!("{} {problem}, starting empty; kept as {}", path.display(), bak.display())
+    } else {
+        keep_out.push(path.to_path_buf());
+        format!("{} {problem}; it couldn't be backed up, so throbac won't save over it this run", path.display())
+    }
 }
 
 type Obj = serde_json::Map<String, Value>;
@@ -1248,6 +1269,24 @@ mod tests {
         let (s, warning) = Store::load(&path);
         assert_eq!(s, Store::default());
         assert!(warning.unwrap().contains("newer throbac"));
+        // The first backup is still there; the second went beside it.
+        assert_eq!(fs::read_to_string(path.with_extension("json.bak")).unwrap(), "{\"version\":1,\"workspa");
+        assert_eq!(fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".bak")).count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A file that can't be read or copied (here a folder where pins.json should be) is never
+    /// saved over; the rest still saves.
+    #[test]
+    fn unbacked_file_is_never_overwritten() {
+        let dir = tmp_dir("keep-out");
+        let path = dir.join("workspaces.json");
+        fs::create_dir_all(dir.join("pins.json")).unwrap();
+        let (s, warning) = Store::load(&path);
+        assert!(warning.unwrap().contains("won't save over it"));
+        assert_eq!(s.keep_out, [dir.join("pins.json")]);
+        s.save(&path).unwrap();
+        assert!(dir.join("pins.json").is_dir() && path.is_file());
         fs::remove_dir_all(dir).unwrap();
     }
 

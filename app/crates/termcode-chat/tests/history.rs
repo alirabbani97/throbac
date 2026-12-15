@@ -287,8 +287,7 @@ fn tail_window_edge_is_not_a_break() {
     assert_eq!((all.items.len(), all.parents.get("p0")), (6000, Some(&Parent::First)));
 }
 
-/// Parallel tool calls, each result hung off its own call (unverified against a real
-/// transcript: kept safe either way): every call keeps its result on the live branch, and an
+/// Parallel tool calls, each result hung off its own call: every call keeps its result on the live branch, and an
 /// abandoned branch still stays hidden.
 #[test]
 fn parallel_tool_results_stay() {

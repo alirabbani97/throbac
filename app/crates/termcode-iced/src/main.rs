@@ -65,7 +65,7 @@ use theme::{p, shape};
 /// UI font (the window's default); the terminal uses JetBrains Mono (`terminal::FONT`).
 const UI_FONT: Font = Font::with_name("Manrope");
 
-/// Workspace panel (prototype DESIGN.md section 10).
+/// Workspace panel.
 const STRIP_W: f32 = 24.0;
 const PANEL_W: f32 = 236.0;
 const PANEL_MIN: f32 = 180.0;
@@ -78,7 +78,7 @@ const HEADER_H: f32 = 28.0;
 /// The status line at the window's foot, its rule included.
 const STATUS_H: f32 = 26.0;
 const TAB_TITLE_CHARS: usize = 28;
-/// Tab layout at 12-px DejaVu Sans Mono: char advance, a tab's padding + close button, the "+" button.
+/// Tab layout at the 12-px monospace font: char advance, a tab's padding + close button, the "+" button.
 const TAB_CHAR_PX: f32 = 7.3;
 const TAB_CHROME_PX: f32 = 54.0 + TAB_ICON_PX;
 /// The icon before a tab's title and its gap.
@@ -104,7 +104,7 @@ const TAB_WHEEL_GAP: std::time::Duration = std::time::Duration::from_millis(150)
 /// can't run (`screen::Kind::Popup`): a new session of its own in the tab's folder, started with
 /// the command run. Closing the pop-up ends it; the chat is untouched.
 struct Popup {
-    /// Its notices' id (from `POPUP_IDS` down, one per pop-up, so a late exit of an old one is
+    /// Its notices' id (from `u64::MAX - 1` down, never below `POPUP_IDS`, one per pop-up, so a late exit of an old one is
     /// told apart), the tab it came from, and the command line it ran.
     id: u64,
     tab: u64,
@@ -178,7 +178,7 @@ enum Live {
     NeedsYou,
 }
 
-/// A badge, UI 10/700 on the fill (white in throbac, §5): "needs you", "2 waiting".
+/// A badge, UI 10/700 on the fill (white in throbac): "needs you", "2 waiting".
 fn badge<'a>(label: String) -> Element<'a, Message> {
     container(text(label).size(10).font(Font { weight: Weight::Bold, ..UI_FONT }).color(p().on_fill).wrapping(text::Wrapping::None))
         .padding([0, 4])
@@ -1008,9 +1008,9 @@ pub fn shortcut(key: &Key, latin: Option<char>, m: Modifiers) -> Option<Message>
         (true, 'm') => Some(Message::ToggleView),
         // Also in terminals (Ctrl+F is the program's there); plain Ctrl+F is the chat's.
         (true, 'f') => Some(Message::Find(find::Msg::Open(true))),
-        // Split the tab (a shell beside it), or close its split: as in the prototype.
+        // Split the tab (a shell beside it), or close its split.
         (false, '\\') => Some(Message::SplitToggle),
-        // The same for Go to line.
+        // Go to line, in terminals too.
         (true, 'g') => Some(Message::Goto(goto::Msg::Open(true))),
         (_, '=' | '+') => Some(Message::Zoom(1)),
         (false, '-') => Some(Message::Zoom(-1)),
@@ -1020,7 +1020,6 @@ pub fn shortcut(key: &Key, latin: Option<char>, m: Modifiers) -> Option<Message>
     }
 }
 
-/// Claude Code's config dir (for checking whether a session has a transcript to resume).
 /// Turns of history shown when a chat tab resumes.
 const HISTORY_TURNS: usize = 50;
 /// How long a chat's Claude gets to exit on stdin EOF before a view change kills it.
@@ -1076,6 +1075,7 @@ fn claude_global_config() -> PathBuf {
     }
 }
 
+/// Claude Code's config dir (for checking whether a session has a transcript to resume).
 fn claude_config() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
@@ -1086,7 +1086,7 @@ const ZOOM_TIP_SHOW: std::time::Duration = std::time::Duration::from_millis(900)
 const ZOOM_TIP_FADE: std::time::Duration = std::time::Duration::from_millis(1150);
 
 impl App {
-    /// The prototype's autoZoom from the monitor's physical width and the OS scaling. Applied
+    /// The default zoom from the monitor's physical width and the OS scaling. Applied
     /// unless the user picked a zoom.
     fn update_default_zoom(&mut self) {
         let Some(w) = self.monitor_w else { return };
@@ -1220,7 +1220,6 @@ impl App {
         self.plan_display = std::fs::read_to_string(&path).ok().as_deref().and_then(usage::plan_display);
     }
 
-    /// The tab's stored title (a Claude tab's session name, a shell's OSC title).
     /// The model Claude tab `t` runs: what its Claude says (Chat view, or a Native tab's status
     /// line), else the one stored for its next start; None for a shell or the default model
     /// before Claude has said which it is.
@@ -1233,6 +1232,7 @@ impl App {
         live.or_else(|| c.model.clone()).filter(|m| !m.is_empty() && m != "default")
     }
 
+    /// The tab's stored title (a Claude tab's session name, a shell's OSC title).
     fn title_of(&self, tab: u64) -> String {
         self.store.workspaces.iter().flat_map(|w| &w.tabs).find(|t| t.id == tab).map(|t| t.title.clone()).unwrap_or_default()
     }
@@ -1497,8 +1497,7 @@ impl App {
         }
     }
 
-    /// Saves the workspaces (shell tabs get their current cwd first). Errors are logged, not fatal.
-    /// A card appeared in tab `id` (§8): unless the user is looking at it, an alert toast, a
+    /// A card appeared in tab `id`: unless the user is looking at it, an alert toast, a
     /// desktop notification and the sound, repeating until they come back or time runs out.
     fn needs_you(&mut self, id: u64, what: String, event: tones::Event) -> Task<Message> {
         // Its workspace's sound button and profile may change the alerts (Always on in Tasking;
@@ -1914,6 +1913,7 @@ impl App {
         }
     }
 
+    /// Saves the workspaces (shell tabs get their current cwd first). Errors are logged, not fatal.
     fn save(&mut self) {
         self.store.mark_used();
         self.store.sidebar = self.sidebar.prefs().to_value();
@@ -2458,7 +2458,7 @@ impl App {
 
     /// Removes a tab (its process ends with it). When the shown workspace runs out of tabs, the next
     /// open workspace is shown; with none left, throbac quits (the empty workspace gets a fresh
-    /// shell next time).
+    /// Claude tab next time).
     fn close(&mut self, id: u64) -> Task<Message> {
         log::info!("tabs", "tab {id} closed");
         self.drop_runs(&|t| t == id);
@@ -2766,7 +2766,6 @@ fn boot() -> (App, Task<Message>) {
     (app, Task::batch([sweep, iced::system::theme().map(Message::SystemTheme), Task::stream(rx.map(|(id, n)| Message::Notice(id, n))), chat, warn, check, name_tabs(&unnamed_tabs)]))
 }
 
-/// `update`, then focus the chat input when a chat tab comes on screen.
 /// `gitinfo::info` for a folder, off the UI thread (it runs git and can take seconds).
 fn repo_task(cwd: PathBuf, menu: bool) -> Task<Message> {
     let (tx, rx) = iced::futures::channel::oneshot::channel();
@@ -2775,6 +2774,7 @@ fn repo_task(cwd: PathBuf, menu: bool) -> Task<Message> {
     Task::perform(rx, move |info| Message::Repo(cwd.clone(), info.ok().flatten().map(Box::new), menu))
 }
 
+/// `update`, then focus the chat input when a chat tab comes on screen.
 fn update_and_focus(app: &mut App, message: Message) -> Task<Message> {
     let before = app.shown;
     // A dialog, menu or panel closing, or Esc (which also leaves a sidebar field or the markdown
@@ -2859,7 +2859,6 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             let e = p.update(m);
             return panels_effect(app, e, false);
         }
-        // Handling any message makes iced rebuild the view and redraw.
         Message::OpenSettings(v) => {
             app.palette = None;
             app.settings = Some(settings::Settings::new(v, settings::Paths::default_paths()));
@@ -3443,7 +3442,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 }
                 return Task::none();
             }
-            // §4: while a card waits for an answer, the main input doesn't send.
+            // While a card waits for an answer, the main input doesn't send.
             if s.chat.conv.pending() {
                 return app.toasts.push("Answer Claude's question first", "The card above the input is waiting.", false);
             }
@@ -3648,7 +3647,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if let Err(e) = s.chat.set_mode(next) {
                 return app.toasts.push("Could not change the mode", e.to_string(), true);
             }
-            // The mode picked in a tab becomes the one new tabs start in (user, 2026-12-14).
+            // The mode picked in a tab becomes the one new tabs start in.
             if let Some(m) = termcode_chat::settings::StartMode::from_key(next)
                 && app.config.start_mode != m
             {
@@ -3781,7 +3780,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             let (writing, empty) = (s.writing(), s.input.text().trim().is_empty() && s.images.is_empty());
             let busy = matches!(s.chat.conv.status, Status::Working | Status::Waiting);
-            // The input has focus most of the time, so a menu, the Guide and §8's panel steps
+            // The input has focus most of the time, so a menu, the Guide and the panel's steps
             // come before interrupting; an Esc that did none of it is half of Esc Esc.
             let does = rewind::esc_does(writing, app.overlay.is_some() || app.profile_dialog.is_some() || app.guide || app.drag.is_some() || app.find.is_some(), app.md.as_ref().is_some_and(panels::MdPanel::asking), app.peek.is_some(), busy);
             let released = std::mem::replace(&mut app.esc_up, false);
@@ -3947,11 +3946,15 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             let no_card = s.card.is_none();
             // The tab's stored effort, once Claude can take it.
             if s.chat.ready() {
-                if let Some(e) = s.restore_effort.take() {
-                    let _ = s.chat.set_effort(&e);
+                if let Some(e) = s.restore_effort.take()
+                    && let Err(err) = s.chat.set_effort(&e)
+                {
+                    log::warn!("tabs", "tab {id}: could not restore effort {e}: {err}");
                 }
-                if let Some(m) = s.restore_mode.take() {
-                    let _ = s.chat.set_mode(&m);
+                if let Some(m) = s.restore_mode.take()
+                    && let Err(err) = s.chat.set_mode(&m)
+                {
+                    log::warn!("tabs", "tab {id}: could not restore mode {m}: {err}");
                 }
             }
             let handshake = s.chat.ready() && !std::mem::replace(&mut s.checked, true);
@@ -3962,7 +3965,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 log::warn!("claude", "tab {id}: Claude refused a change: {}", why.replace('\n', " / "));
                 app.later.push(app.toasts.push("Claude said no", why, true));
             }
-            // Its login is gone or refused (item 12): say so, and how to sign in again.
+            // Its login is gone or refused: say so, and how to sign in again.
             if signed_out {
                 log::warn!("claude", "tab {id}: Claude's login is gone or was refused");
                 let title = app.title(id);
@@ -4084,7 +4087,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.add_tab(claude, None);
             app.save();
         }
-        // §5: a busy tab (a Claude turn working or waiting, a shell running a command) asks first.
+        // A busy tab (a Claude turn working or waiting, a shell running a command) asks first.
         Message::CloseTab(id) if app.busy(id) => {
             app.overlay = None;
             app.confirm = Some(Confirm::CloseTab(id));
@@ -4325,8 +4328,6 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.restart_wait = true;
             app.toasts.set("restart", "Waiting for Claude to finish…", "throbac restarts when no tab is busy. × cancels.", false, None, None);
         }
-        // Installing and installed stay until the restart; a failed check keeps commits it
-        // found before (they are still there).
         Message::CheckUpdates => return app.check_updates(),
         Message::CheckAll => {
             log::info!("update", "checking throbac and Claude Code for updates (asked)");
@@ -4466,6 +4467,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::Cc(m) => return claude_update::update(app, m),
         Message::RecheckClaude => return app.recheck_claude(),
+        // Installing and installed stay until the restart; a failed check keeps commits it
+        // found before (they are still there).
         Message::UpdateChecked(r) => {
             app.upd_checking = false;
             app.upd_checked = Some(std::time::SystemTime::now());
@@ -4596,7 +4599,6 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 menu::Entry::item("Resume a Claude session…", "claude --resume", Some(Message::ResumeMenu)),
                 menu::Entry::item("New Claude tab in folder…", "", Some(Message::FolderTab(true))),
                 menu::Entry::item("New shell tab in folder…", "", Some(Message::FolderTab(false))),
-                menu::Entry::item("SSH remote (v2)", "", None),
             ];
             app.overlay = Some(menu::Menu::at_pointer(entries));
         }
@@ -4708,7 +4710,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.confirm = Some(c);
         }
         // Esc no widget took: closes a dialog, else answers the card (if any).
-        // §8 Esc order: a dialog, then the peek, then the markdown panel (which asks if it has edits).
+        // A dialog, then the peek, then the markdown panel (which asks if it has edits).
         // Nothing has focus while the rewind is open, so its Esc arrives here.
         Message::Escape if app.rewind.is_some() => return rewind_update(app, rewind::Msg::Esc),
         Message::Escape if app.wake.is_some() => return update(app, Message::WakeAnswer(false)),
@@ -5623,7 +5625,7 @@ fn centre_width(app: &App) -> f32 {
 }
 
 
-/// The tab row's right end (DESIGN.md §3, the title bar's items): Update while there is one,
+/// The tab row's right end: Update while there is one,
 /// Commands (the palette), View ▾, Settings, ?. With its width, for the tab titles' budget.
 fn row_end(app: &App) -> (Element<'_, Message>, f32) {
     // UI 12 is about 6.6 px a character; buttons pad 8 on each side.
@@ -5676,7 +5678,7 @@ fn row_end(app: &App) -> (Element<'_, Message>, f32) {
     (container(items).padding(iced::Padding { left: 6.0, right: 8.0, ..Default::default() }).height(Length::Fill).align_y(Alignment::Center).into(), w)
 }
 
-/// View ▾ (DESIGN.md: the prototype's View menu, with the actions the app has). ✔ marks what is on.
+/// View ▾, with the actions the app has. ✔ marks what is on.
 fn view_menu(app: &App) -> Vec<menu::Entry> {
     use menu::Entry;
     let on = |b: bool, keys: &str| if b { format!("✔ {keys}") } else { keys.to_owned() };
@@ -5750,7 +5752,7 @@ fn screen(app: &App) -> Element<'_, Message> {
     }
     let Some(tab) = app.tabs.iter().find(|t| Some(t.id) == app.shown) else {
         let stopped = app.row().iter().find(|t| Some(t.id) == app.shown).map(stop_bar);
-        // §10: the stop bar sits at the bottom of the pane.
+        // The stop bar sits at the bottom of the pane.
         let mut col = head.push(Space::new().height(Length::Fill));
         if let Some(bar) = stopped {
             col = col.push(bar);
@@ -5864,7 +5866,7 @@ fn steps_toggle(app: &mut App, turn: usize) {
 /// The main area with the right sidebar beside it.
 fn with_side<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Message> {
     let side = side_ctx(app, |ctx| app.sidebar.view(ctx, Message::Sidebar, steps_view(app)));
-    // §11: the peek lies over the main area, right-aligned, min(640, 64%) wide, below the header.
+    // The peek lies over the main area, right-aligned, min(640, 64%) wide, below the header.
     let main: Element<'a, Message> = match &app.peek {
         Some(p) => {
             let peek = iced::widget::responsive(move |size| {
@@ -5881,7 +5883,7 @@ fn with_side<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messag
     // after quads).
     let main = container(main).width(Length::FillPortion(54)).height(Length::Fill).clip(true);
     match app.md.as_ref().filter(|p| p.place == panels::Place::Docked) {
-        // §11: the markdown panel docks at 46% between the main area and the sidebar (wide, it's
+        // The markdown panel docks at 46% between the main area and the sidebar (wide, it's
         // a layer over the window; minimized, a chip in the status line).
         Some(p) => row![main, container(p.view(&panels_ctx(app), Message::Md)).width(Length::FillPortion(46)).height(Length::Fill), side].into(),
         None => row![main.width(Length::Fill), side].into(),
@@ -5926,7 +5928,6 @@ fn want_thumbs(app: &mut App) -> Task<Message> {
     })
 }
 
-/// Runs `f` on its own thread; its message (if any) comes back to update.
 /// Claude's `terminal_slash_commands` for chat tab `id`: its own init's, else another tab's
 /// (machine mode sends init only with the first prompt's answer), else the last ones seen.
 fn terminal_commands(app: &App, id: u64) -> Vec<String> {
@@ -6040,6 +6041,7 @@ fn zenity_save_args(title: &str, first: &Path, filter: (&str, &str)) -> Vec<std:
     vec!["--file-selection".into(), "--save".into(), "--confirm-overwrite".into(), format!("--title={title}").into(), name, format!("--file-filter={} | {}", filter.0, filter.1).into()]
 }
 
+/// Runs `f` on its own thread; its message (if any) comes back to update.
 fn off_thread(f: impl FnOnce() -> Option<Message> + Send + 'static) -> Task<Message> {
     let (tx, rx) = iced::futures::channel::oneshot::channel();
     std::thread::spawn(move || drop(tx.send(f())));
@@ -6110,8 +6112,6 @@ fn side_ctx<R>(app: &App, f: impl FnOnce(&sidebar::Ctx) -> R) -> R {
             _ => None,
         })).flatten()
     });
-    // No Chat-view tab: the hidden Claude's answer (App::probe_usage).
-    // The plan by the name Claude Code shows ("Ultra"), where it has stored one.
     // A Native tab's own status line carries the limits too (Claude Code's `rate_limits`): the
     // shown tab's, else the newest any Native tab has written.
     let shown_line = tab.filter(|_| session.is_none()).and_then(|t| match &t.kind {
@@ -6244,7 +6244,7 @@ fn side_effect(app: &mut App, e: sidebar::Effect) -> Task<Message> {
         Effect::DeleteNote(i) => delete_note(app, i),
         Effect::ReopenPin(i) => reopen_pin(app, i),
         // Url / Folder / Reveal: open::run (it spawns, returns at once). View / Peek: the
-        // panels when they exist; a toast until then.
+        // markdown panel or the peek.
         Effect::Open(a) => open_action(app, a),
         Effect::Annotate { path, image, name, tab } => update(app, Message::AnnotateOpen(path, image, name, tab)),
         // The chat's input at the caret (one undo step), or the terminal as a paste.
@@ -6428,7 +6428,7 @@ fn branch_menu(cwd: &std::path::Path, info: Option<&gitinfo::Info>) -> Vec<menu:
     entries
 }
 
-/// The status line (§3): the shown tab's segments from `termcode_chat::statusline`; the mode and
+/// The status line: the shown tab's segments from `termcode_chat::statusline`; the mode and
 /// model of a chat tab are clickable.
 fn status_line(app: &App) -> Element<'_, Message> {
     let mut segs = Vec::new();
@@ -6531,7 +6531,7 @@ fn status_line(app: &App) -> Element<'_, Message> {
     column![rule, container(line).height(STATUS_H - 1.0).width(Length::Fill).clip(true).style(|_| fill(p().panel))].into()
 }
 
-/// The tab header (§3): 36 high, title, meta (folder · repo · ⎇ branch), then the Chat | Native
+/// The tab header: 36 high, title, meta (folder · repo · ⎇ branch), then the Chat | Native
 /// toggle; Claude tabs only.
 fn tab_header<'a>(app: &'a App, t: &'a workspace::Tab) -> Element<'a, Message> {
     let view = match &t.kind {
@@ -6665,7 +6665,7 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
         return row![strip, vline(), main].into();
     }
     let small = |label: &'static str, size: f32, m: Message| button(text(label).size(size)).padding([0, 6]).on_press(m).style(|_, s| flat(p().panel, s));
-    // Its two tabs (user, 2026-12-10): Workspaces, and Files (the current workspace's folder).
+    // Its two tabs: Workspaces, and Files (the current workspace's folder).
     let tab = |label: &'static str, on: bool, files: bool| {
         let weight = if on { Weight::Bold } else { Weight::Semibold };
         button(text(label).size(12.5).font(Font { weight, ..UI_FONT }))
@@ -7248,7 +7248,6 @@ fn open_group(app: &mut App, chosen: Vec<sessions::Chosen>) -> Task<Message> {
     Task::batch([app.toasts.push(format!("Created workspace {name}"), "Each session resumes in its own folder.", false), note])
 }
 
-/// Focus back in the chat input when the shown tab is a chat (after the palette closes).
 /// After the pop-up: a card waiting in the shown chat (with an empty input) takes the keys, as
 /// when it arrived; otherwise the input.
 fn refocus_chat(app: &App) -> Task<Message> {
@@ -7258,6 +7257,7 @@ fn refocus_chat(app: &App) -> Task<Message> {
     if card { iced::widget::operation::focus(card::FOCUS_ID) } else { refocus_input(app) }
 }
 
+/// Focus back in the chat input when the shown tab is a chat (after the palette closes).
 fn refocus_input(app: &App) -> Task<Message> {
     let chat = app.shown.is_some_and(|id| app.tabs.iter().any(|t| t.id == id && matches!(t.body, Body::Chat(_))));
     if chat { iced::widget::operation::focus(chat::INPUT_ID) } else { Task::none() }
@@ -7423,7 +7423,6 @@ fn palette_view<'a>(app: &App, q: &'a str, cur: usize) -> Element<'a, Message> {
     iced::widget::opaque(iced::widget::stack![scrim, placed])
 }
 
-/// Confirms in the small modal: Esc, ×, Cancel or the scrim cancel; Enter or the danger button confirm.
 /// After a sleep: the tabs whose usage limit reset while the PC slept. They continue by
 /// themselves when the countdown ends.
 fn wake_dialog<'a>(app: &'a App, w: &Wake) -> Element<'a, Message> {
@@ -7511,6 +7510,7 @@ fn quit_dialog(app: &App) -> Element<'_, Message> {
     modal::sized_on(560.0, "Quit throbac?".to_owned(), body.into(), buttons, Message::Cancel)
 }
 
+/// Confirms in the small modal: Esc, ×, Cancel or the scrim cancel; Enter or the danger button confirm.
 fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
     let (title, body, action) = match c {
         Confirm::ClaudeRestart => {
@@ -7772,8 +7772,6 @@ fn sound_menu(app: &App, w: &workspace::Workspace) -> Vec<menu::Entry> {
     entries
 }
 
-/// A workspace's profile as a small outlined tag (the panel, after its name; the header). `quiet`:
-/// dimmer, for Standard in the header.
 /// A profile's icon: a checklist (Standard), a dumbbell (Heavy), a book (Research), a bolt
 /// (Tasking).
 pub(crate) fn profile_icon(profile: workspace::Profile) -> icons::Icon {
@@ -7797,6 +7795,8 @@ pub(crate) fn profile_colour(profile: workspace::Profile) -> Color {
     theme::ws_shade(theme::current(), name).unwrap_or(p().text)
 }
 
+/// A workspace's profile as a small outlined tag (the panel, after its name; the header). `quiet`:
+/// dimmer, for Standard in the header.
 fn profile_tag<'a>(profile: workspace::Profile, quiet: bool) -> container::Container<'a, Message> {
     let label = text(profile.title()).size(10).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(if quiet { p().dim } else { p().text }).wrapping(text::Wrapping::None);
     let label = row![icons::icon(profile_icon(profile), 11.0, profile_colour(profile)), label].spacing(5).align_y(Alignment::Center);
@@ -7990,7 +7990,7 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
     let (pad_l, pad_r) = (12.0 + (2.0 - edge_w) - shape().inset, 12.0 - shape().inset);
     let padded = |e: Element<'a, Message>| container(e).padding(iced::Padding { left: pad_l, right: pad_r, ..Default::default() });
     let mut body = column![padded(row![head, plus, dots].spacing(4).align_y(Alignment::Start).into())].spacing(2);
-    // Three clear parts (user, 2026-12-10): the head, the tab list, the footer, with room between.
+    // Three clear parts: the head, the tab list, the footer, with room between.
     if open && !w.tabs.is_empty() {
         body = body.push(Space::new().height(4));
     }
@@ -8003,7 +8003,7 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
             // The tab's icon (`>` a shell, ✳ / ◐ Claude idle / working, ↻ waiting for a limit).
             let (glyph, tint) = tab_icon(app, t);
             let dot = container(text(glyph).size(12).font(Font { weight: Weight::Bold, ..FONT }).color(tint).wrapping(text::Wrapping::None)).width(10).center_x(10);
-            // §10: rows are muted and turn white on hover; the shown tab is bold on a band across
+            // Rows are muted and turn white on hover; the shown tab is bold on a band across
             // the whole card (throbac: black, as the shown tab in the tab strip; the Claude
             // themes: a wash of the accent). A shell not renamed is its folder; anything else is
             // its name, then the folder dim.
@@ -8315,7 +8315,7 @@ fn chat_tab(t: &workspace::Tab) -> bool {
 }
 
 /// A session tab: alternating shades; the active one black with a white top line and grey sides.
-/// `state`: what the tab is doing, its icon (`tab_icon`), and a Claude tab's model.
+/// `live`, `icon`, `model`: what the tab is doing, its icon (`tab_icon`), and a Claude tab's model.
 fn tab_button<'a>(i: usize, tab: &'a workspace::Tab, name: String, (active, hovered, landing): (bool, bool, Option<bool>), max_chars: usize, (live, icon, model): (Live, (&'static str, Color), Option<String>), fixed: Option<f32>) -> Element<'a, Message> {
     let (tab_id, full) = (tab.id, tab.cwd.display().to_string());
     let bg = if active { p().bg } else if i.is_multiple_of(2) { p().tab_odd } else { p().tab_even };
@@ -8323,7 +8323,7 @@ fn tab_button<'a>(i: usize, tab: &'a workspace::Tab, name: String, (active, hove
     // Keep the start: a name, a first prompt and "parent/folder" all read from the left.
     let title = ellipsize(&name, max_chars);
     let weight = if active { Weight::Bold } else { Weight::Medium };
-    // §3: the × only on the active and the hovered tab; the others keep its space.
+    // The × only on the active and the hovered tab; the others keep its space.
     let shows = active || hovered;
     let close = button(text("×").size(13))
         .padding([0, 4])
@@ -8338,7 +8338,7 @@ fn tab_button<'a>(i: usize, tab: &'a workspace::Tab, name: String, (active, hove
             },
             ..flat(bg, status)
         });
-    // §3 status after the name: "needs you" as a chip (working shows in the icon, ◐).
+    // Status after the name: "needs you" as a chip (working shows in the icon, ◐).
     let status: Element<'_, Message> = match live {
         Live::NeedsYou if chat_tab(tab) => container(badge("needs you".into())).width(TAB_STATUS_PX).into(),
         Live::NeedsYou => badge("needs you".into()),
@@ -8351,7 +8351,7 @@ fn tab_button<'a>(i: usize, tab: &'a workspace::Tab, name: String, (active, hove
     let title = row![dot, icon, Space::new().width(5), text(title).size(12).font(Font { weight, ..FONT }).wrapping(text::Wrapping::None)].align_y(Alignment::Center);
     // A fixed-width tab: the title takes the room (clipped), so the status and × stay at its end.
     let title: Element<'_, Message> = if fixed.is_some() { container(title).width(Length::Fill).clip(true).into() } else { title.into() };
-    // The model a Claude tab runs, short and in its colour (the prototype's chip), outside the
+    // The model a Claude tab runs, short and in its colour, outside the
     // title's clip so a narrow tab keeps it.
     let chip = model.map(|m| {
         let colour = theme::chat(theme::Slot::Fg, statusline::model_color(&m));
@@ -8715,7 +8715,15 @@ fn main() {
         }
         // A restart for the next attempt, not a crash (crash.rs).
         crash::clean_exit();
-        let mut cmd = std::process::Command::new(std::env::current_exe().expect("own path"));
+        // Also runs from the panic hook: never panic here.
+        let exe = match std::env::current_exe() {
+            Ok(exe) => exe,
+            Err(e) => {
+                log::error!("app", "could not restart for the next GPU attempt: {e}");
+                std::process::exit(1);
+            }
+        };
+        let mut cmd = std::process::Command::new(exe);
         cmd.args(std::env::args_os().skip(1)).env(ATTEMPT_VAR, (n + 1).to_string());
         for (k, _) in &attempt {
             cmd.env_remove(k);
@@ -8908,7 +8916,7 @@ fn pin_origin(app: &App, id: u64) -> Option<termcode_chat::sidebar::Origin> {
 }
 
 /// The hover bar's Copy and Pin (toggles: pins the message, or unpins it) on item `item` of the
-/// shown chat. Bookmark, until the hover bar drops it, is Pin.
+/// shown chat. Bookmark is an alias for Pin.
 fn message_act(app: &mut App, item: usize, act: chat::MsgAct) -> Task<Message> {
     use termcode_chat::sidebar::{self, Pin, Target};
     use termcode_core::conversation::Item;
@@ -8933,7 +8941,8 @@ fn message_act(app: &mut App, item: usize, act: chat::MsgAct) -> Task<Message> {
 }
 
 /// Carries out an open action (a link click, a sidebar asset): URLs, folders and files go to the
-/// desktop through open::run; the editor starts detached; View / Peek wait for their panels.
+/// desktop through open::run; a windowed editor starts detached, a terminal one in a new shell
+/// tab; View / Peek open the markdown panel or the peek.
 fn open_action(app: &mut App, a: termcode_chat::open::Action) -> Task<Message> {
     use termcode_chat::open::{self, Action};
     match a {
@@ -8941,8 +8950,22 @@ fn open_action(app: &mut App, a: termcode_chat::open::Action) -> Task<Message> {
         a @ (Action::View(_) | Action::Peek(..)) => open_panel(app, a),
         Action::Editor(p, line) => match open::editor_launch(app.config.editor, &p, line) {
             Err(why) => app.toasts.push("No editor to open it in", why, false),
-            // shortcut: terminal editors (nvim) need a new shell tab running them; a toast until then.
-            Ok(l) if l.editor.terminal() => app.toasts.push("Terminal editors open in a tab soon", p.display().to_string(), false),
+            // A terminal editor (nvim) runs in a new shell tab in the file's folder.
+            Ok(l) if l.editor.terminal() => {
+                let Some(id) = app.store.current.and_then(|ws| app.store.add_tab(ws, false, &l.cwd).map(|id| (ws, id))).map(|(ws, id)| {
+                    app.start_all(ws);
+                    app.show();
+                    id
+                }) else {
+                    return app.toasts.push("Open a workspace first", "Neovim opens in a new shell tab of the current workspace.", false);
+                };
+                app.save();
+                let line = std::iter::once("nvim".to_owned()).chain(l.args.iter().map(|a| terminal::shell_quote(a))).collect::<Vec<_>>().join(" ");
+                if let Some(t) = app.tabs.iter().find(|t| t.id == id).and_then(Tab::term) {
+                    t.input(format!("{line}\r").as_bytes());
+                }
+                Task::none()
+            }
             Ok(l) => match open::spawn(&l) {
                 Ok(()) => Task::none(),
                 Err(e) => app.toasts.push("Could not start the editor", e.to_string(), true),
@@ -9373,7 +9396,7 @@ mod tests {
             .collect()
     }
 
-    /// The redesigned workspace menu (2026-12-03): no name title; swatches and the two arrows
+    /// The workspace menu: no name title; swatches and the two arrows
     /// first; auto-continue a switch; Rename… just above Close workspace; Delete last.
     #[test]
     fn workspace_menu_order() {
@@ -9494,16 +9517,16 @@ mod tests {
         assert_eq!(short_path(Path::new("/home/user"), home), "~");
         assert_eq!(short_path(Path::new("/home/user/code"), home), "~/code");
         assert_eq!(short_path(Path::new("/home/user/code/throbac"), home), "~/code/throbac");
-        assert_eq!(short_path(Path::new("/media/user/work/Projects/throbac"), home), "…/Projects/throbac");
+        assert_eq!(short_path(Path::new("/srv/work/Projects/throbac"), home), "…/Projects/throbac");
         assert_eq!(short_path(Path::new("/etc"), home), "/etc");
         assert_eq!(short_path(Path::new("/"), home), "/");
-        assert_eq!(strip_user_host("user@host: /media/user/work"), "/media/user/work");
+        assert_eq!(strip_user_host("user@host: /home/user/code"), "/home/user/code");
         assert_eq!(strip_user_host("Fix the decoder: part 2"), "Fix the decoder: part 2");
         assert_eq!(strip_user_host("vim"), "vim");
         let mut store = termcode_core::workspace::Store::default();
-        let ws = store.create(Path::new("/media/user/work/Projects/throbac"), None);
+        let ws = store.create(Path::new("/srv/work/Projects/throbac"), None);
         // A new workspace starts with a Claude tab; a shell tab is named by its folder.
-        let shell = store.add_tab(ws, false, Path::new("/media/user/work/Projects/throbac")).unwrap();
+        let shell = store.add_tab(ws, false, Path::new("/srv/work/Projects/throbac")).unwrap();
         let named = |store: &termcode_core::workspace::Store| tab_name(store.get(ws).unwrap().tabs.iter().find(|t| t.id == shell).unwrap(), home);
         assert_eq!(named(&store), "Projects/throbac", "parent and folder, read from the start");
         assert_eq!((ellipsize("Fix the decoder panic", 9), ellipsize("short", 9), ellipsize("Projects/throbac", 12)), ("Fix the…".to_owned(), "short".to_owned(), "Projects/th…".to_owned()));

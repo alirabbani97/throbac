@@ -1,6 +1,6 @@
-//! Side quests (formerly "By the way"): a side question asked on a throwaway fork of a tab's conversation (DESIGN §8,
-//! `/btw <q>`). Runs `claude -p --resume <id> --fork-session --no-session-persistence` with the
-//! question as the prompt, so the tab's own session is untouched, and folds its stream-json
+//! Side quests (`/btw <q>`): a side question asked on a throwaway fork of a tab's conversation.
+//! Runs `claude -p --resume <id> --fork-session --no-session-persistence` with the question as
+//! the prompt, so the tab's own session is untouched, and folds its stream-json
 //! output through core's Reader and Conversation as the answer grows.
 //!
 //! Verified with Claude Code 2.1.325: these flags are accepted together, and the stream holds only

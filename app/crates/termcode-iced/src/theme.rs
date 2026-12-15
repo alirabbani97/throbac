@@ -1,5 +1,5 @@
 //! Colour themes: every colour the window draws is a named role here, and `p()` is the palette
-//! of the theme in use. "throbac" is the original black-and-white look (prototype DESIGN.md §1)
+//! of the theme in use. "throbac" is the original black-and-white look
 //! and must keep exactly its values; "Claude Light" and "Claude Dark" follow the Claude desktop
 //! app (ivory / warm near-black, terracotta accent).
 //!

@@ -1,4 +1,4 @@
-//! Rewind in the Chat view (PROJECT.md): Esc Esc with an empty input, `/rewind` or the
+//! Rewind in the Chat view: Esc Esc with an empty input, `/rewind` or the
 //! palette's "Rewind…" lists your messages in the tab, newest first; pick one, then restore the
 //! conversation (Claude restarts at the message before it), the code (`rewind_files`), or both.
 //!

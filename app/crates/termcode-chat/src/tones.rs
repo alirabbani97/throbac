@@ -1,4 +1,4 @@
-//! "Claude needs you" sounds (DESIGN §8; prototype `TONES`, `playTone`, `startAlert`): the four
+//! "Claude needs you" sounds: the four
 //! tones as WAV bytes, a non-blocking player, and the repeat rule as pure logic.
 //!
 //! Tests never play audio (the user would hear it): they check the bytes and the schedule only.
@@ -12,7 +12,7 @@ const RATE: u32 = 44_100;
 const PEAK: f32 = 0.22;
 const FLOOR: f32 = 0.0001;
 const ATTACK: f32 = 0.012;
-/// Each oscillator runs this long past its decay (the prototype's `o.stop(… + .05)`).
+/// Each oscillator runs this long past its decay.
 const TAIL: f32 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,7 +171,7 @@ pub fn file_in(dir: &Path, tone: Tone) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// The first of pw-play, paplay, aplay on PATH. None on Windows: sounds are off there for now.
+/// The first of pw-play, paplay, aplay on PATH. None on Windows, where `play_file` uses PlaySound instead.
 pub fn player() -> Option<(PathBuf, &'static [&'static str])> {
     if cfg!(windows) {
         return None;
@@ -234,7 +234,7 @@ pub fn play_file(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The notification settings (the prototype's `S.notify` sound part).
+/// The notification settings: the sound part.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// `None`: the custom file.
@@ -253,7 +253,7 @@ pub struct Settings {
     pub desktop: bool,
 }
 
-/// What a "needs you" alert is for (the prototype's `events`: perm, question, plan).
+/// What a "needs you" alert is for: a permission, a question, a plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Permission,
@@ -308,7 +308,7 @@ pub fn should_alert(tab_is_current: bool, window_focused: bool) -> bool {
 }
 
 /// Whether a "needs you" event alerts at all: its switch is on and you aren't looking at the tab
-/// (the prototype's `needYou`). The desktop notification also needs `desktop`.
+/// The desktop notification also needs `desktop`.
 pub fn needs_you(s: &Settings, e: Event, tab_is_current: bool, window_focused: bool) -> bool {
     s.events.contains(&e) && should_alert(tab_is_current, window_focused)
 }

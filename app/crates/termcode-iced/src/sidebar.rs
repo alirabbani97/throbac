@@ -1,6 +1,6 @@
-//! The right sidebar (prototype DESIGN.md §3 "Right sidebar", §8, §10): By the way, Pins, Notes,
-//! Assets and Steps, with the Usage block at the bottom. Pins are app-wide, shown for this tab,
-//! this workspace or all; By the way and Assets belong to the current workspace; Steps shows the
+//! The right sidebar: Side quest, Pins, Notes, Assets, MCP and Steps, with the Usage block at
+//! the bottom. Pins are app-wide, shown for this tab, this workspace or all; side quests and
+//! assets belong to the current workspace; Steps shows the
 //! turn picked in the current chat tab (its body comes from the app, which owns the chat).
 //!
 //! Self-contained: its own `Msg`, read-only inputs in `Ctx`, and `Effect`s the app carries out
@@ -36,14 +36,14 @@ mod assets;
 pub use assets::{AssetInfo, AssetMsg, AssetTab, View};
 pub(crate) use assets::day_time;
 
-// Prototype tokens (DESIGN.md §1).
+// Design tokens.
 
-/// Widths (§3): default 304, 180–560; the drag handle is 5 wide.
+/// Widths: default 304, 180–560; the drag handle is 5 wide.
 pub const WIDTH: f32 = 304.0;
 pub const MIN_WIDTH: f32 = 180.0;
 pub const MAX_WIDTH: f32 = 560.0;
 pub const HANDLE_W: f32 = 5.0;
-/// By the way body: Mono 12 / 1.6 (§2), on the chat's cell grid.
+/// By the way body: Mono 12 / 1.6, on the chat's cell grid.
 const BTW_SIZE: f32 = 12.0;
 const BTW_ROW: f32 = 19.0;
 /// The By the way box's widget id, for focusing it (`/btw`, Ctrl+Shift+B).
@@ -95,7 +95,7 @@ impl Panel {
     }
 }
 
-/// The sidebar made personal (user, 2026-12-10): the tabs in the user's order, each shown or
+/// The sidebar's layout: the tabs in the user's order, each shown or
 /// hidden, and whether the Usage section shows under them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TabLayout {
@@ -435,7 +435,7 @@ pub enum Effect {
     /// Flip the shown workspace's auto-continue switch (as its header and menu do).
     AutoContinueHere,
     /// Go to pin `i` of `Ctx::pins`: switch to its tab and, for a message, scroll to it and flash
-    /// it (§7, 1.6 s). When it can't, the app says why with `Sidebar::pin_note`.
+    /// it (1.6 s). When it can't, the app says why with `Sidebar::pin_note`.
     OpenPin(usize),
     /// The note's button: reopen the pin's workspace, or open its conversation in a new tab.
     ReopenPin(usize),
@@ -1149,7 +1149,7 @@ fn image_file(p: &Path) -> bool {
         out
     }
 
-    /// "+" (a new note, left of the search: user, 2026-12-10), search and the switch, then the
+    /// "+" (a new note, left of the search), search and the switch, then the
     /// notes: title, tab · time. Click opens one in the markdown panel; hover: × (asks first).
     fn notes_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
         let new = button(container(label("+").size(16).font(Font { weight: Weight::Semibold, ..UI_FONT })).center(Length::Fill))
@@ -1376,7 +1376,7 @@ pub(crate) fn ellipsize_end(s: &str, max: usize) -> String {
 }
 
 /// The first two visual lines at `cols` chars per line, the second ending "…" if more follows
-/// (the prototype's 2-line clamp).
+/// (clamped to 2 lines).
 fn clamp2(s: &str, cols: usize) -> String {
     let cols = cols.max(8);
     let mut lines: Vec<String> = Vec::new();
@@ -1628,7 +1628,7 @@ fn bare(bg: Color) -> button::Style {
     button::Style { background: Some(Background::Color(bg)), text_color: p().text, border: Border::default(), shadow: Default::default(), snap: true }
 }
 
-/// Muted text, white on hover (the prototype's .ib buttons).
+/// Muted text, white on hover.
 fn flat(bg: Color, status: button::Status) -> button::Style {
     button::Style {
         background: Some(Background::Color(bg)),

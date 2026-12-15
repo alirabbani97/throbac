@@ -1,4 +1,4 @@
-//! The viewer (markdown rendered, other text as it is; DESIGN.md §11's markdown panel) and the
+//! The viewer (markdown rendered, other text as it is) and the
 //! `file:line` peek, what `open::Action::View` and `open::Action::Peek` hand back.
 //!
 //! Both draw their body with the chat's own `ChatView` over a Block (`chat::Source::Block`), so
@@ -305,7 +305,7 @@ impl MdPanel {
         self.pane.invalidate();
     }
 
-    /// The panel (header and body). Size it in the app: DESIGN.md §11, 46% of the main area.
+    /// The panel (header and body). The app sizes it: 46% of the main area.
     /// What the header calls it: a note's title, else the file's short path.
     pub fn name(&self) -> String {
         match &self.note {
@@ -555,7 +555,7 @@ impl Peek {
         }
     }
 
-    /// The peek. Place it over the main area (DESIGN.md §11): right-aligned, min(640, 64%) wide,
+    /// The peek. Place it over the main area: right-aligned, min(640, 64%) wide,
     /// from below the tab header to the bottom.
     pub fn view<'a>(&'a self, ctx: &Ctx, wrap: fn(PeekMsg) -> Message) -> Element<'a, Message> {
         let found = open::editor_launch(ctx.editor, &self.path, self.line).ok().map(|l| l.editor);
@@ -688,7 +688,7 @@ fn hrule<'a, M: 'a>() -> Element<'a, M> {
     container(Space::new()).width(Length::Fill).height(1).style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() }).into()
 }
 
-/// The split CTA's parts: white fill, black 700 (hover #d9d9d9).
+/// The split CTA's parts: the theme's strong fill, bold text, lighter on hover.
 fn cta<'a, M: Clone + 'a>(s: &'a str, on: M) -> Element<'a, M> {
     cta_owned(s.to_owned(), on)
 }
@@ -747,7 +747,7 @@ fn menu_row<'a, M: Clone + 'a>(s: String, on: Option<M>) -> Element<'a, M> {
     container(row).padding([0.0, inset]).into()
 }
 
-/// The last two parts of a path, `…/docs/FORMAT.md` (DESIGN.md §11).
+/// The last two parts of a path, `…/docs/FORMAT.md`.
 fn short_path(p: &Path) -> String {
     let parts: Vec<_> = p.iter().map(|c| c.to_string_lossy()).collect();
     if parts.len() <= 3 {

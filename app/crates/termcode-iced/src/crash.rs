@@ -1,6 +1,5 @@
-//! "throbac closed unexpectedly" (agreed with the user 2026-12-02): a friend's PC froze with
-//! throbac using ~85 GB and was hard-restarted four times in a day, and since throbac reopens
-//! the same Claude tabs on every start, each restart may have walked back into the same blow-up.
+//! "throbac closed unexpectedly": a runaway tab can use up the PC's memory, and since throbac
+//! reopens the same tabs on every start, a restart could walk straight back into it.
 //!
 //! throbac leaves a `running` marker (pid, start, version, process name) in its config folder
 //! while it runs and removes it on every clean exit (window closed, Quit, the update restart, the
@@ -536,7 +535,7 @@ mod tests {
             own: 31 << 30,
             ram: 32 << 30,
             free: 1 << 30,
-            tabs: vec![memguard::BeatTab { workspace: "cozy-cat".into(), tab: "shell".into(), kind: "shell".into(), mem: 20 << 30, procs: vec![(1234, "bash".into()), (5678, "python".into())] }],
+            tabs: vec![memguard::BeatTab { workspace: "my-app".into(), tab: "shell".into(), kind: "shell".into(), mem: 20 << 30, procs: vec![(1234, "bash".into()), (5678, "python".into())] }],
         }
     }
 
@@ -546,7 +545,7 @@ mod tests {
         let u = Unclean { marker: Some(marker(1, 100)), beat: Some(beat(1, 100, 960)), rebooted: true, seen: 960, beat_seen: true, panic: None };
         assert_eq!(
             lines(&u, &[], &when),
-            ["throbac closed unexpectedly at T960, and the PC restarted.", "Last reading: the throbac app was using 31.0 GB; the biggest tab was cozy-cat · shell at 20.0 GB."]
+            ["throbac closed unexpectedly at T960, and the PC restarted.", "Last reading: the throbac app was using 31.0 GB; the biggest tab was my-app · shell at 20.0 GB."]
         );
         let u = Unclean { beat: None, rebooted: false, seen: 100, beat_seen: false, panic: Some("panicked at x".into()), ..u };
         let left = [(1234, "claude".to_owned()), (5678, "python".to_owned())];

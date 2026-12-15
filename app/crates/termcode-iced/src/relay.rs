@@ -207,7 +207,7 @@ pub fn take_hooks() -> Vec<Hook> {
 
 /// The ccstatusline version throbac was set up with (its layout's format), for `npx`.
 pub const CCSTATUSLINE_VERSION: &str = "2.2.34";
-/// throbac's default layout: ccstatusline's settings as the user arranged them.
+/// throbac's default ccstatusline layout.
 const DEFAULT_LAYOUT: &str = include_str!("../../../../launcher/ccstatusline.json");
 
 /// throbac's own ccstatusline layout (`<config>/throbac/ccstatusline.json`), written from the
@@ -225,7 +225,8 @@ pub fn layout_file() -> Option<PathBuf> {
 /// Puts throbac's default layout back; the replaced one is kept as `ccstatusline.json.bak`.
 pub fn reset_layout() -> std::io::Result<PathBuf> {
     let path = layout_file().ok_or_else(|| std::io::Error::other("no config folder"))?;
-    let _ = std::fs::copy(&path, path.with_extension("json.bak"));
+    // No backup, no reset: the user's layout is never lost.
+    std::fs::copy(&path, path.with_extension("json.bak"))?;
     std::fs::write(&path, DEFAULT_LAYOUT)?;
     Ok(path)
 }

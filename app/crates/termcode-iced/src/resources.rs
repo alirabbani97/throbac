@@ -1,7 +1,7 @@
-//! The resource viewer (agreed 2026-11-28; the table redesigned 2026-12-02): what each
+//! The resource viewer: what each
 //! workspace's tabs use, summed over each tab's process tree (its shell or Claude and everything
 //! it started), plus throbac itself (its window, terminal hosts and helpers). The app's own row
-//! is set apart (asked 2026-12-04: a workspace can be called "throbac" too): its own heading,
+//! is set apart (a workspace can be called "throbac" too): its own heading,
 //! "throbac app" with the app's icon and an edge, a tooltip saying what it counts. A line under each
 //! workspace in the panel (`meters`), and the Resources pop-up: one table with one set of columns
 //! (Name · PID · CPU · RAM · GPU · VRAM · Trend) where throbac, each workspace, its tabs and
@@ -614,7 +614,7 @@ pub struct Node {
     /// "asleep", "not running": a tab (or a workspace) with nothing running.
     pub idle: Option<&'static str>,
     pub fig: Fig,
-    /// Where it belongs, shown in Flat and the pinned strip: "throbac app", "cozy-cat · MASTER".
+    /// Where it belongs, shown in Flat and the pinned strip: "throbac app", "my-app · main".
     pub owner: String,
     /// The memory guard has warned about it.
     pub warned: bool,
@@ -622,7 +622,7 @@ pub struct Node {
 }
 
 impl Node {
-    /// "MASTER #2".
+    /// "main #2".
     fn label(&self) -> String {
         match self.num {
             Some(k) => format!("{} #{k}", self.name),
@@ -1652,8 +1652,8 @@ mod tests {
 
     const MB: u64 = 1 << 20;
 
-    /// throbac (me, 40 MB, with a host 30 of 10 MB); workspace 1 "alpha": tab 100 "MASTER"
-    /// (root 10: 100 MB, child 11: 500 MB), tab 200 "MASTER" (root 20: 300 MB), tab 300 "shell"
+    /// throbac (me, 40 MB, with a host 30 of 10 MB); workspace 1 "alpha": tab 100 "main"
+    /// (root 10: 100 MB, child 11: 500 MB), tab 200 "main" (root 20: 300 MB), tab 300 "shell"
     /// asleep; workspace 2 "beta": tab 400 "shell" (root 40: 2 GB), tab 500 "notes" not running.
     fn fixture() -> (Usage, Vec<WsIn>) {
         let me = std::process::id();
@@ -1670,7 +1670,7 @@ mod tests {
         let u = Usage::new(s, &[(1, 100, 10), (1, 200, 20), (2, 400, 40)]);
         let tab = |id, name: &str, claude, state| TabIn { id, name: name.into(), claude, state, act: None, warned: false };
         let ws = vec![
-            WsIn { id: 1, name: "alpha".into(), tabs: vec![tab(100, "MASTER", true, TabState::Running), tab(200, "MASTER", true, TabState::Running), tab(300, "shell", false, TabState::Asleep)] },
+            WsIn { id: 1, name: "alpha".into(), tabs: vec![tab(100, "main", true, TabState::Running), tab(200, "main", true, TabState::Running), tab(300, "shell", false, TabState::Asleep)] },
             WsIn { id: 2, name: "beta".into(), tabs: vec![tab(400, "shell", false, TabState::Running), tab(500, "notes", true, TabState::NotRunning)] },
         ];
         (u, ws)
@@ -1759,7 +1759,7 @@ mod tests {
         assert_eq!(ids(&lay.body), [Proc(40), Proc(11), Proc(20), Proc(10), Proc(me), Proc(30)]);
         assert!(lay.body.iter().all(|l| l.depth == 0 && l.fold.is_none() && l.owner));
         let owners: Vec<&str> = lay.body.iter().map(|l| l.node.owner.as_str()).collect();
-        assert_eq!(owners, ["beta · shell", "alpha · MASTER #1", "alpha · MASTER #2", "alpha · MASTER #1", "throbac app", "throbac app"]);
+        assert_eq!(owners, ["beta · shell", "alpha · main #1", "alpha · main #2", "alpha · main #1", "throbac app", "throbac app"]);
         // Folds don't apply in Flat.
         let lay = layout(&t, &prefs, &t.groups());
         assert_eq!(lay.body.len(), 6);
@@ -1817,12 +1817,12 @@ mod tests {
 
     #[test]
     fn same_names_numbered() {
-        assert_eq!(numbers(&["MASTER", "shell", "MASTER", "MASTER"]), [Some(1), None, Some(2), Some(3)]);
+        assert_eq!(numbers(&["main", "shell", "main", "main"]), [Some(1), None, Some(2), Some(3)]);
         assert_eq!(numbers(&["a", "b"]), [None, None]);
         let (u, ws) = fixture();
         let t = Tree::new(&u, &ws, false);
         let tab = |id| t.find(RowId::Tab(id)).unwrap();
-        assert_eq!((tab(100).label(), tab(200).label(), tab(300).label()), ("MASTER #1".to_owned(), "MASTER #2".to_owned(), "shell".to_owned()));
+        assert_eq!((tab(100).label(), tab(200).label(), tab(300).label()), ("main #1".to_owned(), "main #2".to_owned(), "shell".to_owned()));
         assert_eq!(tab(400).label(), "shell", "numbered within its own workspace");
         assert_eq!(tab(100).what, What::Tab { claude: true, act: None });
     }

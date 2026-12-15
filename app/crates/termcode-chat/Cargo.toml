@@ -1,6 +1,6 @@
 [package]
 name = "termcode-chat"
-description = "throbac chat layout: lays the conversation out on a fixed cell grid (DESIGN.md section 9). No UI imports."
+description = "throbac chat layout: lays the conversation out on a fixed cell grid. No UI imports."
 edition.workspace = true
 license.workspace = true
 version.workspace = true

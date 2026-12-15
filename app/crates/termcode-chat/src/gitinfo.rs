@@ -45,7 +45,7 @@ impl Head {
 pub struct Commit {
     pub sha: String,
     pub subject: String,
-    /// "now", "5m", "2h", "1d", "3w", "4mo", "2y" (the prototype's GitHub panel).
+    /// "now", "5m", "2h", "1d", "3w", "4mo", "2y".
     pub age: String,
 }
 

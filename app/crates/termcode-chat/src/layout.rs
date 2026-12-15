@@ -1,4 +1,4 @@
-//! One conversation item → a `Block` of rows (section 9), in Claude Code's own format: ⏺ bullets,
+//! One conversation item → a `Block` of rows, in Claude Code's own format: ⏺ bullets,
 //! markdown, `⏺ Name(arg)` tool calls with their `⎿` result, Edit/Write diffs, the collapsed
 //! "✻ Thought" line and the one-line notes left by resolved requests.
 use serde_json::Value;
@@ -110,9 +110,6 @@ pub fn layout(item: &Item, opts: &Opts) -> Block {
             row.extend(deco("⏺ Conversation compacted", Style::fg(style::DIM)));
             b.deco_row(row);
         }
-        // Item variants this crate doesn't know yet draw nothing, so core can add one first.
-        #[allow(unreachable_patterns)]
-        _ => return Block::default(),
     }
     b.rule(BULLET - 2, style::LINE_CLAUDE);
     b.block
@@ -340,7 +337,7 @@ fn lines_with(b: &mut Builder, text: &str, expanded: bool, f: impl Fn(&str) -> V
     foldable
 }
 
-/// One output line in the prototype's colours (`outHtml`).
+/// One output line in its colours.
 fn out_spans(line: &str) -> Vec<Span> {
     let low = line.to_lowercase();
     let words: Vec<&str> = low.split(|c: char| !c.is_alphanumeric()).collect();
@@ -416,7 +413,7 @@ fn display_name(name: &str) -> &str {
     }
 }
 /// `Name(arg)` as spans: the name bold white, the arg a link where it is a path or URL; Bash
-/// commands sit on the "shown" background like the prototype's command echo. One line (the
+/// commands sit on the "shown" background like a command echo. One line (the
 /// arg's line breaks as spaces); with `whole`, a command keeps its own lines.
 fn call(b: &mut Builder, t: &Tool, cwd: &str, whole: bool) -> Vec<Vec<Span>> {
     let mut s = spans(
@@ -578,7 +575,7 @@ fn outcome(b: &mut Builder, t: &Tool, opts: &Opts) -> bool {
 }
 
 /// "Updated <path> with N additions and M removals" / "Wrote N lines to <path>": the path bold
-/// white (a link), the counts green and red; a zero count is left out, as in the prototype.
+/// white (a link), the counts green and red; a zero count is left out.
 fn summary(b: &mut Builder, write: bool, path: &str, cwd: &str, add: usize, del: usize) {
     let dim = Style::fg(style::DIM);
     let plural =
@@ -831,7 +828,7 @@ fn request(
         }
         ("AskUserQuestion", _) => (false, "Skipped:", "Claude decides".into()),
         ("ExitPlanMode", RequestState::Allowed) => (true, "Plan approved", String::new()),
-        // The user's feedback is the deny message (prototype: Kept planning: “…”).
+        // The user's feedback is the deny message (Kept planning: “…”).
         ("ExitPlanMode", _) => match reply.and_then(Value::as_str).map(str::trim) {
             Some(fb) if !fb.is_empty() => (false, "Kept planning:", format!("“{fb}”")),
             _ => (false, "Kept planning", String::new()),

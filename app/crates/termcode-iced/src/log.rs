@@ -1,4 +1,4 @@
-//! throbac's own log (agreed with the user 2026-12-04: the whole app): one line per event,
+//! throbac's own log, for the whole app: one line per event,
 //! `2026-12-04 14:02:11.348 INFO  tabs: started tab 7 (Claude, chat view), pid 41250`, in
 //! `throbac.log` in throbac's data folder (`~/.local/share/throbac`, `%APPDATA%\throbac`).
 //! Past 5 MB it moves to `throbac.log.1` (one older file kept). Settings → About opens it or

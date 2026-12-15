@@ -1,4 +1,4 @@
-//! Chat view (prototype DESIGN.md §4, §9): a Claude tab in machine mode, its conversation laid out
+//! Chat view: a Claude tab in machine mode, its conversation laid out
 //! by termcode-chat on a cell grid and drawn here. Only visible rows are drawn; the transcript
 //! sticks to the bottom while it streams unless the user scrolled up.
 
@@ -28,15 +28,16 @@ use crate::{Message, UI_FONT, card, shortcut};
 const FONT_SIZE: f32 = 13.0;
 /// The input box's mono size.
 const INPUT_SIZE: f32 = 13.5;
-/// Chat rows are taller than terminal rows (§9).
+/// Chat rows are taller than terminal rows.
 const ROW_HEIGHT: f32 = 21.0;
 const MIN_COLS: usize = 48;
 const MAX_COLS: usize = 108;
 const WHEEL_ROWS: f32 = 3.0;
-/// Space above the first row and below the last (§9).
+/// Space above the first row and below the last.
 const PAD: f32 = 24.0;
+/// Clicks closer than this make a double or triple click.
 const MULTI_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
-/// The jump control (§5): white fill, black 12/700, right 18, bottom 10.
+/// The jump control: a filled button, 12/700, right 18, bottom 10.
 const JUMP_LABEL: &str = "↓ Latest";
 const JUMP_SIZE: Size = Size::new(80.0, 24.0);
 /// JetBrains Mono's advance at 13 px, until the first layout measures it.
@@ -863,7 +864,7 @@ fn recall_step(at: Option<usize>, back: bool, n: usize) -> Option<Option<usize>>
     }
 }
 
-/// The input dock (§3): the box, then the footer with the mode tag, model, effort and hints.
+/// The input dock: the box, then the footer with the mode tag, model, effort and hints.
 /// A tab the usage limit stopped (auto-continue): its line, whether auto-continue applies to it,
 /// and whether the user said not to for this reset.
 pub struct LimitStrip {
@@ -1015,7 +1016,7 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
     let strip = container(strip).padding(Padding { bottom: if tasks.is_empty() { 0.0 } else { 8.0 }, ..Padding::ZERO });
     let limited = limit.is_some();
     let limit = container(limit.map(|l| limit_view(id, l))).padding(Padding { bottom: if limited { 8.0 } else { 0.0 }, ..Padding::ZERO });
-    // The working line (the prototype's orange "Pondering…"): while Claude is on a turn and no
+    // The working line (an orange "Pondering…"): while Claude is on a turn and no
     // card waits, with how long the turn has run. Always in the tree (see the card slot).
     let working = (matches!(conv.status, termcode_core::conversation::Status::Working) && s.card.is_none()).then(|| {
         let secs = s.turn_start.and_then(|t| t.elapsed().ok()).map_or(0, |d| d.as_secs());
@@ -1241,7 +1242,7 @@ fn model_label(id: &str) -> String {
     }
 }
 
-/// The `/` / `@` menu (§5 Slash menu): Mono 12 rows, the name column 16ch, the current row white.
+/// The `/` / `@` menu: Mono 12 rows, the name column 16ch, the current row white.
 fn menu_view(id: u64, m: &InputMenu) -> iced::Element<'_, Message> {
     use iced::widget::{button, container, row, scrollable, text};
     let rows = iced::widget::column(m.rows.iter().enumerate().map(|(i, r)| {
@@ -1286,7 +1287,7 @@ fn menu_view(id: u64, m: &InputMenu) -> iced::Element<'_, Message> {
         .into()
 }
 
-/// The model picker (§5): a row per model (name in its colour, ✔ on the one running), the
+/// The model picker: a row per model (name in its colour, ✔ on the one running), the
 /// effort as a segmented control, then Apply.
 fn picker_view<'a>(id: u64, s: &'a Session, p: &'a Picker) -> iced::Element<'a, Message> {
     use iced::widget::{Space, button, column, container, row, text};
@@ -1431,7 +1432,7 @@ pub struct Pane {
     pub top: Cell<Option<f32>>,
     pub sel: RefCell<Selection>,
     /// Where to scroll on the next layout: for a chat, an item (a bookmark or pin: two rows
-    /// from the top, then it flashes, §7); for a Block, a row index, centred.
+    /// from the top, then it flashes); for a Block, a row index, centred.
     pub jump: Cell<Option<usize>>,
     flash: Cell<Option<(usize, Instant)>>,
     /// A line to bring into view on the next layout (find's current match), in the middle when
@@ -1473,7 +1474,7 @@ impl Pane {
         self.block.borrow_mut().cols = 0;
     }
 
-    /// A Block source's selection as text (§9 copy rules); "" when nothing is selected.
+    /// A Block source's selection as text (copy rules); "" when nothing is selected.
     pub fn copy(&self) -> String {
         self.sel.borrow().text(&*self.block.borrow())
     }
@@ -2133,7 +2134,7 @@ where
                     rquad(renderer, Rectangle::new(Point::new(top.x, top.y - YOU_GROW), size), crate::theme::chat(Slot::Bg, style::YOU_BG), s.surface);
                 }
             }
-            // The jumped-to item: #333 behind its rows and a 1px white outline (§7).
+            // The jumped-to item: the theme's flash colour behind its rows, and an outline.
             if let Some((item, _)) = self.pane.flash.get().filter(|(_, since)| since.elapsed() < FLASH) {
                 let lines: Vec<usize> = (first..last).filter(|&l| doc.item_at(l) == Some(item)).collect();
                 if let (Some(&a), Some(&b)) = (lines.first(), lines.last()) {

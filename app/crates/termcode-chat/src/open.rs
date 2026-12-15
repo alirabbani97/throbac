@@ -1,4 +1,4 @@
-//! What clicking a link in the chat does (DESIGN §8 "Clickable paths"), safety first: a URL opens
+//! What clicking a link in the chat does, safety first: a URL opens
 //! only if it is http(s); a folder opens in the file manager; a file is only *revealed* in the
 //! file manager, never executed or opened with its default app; text files (`.md` rendered, the
 //! rest as they are) go to the viewer and `file:line` to a peek. Paths resolve against the tab's
@@ -493,10 +493,7 @@ mod tests {
             p("src/lib.rs:12:5"),
             Action::Peek(root.join("src/lib.rs"), 12)
         );
-        let md = root.join("../../../prototype/DESIGN.md");
-        if md.exists() {
-            assert_eq!(p("../../../prototype/DESIGN.md"), Action::View(md));
-        }
+        assert_eq!(p("../../../README.md"), Action::View(root.join("../../../README.md")));
         assert!(matches!(p("src/nope.rs"), Action::Refused(_)));
         assert!(matches!(p("src/nope.rs:3"), Action::Refused(_)));
         // Absolute paths ignore cwd; ~ is HOME.

@@ -1,10 +1,10 @@
-//! Command aliases (prototype: `~/.config/throbac/aliases.toml`): `/sonnet xhigh` expands to
-//! the lines throbac sends to Claude, in order. The file is the prototype's small TOML subset:
+//! Command aliases (`~/.config/throbac/aliases.toml`): `/sonnet xhigh` expands to
+//! the lines throbac sends to Claude, in order. The file is a small TOML subset:
 //! `[alias.name]` tables with `run = ["…", …]` on one line and an optional `description = "…"`;
 //! `#` comments. Anything else is reported by line, never fatal.
 use std::path::{Path, PathBuf};
 
-/// The file throbac writes when there is none yet (the prototype's DEFAULT_ALIASES).
+/// The file throbac writes when there is none yet.
 pub const DEFAULT: &str = r#"# ~/.config/throbac/aliases.toml
 # Each alias expands to one or more lines that throbac sends to Claude, in order.
 # $1, $2 … are the words typed after the alias. ${1:-high} means "word 1, or high".

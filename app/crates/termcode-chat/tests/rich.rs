@@ -1,5 +1,5 @@
-//! A hand-made session that exercises every chat block (tests/fixtures/rich.jsonl, written by a
-//! generator for live QA with fake_claude.sh), replayed through Reader + Conversation into a Doc,
+//! A hand-made session that exercises every chat block (tests/fixtures/rich.jsonl, also
+//! replayed by core's fake_claude.sh for trying the app by hand), replayed through Reader + Conversation into a Doc,
 //! answering its permission requests the way a user would.
 use serde_json::{Value, json};
 use termcode_chat::Doc;

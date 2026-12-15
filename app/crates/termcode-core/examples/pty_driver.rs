@@ -1,4 +1,4 @@
-//! Phase 0 probe: drive a program in a hidden termcode-core terminal (no window) and read its
+//! Drive a program in a hidden termcode-core terminal (no window) and read its
 //! screen back as text. Used to test hand-over between Claude's machine mode and screen mode,
 //! and voice read-back from a hidden native Claude.
 //!

@@ -1,4 +1,4 @@
-//! Colours from prototype DESIGN.md section 1.
+//! The chat's colours: white and greys for text, a few meaning colours.
 use crate::Rgb;
 
 const fn hex(v: u32) -> Rgb {

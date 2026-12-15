@@ -1,4 +1,4 @@
-//! "Claude needs you" and "Claude finished" (prototype DESIGN.md §8): the sound through
+//! "Claude needs you" and "Claude finished": the sound through
 //! `termcode_chat::tones` and a desktop notification (notify-send on Linux, a toast on Windows),
 //! both fire-and-forget. With TERMCODE_MUTE=1 (every test launch) neither reaches the speakers or
 //! the desktop: each becomes a line in the log (title only), so the schedule can still be checked.
@@ -30,7 +30,7 @@ pub fn sound(s: &tones::Settings, file: Option<&std::path::Path>) {
     }
 }
 
-/// A desktop notification. Mute doesn't stop it (§8); TERMCODE_MUTE does.
+/// A desktop notification. Mute doesn't stop it; TERMCODE_MUTE does.
 pub fn notify(title: &str, body: &str) {
     if muted() {
         // Not its words: a title can name a tab, and a tab's name can come from its conversation.

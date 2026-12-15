@@ -7,11 +7,11 @@ version.workspace = true
 
 [dependencies]
 termcode-core.workspace = true
-# Chat view layout (the GUI dev's crate).
+# Chat view layout.
 termcode-chat = { path = "../termcode-chat" }
 # Card inputs/answers (card.rs); already in the tree via termcode-core.
 serde_json = "1"
-# No tiny-skia software fallback or theme detection: match the gpui spike (GPU only).
+# No tiny-skia software fallback or theme detection: GPU rendering only.
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "x11", "wayland", "thread-pool", "crisp", "advanced", "image-without-codecs", "canvas"] }
 # Pasted/dropped images: decode, downscale, re-encode; thumbnails. Only these three codecs.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

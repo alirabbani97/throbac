@@ -1,10 +1,9 @@
-//! The Settings modal (prototype `openSettings`, `openStatusCfg`, `openAliases`; DESIGN.md §5
-//! Modal and Settings row): the theme (as thumbnails), zoom, updates for throbac and Claude Code,
+//! The Settings modal: the theme (as thumbnails), zoom, updates for throbac and Claude Code,
 //! the image store and the "Claude needs you" sounds, the status line, the aliases file, and
 //! About with throbac's log.
 //!
 //! Self-contained like the sidebar: its own `Msg`, read-only inputs in `Ctx`, and `Effect`s the
-//! app carries out. Every change applies at once, as in the prototype, and the page writes the
+//! app carries out. Every change applies at once, and the page writes the
 //! file it edits itself (config.toml, statusline.toml, aliases.toml); the effect tells the app
 //! the new values. A write that fails shows in the modal, and the values still apply for this run.
 
@@ -15,7 +14,7 @@ use iced::widget::{Space, button, checkbox, column, container, mouse_area, opaqu
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding};
 use termcode_chat::aliases::{self, Alias};
 use termcode_chat::open::{self, Editor};
-use termcode_chat::settings::{self as config, Appearance, Clock, EVERY, GUARD_FREE, GUARD_SPIKE_GB, GUARD_SPIKE_SECS, GUARD_TAB, GUARD_TERMCODE, NativeLine, SLEEP_AFTER, STOP_AFTER, StartMode, VoiceStart};
+use termcode_chat::settings::{self as config, Appearance, Clock, EVERY, GUARD_FREE, GUARD_SPIKE_GB, GUARD_SPIKE_SECS, GUARD_TAB, GUARD_THROBAC, NativeLine, SLEEP_AFTER, STOP_AFTER, StartMode, VoiceStart};
 use termcode_chat::statusline::{self, Widget};
 use termcode_chat::tones::{Event, Tone};
 
@@ -23,7 +22,7 @@ use crate::UI_FONT;
 use crate::terminal::FONT;
 use crate::theme::{p, shape};
 
-// Prototype tokens (DESIGN.md §1).
+// Design tokens.
 
 /// The alias "Try" field's widget id.
 pub const TRY_ID: &str = "settings-alias-try";
@@ -255,7 +254,7 @@ pub enum Msg {
     CleanNo,
     /// Memory guard: on, its limits (percent of RAM; a spike's GB and seconds), the reports.
     GuardOn(bool),
-    GuardTermcode(Pct),
+    GuardThrobac(Pct),
     GuardTab(Pct),
     GuardFree(Pct),
     GuardSpike(Gb),
@@ -451,7 +450,7 @@ impl Settings {
             Msg::CleanNo => return Effect::CleanCancel,
             Msg::ClaudeAutoRestart(on) => c.claude_auto_restart = on,
             Msg::GuardOn(on) => c.memory_guard.on = on,
-            Msg::GuardTermcode(v) => c.memory_guard.throbac = v.0,
+            Msg::GuardThrobac(v) => c.memory_guard.throbac = v.0,
             Msg::GuardTab(v) => c.memory_guard.tab = v.0,
             Msg::GuardFree(v) => c.memory_guard.free = v.0,
             Msg::GuardSpike(v) => c.memory_guard.spike_gb = v.0,
@@ -480,7 +479,7 @@ impl Settings {
             Msg::Event(e, on) => {
                 c.sounds.events.retain(|x| *x != e);
                 if on {
-                    // Keep the prototype's order in the file.
+                    // Keep the default order in the file.
                     c.sounds.events.push(e);
                     c.sounds.events.sort_by_key(|x| Event::ALL.iter().position(|y| y == x));
                 }
@@ -1054,7 +1053,7 @@ fn memory_guard<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
             "After an unexpected close, safe mode applies them to every tab for 5 minutes, without asking".into(),
         ],
         column![
-            pair("throbac over", select(pct(&GUARD_TERMCODE), Some(Pct(g.throbac)), Msg::GuardTermcode)),
+            pair("throbac over", select(pct(&GUARD_THROBAC), Some(Pct(g.throbac)), Msg::GuardThrobac)),
             pair("a tab over", select(pct(&GUARD_TAB), Some(Pct(g.tab)), Msg::GuardTab)),
             pair("free memory under", select(pct(&GUARD_FREE), Some(Pct(g.free)), Msg::GuardFree)),
             pair("a spike: growth over", select(GUARD_SPIKE_GB.map(Gb).to_vec(), Some(Gb(g.spike_gb)), Msg::GuardSpike)),
@@ -1217,7 +1216,7 @@ fn status_view<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     row![container(left).width(Length::FillPortion(13)), container(right).width(Length::FillPortion(10))].spacing(20).into()
 }
 
-/// A Claude tab's status line with sample values (the prototype's preview always shows the
+/// A Claude tab's status line with sample values (the preview always shows the
 /// Claude layout).
 fn sample() -> statusline::State {
     statusline::State {
@@ -1329,7 +1328,7 @@ fn nav_item<'a>(v: View, on: bool) -> Element<'a, Msg> {
         .into()
 }
 
-/// A setting as one block (user, 2026-12-10: you couldn't tell which control was whose): its
+/// A setting as one block, so each control sits under the words it belongs to: its
 /// title, its short bullets, `extra`, then its controls right under them; a rule below.
 fn setting_row<'a>(title: &'a str, bullets: Vec<String>, controls: Element<'a, Msg>, extra: Option<Element<'a, Msg>>) -> Element<'a, Msg> {
     let mut block = column![text(title).size(14).font(bold()).color(p().strong)].spacing(3);
@@ -1400,7 +1399,7 @@ fn danger_button<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
     .into()
 }
 
-/// The split CTA's parts: white fill, black 700 (hover #d9d9d9).
+/// The split CTA's parts: the theme's strong fill, bold text, lighter on hover.
 fn cta<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
     button(text(s).size(12.5).font(bold()).color(p().on_fill)).padding([6, 12]).on_press(on).style(|_, st| button::Style {
         background: Some(Background::Color(if st == button::Status::Hovered { p().fill_hover } else { p().fill })),
@@ -1492,7 +1491,7 @@ fn write(p: &Path, s: &str) -> std::io::Result<()> {
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(p, s)
+    termcode_chat::doc::atomic_write(p, s.as_bytes())
 }
 
 #[cfg(test)]

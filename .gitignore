@@ -1,7 +1,7 @@
 # Rust build output (app/.gitignore covers app/target too)
 target/
 
-# Playwright MCP scratch from prototype checks
+# Playwright MCP scratch
 .playwright-mcp/
 
 # Claude Code local settings

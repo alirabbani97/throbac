@@ -57,7 +57,7 @@ cat >"$d/DEBIAN/control" <<CTL
 Package: throbac
 Version: $version
 Architecture: amd64
-Maintainer: Muhammad Ali
+Maintainer: Muhammad Ali <72162308+alirabbani97@users.noreply.github.com>
 Depends: libc6 (>= 2.35), curl
 Recommends: pkexec | policykit-1
 Section: devel
@@ -71,6 +71,6 @@ CTL
 dpkg-deb --root-owner-group --build "$d" dist/throbac-linux-amd64.deb >/dev/null
 dpkg-deb -I dist/throbac-linux-amd64.deb | grep -E 'Package|Version'
 
-# Only this build, named by its version: the private repo's history stays private.
+# Only this build, named by its version.
 jq -nc --arg c "$commit" --arg v "$version" \
     '{commit: $c, version: $v, commits: [{hash: $c, subject: "throbac \($v)", app: true}]}' >dist/latest-linux.json

@@ -1023,7 +1023,7 @@ mod win {
         collected: bool,
     }
 
-    // The handles are only used from the sampler's thread at a time.
+    // SAFETY: the handles are only used from one thread at a time (the sampler's).
     unsafe impl Send for Gpu {}
 
     impl Drop for Gpu {
@@ -1309,7 +1309,7 @@ mod tests {
         let m = meminfo("MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    4000000 kB\nSwapTotal:  2000000 kB\nSwapFree: 1000000 kB\n").unwrap();
         assert_eq!((m.free, m.limit, m.avail), (5_000_000 * 1024, 18_000_000 * 1024, 4_000_000 * 1024));
         assert!(!m.low() && m.recovered());
-        // The PC on 2026-11-29: 54.6 GB limit, 0.4 GB left.
+        // A 36 GB machine near its commit limit: 54.6 GB limit, 0.4 GB left.
         let out = Memory { free: 4 * gb / 10, limit: 546 * gb / 10, ram: 36 * gb, avail: gb };
         assert!(out.low() && !out.recovered() && out.too_low_to_start());
         let tight = Memory { free: 3 * gb, limit: 546 * gb / 10, ram: 36 * gb, avail: gb };
@@ -1398,8 +1398,8 @@ mod tests {
     #[test]
     fn nvidia_smi_lines() {
         let mib = 1u64 << 20;
-        // This PC's line (a Quadro K2200, seen 2026-12-03 without the name), with a name added
-        // last as throbac's query asks.
+        // A real nvidia-smi line (a Quadro K2200, which printed no name), with a name added last
+        // as throbac's query asks.
         assert_eq!(nvidia("0, 790, 4096, 40, Quadro K2200\n"), [GpuStat { key: "nvidia 0".into(), name: "Quadro K2200".into(), busy: Some(0.0), used: Some(790 * mib), total: Some(4096 * mib), temp: Some(40.0) }]);
         assert_eq!(nvidia("0, 790, 4096, 40").first().map(|g| g.name.as_str()), Some(""), "no name");
         let two = nvidia("12, 1024, 8192, 65, NVIDIA GeForce RTX 3070\n[N/A], 300, 6144, [Not Supported], Quadro P2000, rev b\n");

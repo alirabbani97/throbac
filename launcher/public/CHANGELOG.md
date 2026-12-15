@@ -5,6 +5,24 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.11.1 (2026-12-15)
+
+### Fixed
+- **Neovim opens in a shell tab**
+  - With Neovim as the editor, "Open in …" starts a new shell tab in the file's folder running
+    it, as Settings says. Before, it only showed a notice.
+- **Safer saving**
+  - A workspaces, pins, notes or assets file that can't be read is backed up before throbac
+    starts fresh. If the backup fails, throbac never saves over it.
+  - A second problem keeps the first backup.
+  - Settings, the status line and aliases save whole or not at all, so a crash mid-save can't
+    cut them off.
+  - Resetting the status-line layout stops if its backup can't be made.
+- **Tidier menus and names**
+  - The `/` menu tags throbac's own commands THROBAC (it still said TERMCODE).
+  - The "+" menu no longer lists SSH remote, which isn't built.
+  - config.toml writes `guard_throbac` (the old `guard_termcode` is still read).
+
 ## 2.11.0 (2026-12-15)
 
 ### New

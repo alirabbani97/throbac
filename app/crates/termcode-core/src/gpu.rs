@@ -110,7 +110,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn picks_display_gpu() {
-        // This dev box: NVIDIA without modesetting (no outputs), Intel iGPU unused, simple-framebuffer.
+        // A desktop: NVIDIA without modesetting (no outputs), Intel iGPU unused, simple-framebuffer.
         let desk = fake_drm("desk", &[
             ("card0", Some("simple-framebuffer"), &[("Unknown-1", "connected")]),
             ("card1", Some("nvidia"), &[]),
@@ -123,7 +123,7 @@ mod tests {
             ("card1", Some("i915"), &[("eDP-1", "connected")]),
         ]);
         assert_eq!(display_icd(&laptop), Some("intel*"));
-        // The same laptop (a Dell G3) with a monitor on the NVIDIA's HDMI: both have a connected
+        // The same laptop with a monitor on the NVIDIA's HDMI: both have a connected
         // output; X renders on the boot GPU, the Intel.
         let docked = fake_drm("docked", &[
             ("card1", Some("nvidia"), &[("HDMI-A-1", "connected")]),

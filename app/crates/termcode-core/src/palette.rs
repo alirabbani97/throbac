@@ -35,7 +35,7 @@ struct Set {
     cursor: Rgb,
 }
 
-// Black theme (prototype DESIGN.md §1): red, green and blue/lavender from its meaning colours,
+// Black theme: red, green and blue/lavender from its meaning colours,
 // dim grey for bright black; the rest picked to match, all high contrast on #000.
 const ANSI: [Rgb; 16] = [
     rgb(0x1c1c1c), rgb(0xff6b80), rgb(0x4eba65), rgb(0xffc107),

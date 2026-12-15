@@ -1,5 +1,5 @@
-//! Picking from a list as you type: a small fuzzy matcher, the input's `/` menu (prototype
-//! `slashItems`) and the command palette's filter (`drawPal`). The `@` file menu is in `files`.
+//! Picking from a list as you type: a small fuzzy matcher, the input's `/` menu and the
+//! command palette's filter. The `@` file menu is in `files`.
 use serde_json::Value;
 
 use crate::aliases::{Alias, expand};
@@ -115,7 +115,7 @@ pub struct Command {
 
 /// Claude's commands from the `initialize` control response (`response.commands`, each with
 /// name, description and `builtin`); names in `skills` are tagged "skill", other non-built-ins
-/// "command". Unverified for plugin commands: only built-ins were seen so far.
+/// "command".
 pub fn claude_commands(response: &Value, skills: &[String]) -> Vec<Command> {
     response["commands"]
         .as_array()
@@ -139,7 +139,7 @@ pub fn claude_commands(response: &Value, skills: &[String]) -> Vec<Command> {
         .collect()
 }
 
-/// throbac's own commands, `/btw` first (prototype TC). `/remote-control` (`/rc`), `/rewind`
+/// throbac's own commands, `/btw` first. `/remote-control` (`/rc`), `/rewind`
 /// and `/resume` are Claude Code's, but only its screen runs them: throbac moves the tab to the
 /// Native view with Remote Control on, and has its own rewind list and session picker.
 pub const TC_COMMANDS: [(&str, &str); 7] = [
@@ -158,7 +158,7 @@ pub struct Row {
     /// Without the slash.
     pub name: String,
     pub description: String,
-    /// "TERMCODE", "ALIAS", Claude's tag ("skill" …) or empty for a built-in.
+    /// "THROBAC", "ALIAS", Claude's tag ("skill" …) or empty for a built-in.
     pub tag: String,
     /// Matched char indices in `name`.
     pub pos: Vec<usize>,
@@ -177,7 +177,7 @@ pub fn slash(claude: &[Command], aliases: &[Alias], tc: &[(&str, &str)], query: 
     let mut all: Vec<Row> = tc
         .iter()
         .take(1)
-        .map(|(n, d)| row(n, d.to_string(), "TERMCODE"))
+        .map(|(n, d)| row(n, d.to_string(), "THROBAC"))
         .collect();
     all.extend(aliases.iter().map(|a| {
         let d = a
@@ -189,7 +189,7 @@ pub fn slash(claude: &[Command], aliases: &[Alias], tc: &[(&str, &str)], query: 
     all.extend(
         tc.iter()
             .skip(1)
-            .map(|(n, d)| row(n, d.to_string(), "TERMCODE")),
+            .map(|(n, d)| row(n, d.to_string(), "THROBAC")),
     );
     // A Claude command throbac runs itself (/rewind, /resume) is listed once, as throbac's.
     all.extend(claude.iter().filter(|c| !tc.iter().any(|(n, _)| *n == c.name)).map(|c| {
@@ -328,13 +328,13 @@ mod tests {
                 all[12].tag.as_str(),
                 all[13].tag.as_str()
             ),
-            ("TERMCODE", "", "skill")
+            ("THROBAC", "", "skill")
         );
         // throbac runs /rewind and /resume: in the menu, once each, even when Claude lists one.
         assert_eq!(slash(&claude, &aliases, &TC_COMMANDS, "rew")[0].name, "rewind");
         let listed = [Command { name: "resume".into(), description: "Resume a conversation".into(), tag: None }];
         let resume: Vec<Row> = slash(&listed, &aliases, &TC_COMMANDS, "resume").into_iter().filter(|r| r.name == "resume").collect();
-        assert_eq!((resume.len(), resume[0].tag.as_str()), (1, "TERMCODE"));
+        assert_eq!((resume.len(), resume[0].tag.as_str()), (1, "THROBAC"));
         let tc: Vec<String> = slash(&claude, &aliases, &TC_COMMANDS, "tc n")
             .into_iter()
             .map(|r| r.name)

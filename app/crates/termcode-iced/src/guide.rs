@@ -1,5 +1,5 @@
-//! The Guide (the tab row's "?", or "?" when no field has focus): the keys and gestures that
-//! exist today. One table: when a shortcut changes, change it here.
+//! The Guide (the tab row's "?", or "?" when no field has focus): throbac's keys and gestures.
+//! One table: when a shortcut changes, change it here.
 
 use iced::font::Weight;
 use iced::widget::{Space, column, container, row, scrollable, text};
@@ -72,7 +72,7 @@ const GUIDE: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
-/// The Guide modal (DESIGN.md §5, md size: max 88% of the window high), its list scrolling.
+/// The Guide modal (max 88% of the window high), its list scrolling.
 pub fn view(window_height: f32) -> Element<'static, Message> {
     let head = Font { weight: Weight::Bold, ..UI_FONT };
     let mut col = column![].spacing(6);

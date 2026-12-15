@@ -1,4 +1,4 @@
-//! The image viewer and annotator (prototype: an asset image opens here): the image, fitted to
+//! The image viewer and annotator (an asset image opens here): the image, fitted to
 //! the window, with tools to mark it up (rectangle, ellipse, arrow, freehand; red, yellow or
 //! blue), each mark numbered with a note beside the image. "Send to Claude" draws the marks into
 //! a copy of the image (its pixels: no vector layer), stores it with the original, and puts both

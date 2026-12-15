@@ -1,7 +1,7 @@
 //! Claude Code's context and plan usage (control requests `get_context_usage` and `get_usage`,
-//! shapes captured from 2.1.325, see tests/fixtures/usage.json) and the Usage block's rows in
-//! the prototype's wording. Both calls are experimental upstream, so every field is optional and
-//! parsing never fails: a missing piece shows as "–".
+//! shapes captured from 2.1.325, see tests/fixtures/usage.json) and the Usage block's rows. Both
+//! calls are experimental upstream, so every field is optional and parsing never fails: a
+//! missing piece shows as "–".
 use serde_json::Value;
 
 use crate::Rgb;
@@ -350,7 +350,7 @@ pub struct Row {
     pub color: Rgb,
 }
 
-/// The rows, as in the prototype: session, weekly, each scoped weekly, then this tab's context.
+/// The rows: session, weekly, each scoped weekly, then this tab's context.
 /// `offset` gives the local UTC offset at a time: `local_offset` in the app, `|_| 0` for UTC.
 pub fn rows(u: &Usage, ctx: Option<&Context>, now: i64, offset: impl Fn(i64) -> i64, clock: Clock) -> Vec<Row> {
     let row = |label: String, short: &str, tag, percent: Option<f64>, note: String| Row {
@@ -529,7 +529,7 @@ mod tests {
     }
 
     #[test]
-    fn times_and_rows_in_the_prototypes_wording() {
+    fn times_and_rows_wording() {
         assert_eq!(rfc3339("1970-01-01T00:00:00Z"), Some(0));
         assert_eq!(
             rfc3339("2026-01-05T14:00:00.568179+00:00"),

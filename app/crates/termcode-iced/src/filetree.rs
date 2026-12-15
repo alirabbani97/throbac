@@ -1,4 +1,4 @@
-//! The workspace panel's Files tab (user, 2026-12-10/15): the current workspace's folder as a
+//! The workspace panel's Files tab: the current workspace's folder as a
 //! tree, not a full file explorer. Folders open and close with a click; a file opens as a link
 //! in the chat would (`open::path_action`: text in the viewer, anything else shown in its folder).
 //! A folder is read when it is first shown and kept until ↻ (or the tab is clicked again).

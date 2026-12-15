@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The text of public release VERSION: a line on what it is, "What's new" from that version's
 # section of launcher/public/CHANGELOG.md (written by hand, for users), then how to install.
-# Without a section (an entry not written yet) "What's new" is a stand-in line: commit subjects
-# are the private repo's working notes and are never published. Used by windows.yml (a new release) and release-notes.yml (the
-# text of every published one, when the changelog changes).
+# Without a section (an entry not written yet) "What's new" is a stand-in line, not commit
+# subjects. Used by windows.yml (a new release) and release-notes.yml (the text of every
+# published one, when the changelog changes).
 #   release-notes.sh VERSION REPO [SHA]   (SHA: the commit built; default: tag vVERSION here)
 set -euo pipefail
 v="$1"

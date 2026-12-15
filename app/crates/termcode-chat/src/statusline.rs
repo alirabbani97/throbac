@@ -1,5 +1,4 @@
-//! The status line as data (prototype `wText` / `wHtml` / `slHtml`, DESIGN §3 and §1 meaning
-//! colours): which widgets show, in what order, and the text and colour of each for a tab. The
+//! The status line as data: which widgets show, in what order, and the text and colour of each for a tab. The
 //! config lives in `$XDG_CONFIG_HOME/throbac/statusline.toml`, a small TOML subset like the
 //! aliases file.
 use std::path::Path;
@@ -26,7 +25,7 @@ pub enum Widget {
 }
 
 impl Widget {
-    /// The configurable widgets in the prototype's default order.
+    /// The configurable widgets, in their default order.
     pub const ALL: [Widget; 10] = [
         Widget::Mode,
         Widget::Model,
@@ -105,7 +104,7 @@ pub struct Config {
 }
 
 impl Default for Config {
-    /// The prototype's: usage, version and diff hidden, "│", labels on.
+    /// The default: usage, version and diff hidden, "│", labels on.
     fn default() -> Self {
         use Widget::*;
         Config {
@@ -160,7 +159,7 @@ impl Config {
 
     /// Parses the file; errors read "line N: …" and leave the default for that key. `widgets`
     /// gives the order and `hidden` the ones not shown; widgets missing from `widgets` (as in the
-    /// prototype's file, which lists only the shown ones) are hidden, at the end. A list may span
+    /// older files, which list only the shown ones) are hidden, at the end. A list may span
     /// lines.
     pub fn parse(src: &str) -> (Config, Vec<String>) {
         let mut c = Config::default();
@@ -242,7 +241,7 @@ impl Config {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(path, self.to_toml())
+        crate::doc::atomic_write(path, self.to_toml().as_bytes())
     }
 }
 
@@ -385,7 +384,7 @@ fn or_unknown(s: &str) -> String {
     }
 }
 
-/// "4m 07s", "1h 0m 05s" (the prototype's fmtTime).
+/// "4m 07s", "1h 0m 05s".
 pub fn duration(d: Duration) -> String {
     let s = d.as_secs();
     let h = if s >= 3600 {
@@ -422,7 +421,7 @@ pub fn model_family(id: &str) -> Option<Family> {
     .map(|(_, f)| f)
 }
 
-/// The model's colour (DESIGN §1); TEXT for an unknown family.
+/// The model's colour; TEXT for an unknown family.
 pub fn model_color(id: &str) -> Rgb {
     match model_family(id) {
         Some(Family::Fable) => hex(0xc38bff),
@@ -454,7 +453,7 @@ pub fn model_name(id: &str) -> String {
     name
 }
 
-/// low green → max purple (DESIGN §1); TEXT for an unknown level.
+/// low green → max purple; TEXT for an unknown level.
 pub fn effort_color(effort: &str) -> Rgb {
     match effort {
         "low" => hex(0x4ade80),
@@ -500,7 +499,7 @@ pub fn mode_label(mode: &str) -> String {
     }
 }
 
-/// The mode's colour, captured from Claude Code (DESIGN §1); DIM for an unknown mode.
+/// The mode's colour, captured from Claude Code; DIM for an unknown mode.
 pub fn mode_color(mode: &str) -> Rgb {
     match mode {
         "" | "default" => hex(0x999999),
@@ -629,7 +628,7 @@ mod tests {
             (back.sep.as_str(), back.labels, back.shown(Widget::Diff)),
             ("·", false, true)
         );
-        // The prototype's multi-line list; missing widgets are hidden at the end.
+        // A multi-line list; missing widgets are hidden at the end.
         let (p, errs) = Config::parse(
             "separator = \"▏\"\nlabels = maybe\nwidgets = [\n  \"ctx\",\n  \"mode\", \"nope\",\n]\ncolour = 1",
         );

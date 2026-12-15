@@ -9,10 +9,9 @@ click away (the Native view). Workspaces group tabs by project folder.
 ## One app, Windows and Linux
 
 Windows and Linux (Ubuntu) run the same throbac, built from this one codebase: every feature,
-every fix and every version reaches both. A change is made once, tested on Linux, and
-cross-checked for Windows (`cargo check --target x86_64-pc-windows-msvc`) before it's pushed.
-Each push to `main` that changes the app builds and publishes a numbered Windows version
-automatically, and installed copies on both systems offer it through the Update button.
+every fix and every version reaches both. Each push to `main` that changes the app builds and
+publishes a numbered version for Windows and Linux, and installed copies on both systems offer
+it through the Update button.
 
 Tried and in daily use on Windows 10 and on Ubuntu 24.04 (X11, GNOME). macOS is planned, not
 built yet. Wayland is supported but not yet checked on a real Wayland session.
@@ -28,18 +27,25 @@ and run `throbac.exe`. The app isn't signed, so Windows may say it protected you
 doesn't open, the reason is in `%APPDATA%\throbac\throbac.log` (on Linux
 `~/.local/share/throbac/throbac.log`; Settings → About → Open log shows it).
 
-**Linux (Ubuntu):** build from source and install for your user:
+**Linux (Ubuntu 22.04 or newer, x64):** one of
 
-1. Install Rust (stable) from [rustup.rs](https://rustup.rs). On Ubuntu also:
-   `sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libxcb1-dev`.
-2. Run `launcher/install.sh`. It builds throbac and adds it to the app grid and as the
-   `throbac [folder]` command. `launcher/uninstall.sh` removes it.
+- [throbac-linux-amd64.deb](https://github.com/alirabbani97/throbac-releases/releases/latest/download/throbac-linux-amd64.deb):
+  `sudo apt install ./throbac-linux-amd64.deb`;
+- [throbac-linux-x64.tar.gz](https://github.com/alirabbani97/throbac-releases/releases/latest/download/throbac-linux-x64.tar.gz)
+  (no password, installs into your home folder):
+  `tar -xzf throbac-linux-x64.tar.gz && throbac/launcher/install.sh`;
+- from source:
+  1. Install Rust (stable) from [rustup.rs](https://rustup.rs). On Ubuntu also:
+     `sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libxcb1-dev`.
+  2. Run `launcher/install.sh`. It builds throbac and adds it to the app grid and as the
+     `throbac [folder]` command. `launcher/uninstall.sh` removes it.
 
 Settings live in `~/.config/throbac`, data in `~/.local/share/throbac`.
 
 **Updates, both systems:** when a newer version is out, an Update button shows at the right of
-the tab row (also in Settings → About). Windows copies update from the published
-releases; Linux copies build the newest committed code from their source folder.
+the tab row (also in Settings → General). Copies installed from a release update from the
+published releases; copies built with `launcher/install.sh` from a source folder rebuild the
+newest committed code there.
 
 ## Requirements
 
@@ -59,11 +65,25 @@ Only where the operating system itself differs:
 | Keep the PC awake | Windows' "system required" flag | GNOME's suspend inhibitor (logind elsewhere) |
 | Wake the PC for a usage-limit reset | yes, when the power plan allows wake timers | no (needs root) |
 | Graphics | Windows picks the GPU | the GPU the desktop draws with (Vulkan, then GL) |
-| Install and updates | setup or zip; updates from the releases | `install.sh`; updates from the source folder |
+| Install | setup or zip | .deb, .tar.gz or `install.sh` from source |
 
 Everything else (the Chat and Native views, workspaces, split panes, Go to line, the annotator,
 auto-continue after usage limits, idle-tab sleep, themes, the sidebar, notifications) is the
 same on both.
+
+## Building and testing
+
+The app is the `termcode-iced` crate (the crates kept their pre-rename names); `termcode-core`
+and `termcode-chat` hold the logic it draws. From `app/`:
+
+```sh
+cargo run -p termcode-iced                     # the app
+cargo test -p termcode-core -p termcode-chat -p termcode-iced
+cargo clippy -p termcode-core -p termcode-chat -p termcode-iced --all-targets
+```
+
+Use `-p` as above: the workspace also lists an old experiment (`crates/termcode`) that
+doesn't build. On Linux, install the packages from the Install section first.
 
 ## License
 

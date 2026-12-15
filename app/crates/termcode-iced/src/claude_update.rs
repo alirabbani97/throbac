@@ -469,7 +469,7 @@ pub fn update(app: &mut App, m: Msg) -> Task<Message> {
                 Some(v) if app.cc.installed.as_ref() != Some(v) => {
                     crate::log::info!("claude", "Claude Code {v} installed");
                     // An update (not the first read): voice's hidden Claude runs the old version;
-                    // when it isn't dictating it goes, and the next use starts the new one (item 15).
+                    // when it isn't dictating it goes, and the next use starts the new one.
                     if app.cc.installed.is_some() && app.voice.dictation.is_none() && app.voice.running() {
                         crate::log::info!("voice", "engine stopped: Claude Code was updated to {v}");
                         app.voice.stop();

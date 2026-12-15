@@ -1,4 +1,4 @@
-//! The floating menu (prototype DESIGN.md §5 Menu): one component for the workspace ⋯ menu, the
+//! The floating menu: one component for the workspace ⋯ menu, the
 //! new-tab menu and the tab right-click menu. Shown as a window-wide layer; a click outside closes it.
 //! A pick closes it, except a switch's and a bar's buttons: those keep it open, rebuilt from
 //! `Menu::again`, so the change shows in place.

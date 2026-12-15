@@ -1,4 +1,4 @@
-//! Update throbac (PROJECT.md "Next build" B). Two kinds of install:
+//! Update throbac. Two kinds of install:
 //! - from a source folder: VERSION and SOURCE beside the binary, written by `launcher/install.sh`
 //!   (Linux) or `launcher/install.ps1` (Windows). New commits in that folder are offered; Update
 //!   runs the script again.
@@ -206,7 +206,7 @@ fn newer_than(installed: &str, latest: &str) -> Result<Newer, String> {
         .filter(|c| c["app"].as_bool().unwrap_or(true))
         .map(|c| {
             let hash = c["hash"].as_str().unwrap_or_default();
-            Commit { hash: hash[..hash.len().min(7)].to_owned(), subject: c["subject"].as_str().unwrap_or_default().to_owned() }
+            Commit { hash: hash.get(..7).unwrap_or(hash).to_owned(), subject: c["subject"].as_str().unwrap_or_default().to_owned() }
         })
         .collect();
     Ok(if commits.is_empty() { Newer::Nothing } else { Newer::Commits(commits) })

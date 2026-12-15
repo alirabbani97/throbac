@@ -1,4 +1,4 @@
-//! Toasts (prototype DESIGN.md §5/§6): bottom-right stack, max 3, 5.2 s then a 300 ms fade.
+//! Toasts: bottom-right stack, max 3, 5.2 s then a 300 ms fade.
 //! A keyed toast (`set`) stays until it is removed or closed, and can be updated in place
 //! (progress), carry a log (`pre`) and an action button.
 
@@ -23,7 +23,7 @@ struct Toast {
     born: Instant,
     /// Keyed toasts don't time out.
     key: Option<&'static str>,
-    /// A log shown in Mono under the body (DESIGN.md: `pre`, max 132 high).
+    /// A log shown in Mono under the body (max 132 high).
     pre: Option<String>,
     action: Option<(String, Message)>,
     /// A quiet second action beside it ("Show report").

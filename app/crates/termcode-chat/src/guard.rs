@@ -34,7 +34,7 @@ impl State {
         std::fs::rename(tmp, path)
     }
 
-    /// Chat-view tabs may start (nothing failed, or what failed was another version).
+    /// Chat-view tabs may start: no failure recorded (`seen` clears one for a newer version).
     pub fn chat_ok(&self) -> bool {
         self.failed.is_none()
     }

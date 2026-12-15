@@ -13,7 +13,7 @@ use crate::claude::{self, Event, ParseError, Reader};
 use crate::conversation::Conversation;
 use crate::workspace::Launch;
 
-/// The flags that put Claude Code in machine mode (PROJECT.md, Phase 2).
+/// The flags that put Claude Code in machine mode (stream-json in and out).
 pub const FLAGS: [&str; 9] = [
     "-p",
     "--input-format",

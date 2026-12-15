@@ -8,11 +8,11 @@
 //!
 //! After a rewind the file holds both branches (lines link to their parent by `parentUuid`), so
 //! only the live one is shown: from the last line with a uuid back along the links. A file whose
-//! lines don't link up loads whole, as before.
+//! lines don't link up loads whole.
 //!
-//! Unverified against a real transcript (built from the known format; check when one may be
-//! read): the `isCompactSummary` flag, the command-echo tags, the interrupt markers, and the
-//! rejection wording `denial` matches.
+//! Built from the transcript format as Claude Code writes it. If a later version changes the
+//! `isCompactSummary` flag, the command-echo tags, the interrupt markers or the rejection
+//! wording `denial` matches, those lines show as plain text: nothing is lost.
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};

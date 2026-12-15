@@ -121,6 +121,7 @@ mod imp {
                     // SAFETY: plain flag calls on this thread.
                     unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
                     let _ = rx.recv();
+                    // SAFETY: as above; clears the flags this thread set.
                     unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
                 })
                 .ok()?;
@@ -151,8 +152,11 @@ mod imp {
                         Some(at) => {
                             // Absolute times are positive, in 100 ns since 1601 (UTC).
                             let due = (at + EPOCH_1601) * 10_000_000;
+                            // SAFETY: `h` is the live timer above; `due` outlives the call. A
+                            // failure only means the PC won't wake for this reset.
                             unsafe { SetWaitableTimer(h, &due, 0, std::ptr::null(), std::ptr::null(), 1) };
                         }
+                        // SAFETY: `h` is the live timer above.
                         None => unsafe {
                             CancelWaitableTimer(h);
                         },

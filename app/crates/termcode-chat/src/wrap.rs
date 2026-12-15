@@ -1,4 +1,4 @@
-//! Word wrap to a cell width (section 9): break at spaces; a token longer than the row (a path, a
+//! Word wrap to a cell width: break at spaces; a token longer than the row (a path, a
 //! URL, a hash) breaks at the cell edge. Every space is kept (a wrapped row ends with the one it
 //! broke at), so re-joining rows on copy gives the original text back.
 use unicode_width::UnicodeWidthChar;

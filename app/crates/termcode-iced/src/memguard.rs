@@ -1,6 +1,5 @@
-//! The memory guard (agreed with the user 2026-12-02, after a friend's Windows PC froze with
-//! throbac at ~85 GB of commit and was hard-restarted four times in a day). With every resource
-//! sample (resources.rs, every 2 s, now always on) it checks throbac itself (its own processes:
+//! The memory guard: a runaway tab can use up the PC's memory and freeze it. With every resource
+//! sample (resources.rs, every 2 s) it checks throbac itself (its own processes:
 //! the window, terminal hosts, helpers), each running tab's process tree (its Claude or shell and
 //! everything started from it) and the PC's free RAM against Settings → Memory guard. Past a
 //! limit, or on a spike (fast growth), it says who and how much in a notice, writes a plain-text
@@ -536,7 +535,7 @@ fn who(app: &App, id: u64) -> Option<Who> {
     })
 }
 
-/// "cozy-cat · MASTER": a tab's workspace and name.
+/// "my-app · main": a tab's workspace and name.
 pub fn label(app: &App, id: u64) -> String {
     let home = modal::home();
     app.store
@@ -993,7 +992,7 @@ mod tests {
         let a = Alarm { subject: Subject::Termcode, bytes: 12 * GB, trigger: Trigger::Over(limits().own) };
         assert_eq!(words(&a, "throbac", RAM), ("throbac is using 12.0 GB".to_owned(), "throbac is using 12.0 GB, over its limit of 4.8 GB (15% of 32.0 GB RAM)".to_owned()));
         let a = Alarm { subject: Subject::Tab(1), bytes: 5 * GB, trigger: Trigger::Spike(3 * GB, at(28)) };
-        assert_eq!(words(&a, "cozy-cat · shell", RAM).0, "cozy-cat · shell grew 3.0 GB in 28 s");
+        assert_eq!(words(&a, "my-app · shell", RAM).0, "my-app · shell grew 3.0 GB in 28 s");
         let a = Alarm { subject: Subject::Free, bytes: 2900 << 20, trigger: Trigger::Low(limits().free) };
         assert_eq!(words(&a, "", RAM).0, "Free memory is down to 2.8 GB");
     }
@@ -1051,8 +1050,8 @@ mod tests {
             memory: Some(Memory { free: 3 * GB, limit: 40 * GB, ram: RAM, avail: 2 * GB }),
             own: vec![ProcLine { pid: 10, name: "throbac".into(), mem: 11 * GB }],
             tabs: vec![
-                TabLines { workspace: "cozy-cat".into(), name: "MASTER".into(), kind: "Claude Chat", state: "running", mem: Some(GB), procs: vec![ProcLine { pid: 11, name: "claude".into(), mem: GB }], notes: vec!["conversation: 3 items".into()] },
-                TabLines { workspace: "cozy-cat".into(), name: "shell".into(), kind: "shell", state: "stopped", mem: None, procs: vec![], notes: vec![] },
+                TabLines { workspace: "my-app".into(), name: "main".into(), kind: "Claude Chat", state: "running", mem: Some(GB), procs: vec![ProcLine { pid: 11, name: "claude".into(), mem: GB }], notes: vec!["conversation: 3 items".into()] },
+                TabLines { workspace: "my-app".into(), name: "shell".into(), kind: "shell", state: "stopped", mem: None, procs: vec![], notes: vec![] },
             ],
             notes: vec!["Held by throbac: 0 image thumbnails.".into()],
         };
@@ -1061,7 +1060,7 @@ mod tests {
         assert!(t.contains("RAM:      32.0 GB in all, 2.0 GB free"));
         assert!(t.contains("Why:\n  throbac is using 12.0 GB\n"));
         assert!(t.contains("throbac itself: 11.0 GB in 1 processes"));
-        assert!(t.contains("\nWorkspace cozy-cat\n  MASTER (Claude Chat, running): 1.0 GB in 1 processes\n    claude "));
+        assert!(t.contains("\nWorkspace my-app\n  main (Claude Chat, running): 1.0 GB in 1 processes\n    claude "));
         assert!(t.contains("    conversation: 3 items\n  shell (shell, stopped)\n"), "{t}");
     }
 

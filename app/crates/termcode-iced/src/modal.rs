@@ -1,4 +1,4 @@
-//! The small modal (prototype DESIGN.md §5 Modal) and the New workspace form in it (§10).
+//! The small modal and the New workspace form in it.
 
 use std::path::{Path, PathBuf};
 
@@ -153,13 +153,13 @@ pub fn profile_table<'a, M: Clone + 'a>(picked: workspace::Profile, globals: cra
     column![table, column![who, column(notes).spacing(2)].spacing(6)].spacing(14).into()
 }
 
-/// §5 small modal, 520 wide: a 24/600 title band with × over a bottom border, the body, then the
+/// The small modal, 520 wide: a 24/600 title band with × over a bottom border, the body, then the
 /// buttons right-aligned. Clicks on the scrim cancel; clicks on the box don't.
 pub fn small<'a>(title: String, body: Element<'a, Message>, buttons: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     sized(520.0, title, body, buttons)
 }
 
-/// `small` at another width (§5: md 780).
+/// `small` at another width (780 for the medium one).
 pub fn sized<'a>(width: f32, title: String, body: Element<'a, Message>, buttons: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     sized_on(width, title, body, buttons, Message::Cancel)
 }
@@ -404,7 +404,7 @@ fn end_ellipsis(s: &str, max: usize) -> String {
     s.chars().take(max.saturating_sub(1)).chain(['…']).collect()
 }
 
-/// §5 text field: black, 1px border-hi, white border when focused.
+/// A text field: the theme's input fill, a 1px border, the mark colour when focused.
 fn field(theme: &iced::Theme, status: text_input::Status) -> text_input::Style {
     let focused = matches!(status, text_input::Status::Focused { .. });
     text_input::Style {

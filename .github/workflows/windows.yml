@@ -62,8 +62,8 @@ jobs:
           version=$(bash .github/scripts/version.sh)
           prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || true)
           mkdir -p dist
-          # Commit subjects are working notes from the private repo: never published. The text
-          # users see comes from launcher/public/CHANGELOG.md; this is only the stand-in.
+          # Release text comes from launcher/public/CHANGELOG.md (written for users, not commit
+          # subjects); this is only the stand-in.
           echo "- Fixes and improvements." > dist/changes.md
           echo "TERMCODE_VERSION=$version" >> "$GITHUB_ENV"
           echo "Version $version (previous: ${prev:-none})"
@@ -183,8 +183,8 @@ jobs:
       - name: Write latest.json
         shell: pwsh
         run: |
-          # Only this build, named by its version: the private repo's history (commit subjects)
-          # stays private. An installed copy not in the list sees "a newer build is out".
+          # Only this build, named by its version. An installed copy whose commit isn't in the
+          # list sees "a newer build is out".
           $commits = @([ordered]@{ hash = $env:GITHUB_SHA; subject = "throbac $env:TERMCODE_VERSION"; app = $true })
           $latest = [ordered]@{ commit = $env:GITHUB_SHA; version = $env:TERMCODE_VERSION; commits = @($commits) }
           $json = $latest | ConvertTo-Json -Depth 4 -Compress
@@ -234,14 +234,14 @@ jobs:
           gh release upload "$TAG" "${files[@]}" --clobber
 
       # The public releases repo (alirabbani97/throbac-releases): what people download and
-      # installed copies update from, with no GitHub login (this repo is private). Needs the
+      # installed copies update from, with no GitHub login. Needs the
       # RELEASES_TOKEN secret: a fine-grained token with Contents read and write on that repo
       # only. Each version is its own release, v<version>, with its changelog: made as a draft,
       # its files added, then published and marked latest (so .../releases/latest/download/...
       # never points at a release without its files). CHANGELOG.md gets the version's entry on
-      # top. The rolling "windows-latest-build" release (a pre-release now) keeps the zip and
-      # latest.json for copies from before versions; latest.json last, so a copy never sees a
-      # new commit before its zip is there.
+      # top. The rolling "windows-latest-build" release keeps the zip and latest.json for copies
+      # older than numbered versions; latest.json goes last, so a copy never sees a new commit
+      # before its zip is there.
       - name: Publish to the public releases repo
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -256,7 +256,7 @@ jobs:
           fi
           v="v$TERMCODE_VERSION"
           base="https://github.com/$GH_REPO/releases/download/$v"
-          # The text: the version's entry in launcher/public/CHANGELOG.md, else the commit list.
+          # The text: the version's entry in launcher/public/CHANGELOG.md, else a stand-in line.
           notes="$(bash .github/scripts/release-notes.sh "$TERMCODE_VERSION" "$GH_REPO" "$GITHUB_SHA")"
           files=(dist/throbac-windows-x64.zip)
           if [ -f dist/throbac-setup.exe ]; then files=(dist/throbac-setup.exe "${files[@]}"); fi
@@ -269,12 +269,12 @@ jobs:
             gh release edit "$v" --draft=false --latest
           fi
           # CHANGELOG.md: the hand-written launcher/public/CHANGELOG.md when it has this version
-          # (public-readme.yml publishes it too; the same text either way); else, as before, the
-          # commit list as this version's entry on top of the public file.
+          # (public-readme.yml publishes it too; the same text either way); else a stand-in entry
+          # for this version on top of the public file.
           if grep -q "^## $TERMCODE_VERSION " launcher/public/CHANGELOG.md; then
             bash .github/scripts/publish-file.sh launcher/public/CHANGELOG.md CHANGELOG.md "Changelog: $TERMCODE_VERSION"
           else
-            echo "::warning::launcher/public/CHANGELOG.md has no entry for $TERMCODE_VERSION: the commit list is used."
+            echo "::warning::launcher/public/CHANGELOG.md has no entry for $TERMCODE_VERSION: a stand-in entry is used."
             header="# Changelog"$'\n\n'"Every throbac version, newest first. Downloads: https://github.com/$GH_REPO/releases"$'\n'
             sha=""
             body="$header"
@@ -358,7 +358,7 @@ jobs:
           gh release upload "$v" dist/throbac-linux-x64.tar.gz dist/throbac-linux-amd64.deb --clobber
           gh release upload "$v" dist/latest-linux.json --clobber
 
-  # Not needed by `build`: the Windows tests are new, and a red one mustn't block the zip.
+  # A separate job, so a failing test doesn't hold up the Windows build.
   test:
     runs-on: windows-latest
     timeout-minutes: 45

@@ -1,5 +1,5 @@
-//! STEP 5: a 5,000-item conversation. Run with numbers:
-//! `cargo test -p termcode-chat --release --test perf -- --nocapture`
+//! A benchmark, not a check: layout timings for a 500- and a 5,000-item conversation.
+//! `cargo test -p termcode-chat --release --test perf -- --ignored --nocapture`
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -51,7 +51,7 @@ fn time<T>(runs: u32, mut f: impl FnMut() -> T) -> f64 {
 }
 
 #[test]
-#[cfg_attr(debug_assertions, ignore = "timings: run with --release")]
+#[ignore = "benchmark: run with --release -- --ignored --nocapture"]
 fn five_thousand_items() {
     for n in [500, 5000] {
         let mut c = conversation(n);

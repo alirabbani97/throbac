@@ -37,8 +37,6 @@ fn color(c: Rgb) -> Color {
     Color::from_rgb8(c.r, c.g, c.b)
 }
 
-/// Pasting `text` would run its lines: it has a newline and the program hasn't turned on
-/// bracketed paste (a plain shell, or `cat`), so each line runs as it arrives.
 /// `s` as one PowerShell word (the default shell on Windows): as it is when only safe characters
 /// (a plain `C:\path\file.png`), else in single quotes with `'` doubled.
 #[cfg(windows)]
@@ -58,6 +56,8 @@ pub fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
+/// Pasting `text` would run its lines: it has a newline and the program hasn't turned on
+/// bracketed paste (a plain shell, or `cat`), so each line runs as it arrives.
 pub fn runs_lines(term: &Terminal, text: &str) -> bool {
     text.contains(['\n', '\r']) && !term.bracketed_paste()
 }

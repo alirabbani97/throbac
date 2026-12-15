@@ -1,7 +1,7 @@
 //! Where the pointer is now, in physical pixels from the top left of the window under it. winit's
 //! file-drop event carries no position, so the app asks the system when a file lands, to tell a
-//! drop on the Assets panel from one on the chat. `None` when it can't tell (the window under
-//! the pointer isn't throbac's, Wayland, macOS): the caller falls back to what's on screen.
+//! drop on the Assets panel from one on the chat. `None` when it can't tell (Wayland, macOS;
+//! on Windows also when the window under the pointer isn't throbac's): the caller falls back to what's on screen.
 
 /// X11: the deepest window under the pointer, descending from the root. throbac's window has
 /// no child windows, so when the drop is on it, that's the one.

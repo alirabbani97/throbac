@@ -1,4 +1,4 @@
-//! Cards in the chat dock for a request Claude is waiting on (prototype DESIGN.md §4): permission
+//! Cards in the chat dock for a request Claude is waiting on: permission
 //! (any tool), AskUserQuestion and ExitPlanMode. Nothing here ever allows on its own: every allow
 //! comes from a key or a click, and plain keys are ignored for 500 ms after a card appears.
 //! "Deny and explain" and "Keep planning" hand the input box over to the card (`Card::writing`):
@@ -340,7 +340,7 @@ impl Card {
                         }
                         self.cursor = k - 1;
                     }
-                    // "Pick any" (item 11): Enter on an option not yet ticked ticks it and stays,
+                    // "Pick any": Enter on an option not yet ticked ticks it and stays,
                     // as a click does; Enter again moves on.
                     Key::Enter if q.multi && self.cursor < q.options.len() && !self.picks[self.question].contains(&self.cursor) => {
                         self.picks[self.question].push(self.cursor);

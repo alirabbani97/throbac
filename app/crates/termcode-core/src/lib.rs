@@ -103,7 +103,7 @@ impl EventListener for Listener {
         match event {
             Event::PtyWrite(text) => self.write(text.as_bytes()),
             // shortcut: answers OSC 4/10/11 queries with the default palette, ignoring colors the app
-            // changed via OSC 4; upgrade when themes land (Phase 1).
+            // changed via OSC 4; answer with the theme's colours if an app ever depends on it.
             Event::ColorRequest(index, format) => self.write(format(palette::default(index)).as_bytes()),
             Event::TextAreaSizeRequest(format) => {
                 let s = *self.size.lock().unwrap();
@@ -117,7 +117,8 @@ impl EventListener for Listener {
             }
             Event::Title(t) => (self.notify)(Notice::Title(t)),
             Event::ResetTitle => (self.notify)(Notice::Title("throbac".into())),
-            // shortcut: OSC 52 clipboard, bell, mouse-cursor changes are ignored; Phase 1.
+            // shortcut: OSC 52 clipboard, bell and mouse-cursor changes are ignored; handle them
+            // when a tool needs one.
             _ => {}
         }
     }

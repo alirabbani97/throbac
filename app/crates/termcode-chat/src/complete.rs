@@ -1,4 +1,4 @@
-//! Tab completion from the conversation (prototype `termIndex` / `ghostFor`): an index of the
+//! Tab completion from the conversation: an index of the
 //! terms the chat has used (inline code, paths, file names, identifiers, flags) and the ghost
 //! text for the word being typed. Ranked by kind, then recency, then frequency.
 use std::collections::HashMap;

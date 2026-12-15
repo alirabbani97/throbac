@@ -1,6 +1,6 @@
 //! UI-agnostic view math: default zoom and pixel-smooth scrollback.
 
-/// Default whole-UI zoom in percent (the prototype's autoZoom): from the screen's physical width,
+/// Default whole-UI zoom in percent: from the screen's physical width,
 /// interpolate 1366→1, 1920→1.25, 2560→1.5, 3840→2, then ×0.88 and divide out the OS scaling
 /// (`dpr`); clamped to 100–200% and rounded to 5%. 1920 px at 100% OS scaling → 110%.
 /// shortcut: width stands in for pixel density (winit gives no physical mm); use DPI if it misjudges.

@@ -1,4 +1,4 @@
-//! Claude's markdown on the grid (section 9): paragraphs with the ⏺ bullet on the first one,
+//! Claude's markdown on the grid: paragraphs with the ⏺ bullet on the first one,
 //! headings as bold lines, lists with hanging indents, quotes, code blocks with their rule and
 //! background, inline bold / italic / code / strike / links.
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
@@ -29,7 +29,7 @@ struct Md<'b> {
     italic: u32,
     strike: u32,
     heading: bool,
-    /// `###` and smaller: bold only, not white (section 9).
+    /// `###` and smaller: bold only, not white.
     minor: bool,
     link: Option<u16>,
     lists: Vec<List>,

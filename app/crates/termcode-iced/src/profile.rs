@@ -1,6 +1,6 @@
-//! Workspace profiles (agreed with the user 2026-12-02: "some preset workspace profiles like if LLM
-//! or heavy processes, Research mode, Tasking, which will set resource and monitoring profiles on
-//! each workspace and other feature like auto-continue on the tasking one"). A profile is a preset
+//! Workspace profiles: presets for the kind of work a workspace does (Heavy for local models and
+//! big builds, Research, Tasking for long unattended runs), setting its resource and monitoring
+//! limits and features such as auto-continue. A profile is a preset
 //! bundle of a workspace's settings, picked in its menu or when it is made; Standard is Settings as
 //! they are. Each setting is worked out here, in one small function: a workspace's own switch (its
 //! menu) wins over its profile, and its profile over Settings. Claude's model, effort, permission
@@ -361,7 +361,7 @@ mod tests {
     }
 
     /// The usage panel says what applies in the shown workspace first, then where it comes from
-    /// (the case the user hit: Settings on, the workspace off).
+    /// (Settings on, the workspace off).
     #[test]
     fn auto_continue_line_says_the_workspace_first() {
         let line = |p, own, g| auto_continue_line(p, own, g);

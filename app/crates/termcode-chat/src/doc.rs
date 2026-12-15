@@ -1,4 +1,4 @@
-//! Files shown in side panels (DESIGN.md §11): the markdown panel's document and the `file:line`
+//! Files shown in side panels: the markdown panel's document and the `file:line`
 //! peek. UI-agnostic: loading, dirty tracking and a safe save for the document; a bounded window
 //! of lines for the peek (never the whole file); and both laid out on the chat's cell grid.
 use std::fs::{self, File, OpenOptions};

@@ -1,4 +1,4 @@
-//! The sessions picker (PROJECT.md F): the Claude sessions on this PC, searched, for "Resume a
+//! The sessions picker: the Claude sessions on this PC, searched, for "Resume a
 //! Claude session…" (one) and New workspace → "From sessions…" (several, each in its own folder);
 //! and the folders they ran in, for "New … tab in folder…".
 //!
@@ -20,7 +20,7 @@ use crate::UI_FONT;
 use crate::sidebar::{ellipsize_end, ellipsize_start, tilde};
 use crate::theme::{p, shape};
 
-// Prototype tokens (DESIGN.md §1).
+// Design tokens.
 
 /// The search box: focus it when the picker opens.
 pub const SEARCH_ID: &str = "sessions-search";
@@ -459,7 +459,7 @@ impl Picker {
                 });
                 line = line.push(tick);
             }
-            // A folder: "/tools/throbac - /media/…/tools/throbac", the full path dim.
+            // A folder: "/tools/throbac - /home/…/tools/throbac", the full path dim.
             let mut title = row![text(ellipsize_end(&r.title, 96)).size(13).color(fg).wrapping(text::Wrapping::None)];
             if let Some(full) = &r.full {
                 title = title.push(text(format!(" - {}", ellipsize_start(full, 80))).size(13).color(dim).wrapping(text::Wrapping::None));
@@ -640,7 +640,7 @@ mod tests {
     /// Folder rows are named by their last two folders.
     #[test]
     fn folder_rows_named_by_their_last_two_folders() {
-        assert_eq!(last_two(Path::new("/media/user/work/Projects/web-dev/tools/throbac")), "/tools/throbac");
+        assert_eq!(last_two(Path::new("/home/user/code/tools/throbac")), "/tools/throbac");
         assert_eq!(last_two(Path::new("/home/user/Desktop/claude")), "/Desktop/claude");
         assert_eq!(last_two(Path::new("/etc")), "/etc");
         assert_eq!(last_two(Path::new("/")), "/");

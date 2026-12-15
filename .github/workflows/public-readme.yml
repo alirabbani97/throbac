@@ -31,7 +31,6 @@ jobs:
             echo "::warning::RELEASES_TOKEN isn't set: the public README wasn't updated."
             exit 0
           fi
-          # Plain messages: the private repo's commit subjects are never published.
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1)
           bash .github/scripts/publish-file.sh launcher/public/README.md README.md "README for throbac $v"
           bash .github/scripts/publish-file.sh launcher/public/CHANGELOG.md CHANGELOG.md "Changelog for throbac $v"

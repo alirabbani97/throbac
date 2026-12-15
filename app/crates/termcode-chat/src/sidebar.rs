@@ -1,5 +1,5 @@
-//! The right sidebar's lists, typed: pins (app-wide, `Store::pins`), and each workspace's By the
-//! way entries and assets (`Workspace::{by_the_way, assets}`). Core keeps them as raw JSON;
+//! The right sidebar's lists, typed: pins (app-wide, `Store::pins`), and each workspace's side
+//! quests and assets (`Workspace::{by_the_way, assets}`). Core keeps them as raw JSON;
 //! `load` reads those leniently and `save` writes them back. Keys this
 //! version doesn't know are kept in `extra` and written back, so a newer throbac's data
 //! survives an older one.
@@ -84,7 +84,7 @@ fn with(extra: &Extra, fields: Value) -> Value {
     Value::Object(o)
 }
 
-/// Where an entry was made. Pins use it now; notes and assets will too. Tab ids are unique
+/// Where an entry (pin, note, asset) was made. Tab ids are unique
 /// across workspaces; a shell tab has no session.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Origin {
@@ -93,7 +93,7 @@ pub struct Origin {
     pub workspace: u64,
 }
 
-/// The Pins (later Notes, Assets) switch.
+/// The Tab / Workspace / All filter of the sidebar's lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Scope {
     #[default]
@@ -281,7 +281,7 @@ pub enum Target {
     Index(usize),
 }
 
-/// One By the way question and its answer.
+/// One side quest: a question and its answer.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct BtwEntry {
     pub question: String,

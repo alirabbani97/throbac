@@ -1,4 +1,4 @@
-//! throbac's own settings file (prototype: the Settings modal, `~/.config/throbac/config.toml`):
+//! throbac's own settings file (`~/.config/throbac/config.toml`, edited in Settings):
 //! the "Claude needs you" sounds and switches, the zoom and the theme. The same small TOML subset as
 //! statusline.toml: `key = value` lines, `#` comments; errors are reported by line and leave that
 //! key at its default, never fatal. The status line and the aliases keep their own files.
@@ -17,7 +17,7 @@ pub const STOP_AFTER: [u64; 4] = [30, 60, 120, 300];
 pub const ZOOM: (u32, u32) = (50, 200);
 
 /// The look (Settings → Appearance). The UI maps it to its themes; `System` follows the desktop's
-/// light / dark setting with Claude Light or Claude Dark.
+/// light / dark setting with Warm Light or Warm Dark.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Appearance {
     #[default]
@@ -139,7 +139,7 @@ impl std::fmt::Display for Clock {
 
 /// The permission mode a new Claude tab starts in (Settings → Claude). A tab keeps the mode it
 /// was last in; this is only for tabs that have none yet. Changing a tab's mode (Shift+Tab)
-/// also makes it this default (user, 2026-12-14). Bypass is never offered (it needs a launch
+/// also makes it this default. Bypass is never offered (it needs a launch
 /// flag). Auto works only on models that have it; on others Claude refuses it and says so.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum StartMode {
@@ -238,7 +238,7 @@ impl Default for MemoryGuard {
 }
 
 /// The Settings lists for the guard (any value in range is accepted from the file).
-pub const GUARD_TERMCODE: [u32; 7] = [5, 10, 15, 20, 25, 30, 50];
+pub const GUARD_THROBAC: [u32; 7] = [5, 10, 15, 20, 25, 30, 50];
 pub const GUARD_TAB: [u32; 7] = [10, 20, 30, 40, 50, 60, 75];
 pub const GUARD_FREE: [u32; 5] = [5, 10, 15, 20, 25];
 pub const GUARD_SPIKE_GB: [u32; 4] = [1, 2, 4, 8];
@@ -269,8 +269,8 @@ pub struct Settings {
     pub continue_prompt: String,
     /// The mode new Claude tabs start in.
     pub start_mode: StartMode,
-    /// Idle Chat-view tabs sleep after this many minutes; None is the default (15), Some(0)
-    /// never.
+    /// Idle Chat-view tabs sleep after this many minutes; None is the default
+    /// (`SLEEP_DEFAULT`: never), Some(0) never.
     pub sleep_after: Option<u32>,
     /// Restart Claude tabs by themselves when Claude Code updates (off: they show a dot to click).
     pub claude_auto_restart: bool,
@@ -365,7 +365,7 @@ impl Settings {
              # \"Open in editor\": code, zed, nvim, or \"auto\" (the first of them found).\n\
              editor = {}\n\
              \n\
-             # throbac, claude-light, claude-dark, or system (Claude Light or Dark, as the desktop is).\n\
+             # throbac, claude-light, claude-dark, or system (Warm Light or Dark, as the desktop is).\n\
              theme = {}\n\
              \n\
              # Clock times (usage resets): 24h, or 12h with AM/PM.\n\
@@ -398,7 +398,7 @@ impl Settings {
              # under guard_free percent, or when throbac or a tab grows by more than guard_spike_gb\n\
              # within guard_spike_seconds.\n\
              memory_guard = {}\n\
-             guard_termcode = {}\n\
+             guard_throbac = {}\n\
              guard_tab = {}\n\
              guard_free = {}\n\
              guard_spike_gb = {}\n\
@@ -546,7 +546,7 @@ impl Settings {
                 "auto_continue" => c.auto_continue = flag(&mut errs).unwrap_or(c.auto_continue),
                 "claude_auto_restart" => c.claude_auto_restart = flag(&mut errs).unwrap_or(c.claude_auto_restart),
                 "memory_guard" => c.memory_guard.on = flag(&mut errs).unwrap_or(c.memory_guard.on),
-                "guard_termcode" => c.memory_guard.throbac = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.throbac),
+                "guard_throbac" | "guard_termcode" => c.memory_guard.throbac = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.throbac),
                 "guard_tab" => c.memory_guard.tab = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.tab),
                 "guard_free" => c.memory_guard.free = number(&mut errs, 1..=50, "a percent").unwrap_or(c.memory_guard.free),
                 "guard_spike_gb" => c.memory_guard.spike_gb = number(&mut errs, 1..=256, "a number of GB").unwrap_or(c.memory_guard.spike_gb),
@@ -584,7 +584,8 @@ impl Settings {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(path, self.to_toml())
+        // Whole or not at all: a crash mid-write never leaves a cut-off config.
+        crate::doc::atomic_write(path, self.to_toml().as_bytes())
     }
 }
 
@@ -702,7 +703,7 @@ mod tests {
         assert_eq!(Settings::parse("voice_start = \"later\"").1, ["line 1: voice_start must be \"background\" or \"first-use\""]);
     }
 
-    /// The memory guard: on with the agreed limits by default (also in an older file), round-trips,
+    /// The memory guard: on with the default limits (also in an older file), round-trips,
     /// and out-of-range numbers keep the default.
     #[test]
     fn memory_guard() {

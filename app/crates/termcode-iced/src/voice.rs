@@ -165,7 +165,7 @@ pub enum Problem {
     NoSpeech,
     Connection,
     /// The engine's login was refused (HTTP 401): it still had a login from before a /login
-    /// or a sign-out elsewhere (item 15).
+    /// or a sign-out elsewhere.
     LoginRefused,
     MicLost,
     /// Can't record (denied, or the recorder failed).
@@ -1379,7 +1379,7 @@ pub fn event(app: &mut App, e: Event) -> Task<Message> {
         Event::Live(..) | Event::Done(..) | Event::Cancelled(_) => {}
         Event::Problem(p) => {
             // A refused login or a lost connection: this engine may hold an old login or an old
-            // Claude Code. It goes; the next press starts a fresh one (item 15).
+            // Claude Code. It goes; the next press starts a fresh one.
             if matches!(p, Problem::LoginRefused | Problem::Connection) && app.voice.alive() {
                 vlog(format_args!("engine dropped after {p:?}: the next use starts a fresh one"));
                 app.voice.lost();

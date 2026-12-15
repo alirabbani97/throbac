@@ -5,7 +5,7 @@ members = ["crates/termcode-core", "crates/termcode", "crates/termcode-iced", "c
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "2.11.0"
+version = "2.11.1"
 
 [workspace.dependencies]
 termcode-core = { path = "crates/termcode-core" }

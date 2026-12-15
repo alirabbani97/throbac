@@ -1,4 +1,4 @@
-//! The chat view's layout engine (prototype DESIGN.md section 9): lays each conversation item out
+//! The chat view's layout engine: lays each conversation item out
 //! on a fixed-width cell grid, so the terminal's selection code (text, rectangle, lasso, pieces,
 //! clean copy) works in the chat too. UI-agnostic: the UI draws `Row`s of `Cell`s.
 
@@ -1029,8 +1029,6 @@ fn settled(item: &Item) -> bool {
         Item::Assistant { done, .. } | Item::Thinking { done, .. } => *done,
         Item::Tool(t) => t.result.is_some(),
         Item::Request { state, .. } => *state != RequestState::Pending,
-        #[allow(unreachable_patterns)]
-        _ => false, // a variant this crate doesn't know yet: always re-checked
     }
 }
 
@@ -1470,7 +1468,7 @@ mod tests {
         c.items.extend([user("also this"), call("c", "Bash", "make", None)]);
         d.sync(&c, 60);
         assert_eq!(&shown(&d)[4..], ["     ⏺ All good.", "  also this", "     ▸ 1 step · running: make"]);
-        // Only text: no toggle, as before (also while it streams).
+        // Only text: no toggle (also while it streams).
         let mut c = conv(vec![user("hi"), Item::Assistant { text: "Hel".into(), done: false }]);
         c.status = Status::Working;
         let mut d = Doc::new();
