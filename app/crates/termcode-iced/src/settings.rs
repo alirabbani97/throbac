@@ -27,8 +27,6 @@ use crate::UI_FONT;
 use crate::terminal::FONT;
 use crate::theme::{p, shape};
 
-// Design tokens.
-
 /// The alias "Try" field's widget id.
 pub const TRY_ID: &str = "settings-alias-try";
 /// The page's scrollable (a What's new demo scrolls it to the row it's about).
@@ -359,7 +357,7 @@ impl std::fmt::Display for Sound {
     }
 }
 
-/// Minutes in a list: "15 min", "1 h", "Never" (0).
+/// Minutes in a list: "after 15 min", "after 1 h", "Never" (0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mins(pub u32);
 
@@ -556,7 +554,7 @@ impl Settings {
     }
 
     pub fn view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
-        let tilde = |p: &Option<PathBuf>, name: &str| p.as_deref().map_or(format!("~/.config/throbac/{name}"), tilde);
+        let tilde = |p: &Option<PathBuf>, name: &str| p.as_deref().map_or(format!("~/.config/throbac/{name}"), crate::sidebar::tilde);
         let (meta, body) = match self.view {
             View::Main => (tilde(&self.paths.config, "config.toml"), general(ctx, self.auto_editor)),
             View::Claude => (tilde(&self.paths.config, "config.toml"), claude_tabs(ctx)),
@@ -1252,7 +1250,7 @@ fn about<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         Some(i) => vec![
             format!("Version {version} ({})", i.short()),
             match i.source() {
-                Some(src) => format!("From {}", tilde(src)),
+                Some(src) => format!("From {}", crate::sidebar::tilde(src)),
                 None => format!("From GitHub ({})", crate::update::RELEASES),
             },
             "Check for updates: Settings → General".into(),
@@ -1283,7 +1281,7 @@ fn about<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         format!("Copy log copies its last {} lines, to paste into a message", crate::log::COPY_LINES),
     ];
     if let Some(path) = &ctx.log {
-        words.push(tilde(path));
+        words.push(crate::sidebar::tilde(path));
     }
     let log =
         setting_row("Log", words, row![ctl_button("Open log", Msg::OpenLog), ctl_button("Copy log", Msg::CopyLog)].spacing(6).into(), None);
@@ -1661,17 +1659,6 @@ fn field(_: &iced::Theme, st: text_input::Status) -> text_input::Style {
         placeholder: p().dim,
         value: p().text,
         selection: p().selection[0],
-    }
-}
-
-/// `/home/u/.config/x` → `~/.config/x`.
-fn tilde(p: &Path) -> String {
-    match termcode_core::platform::home() {
-        Some(h) if !h.as_os_str().is_empty() => match p.strip_prefix(&h) {
-            Ok(rest) => format!("~/{}", rest.display()),
-            Err(_) => p.display().to_string(),
-        },
-        _ => p.display().to_string(),
     }
 }
 

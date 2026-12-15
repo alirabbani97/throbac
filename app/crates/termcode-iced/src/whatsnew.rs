@@ -86,7 +86,7 @@ const MORE: &[&str] = &[
 /// The pop-up, and the spotlight while one shows.
 pub struct WhatsNew {
     releases: Vec<Release>,
-    /// The changes with a demo, in order: (target, title, text).
+    /// The changes with a demo, in order: (target, title, text, the points under it).
     demos: Vec<(String, String, String, Vec<Point>)>,
     /// The demos being shown, and which one is on.
     spot: Option<(Vec<usize>, usize)>,

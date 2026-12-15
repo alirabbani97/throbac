@@ -6,9 +6,9 @@
 //! a Native tab's as the files' paths, which Claude Code turns into images. Nothing is sent: you
 //! read it over and press Enter.
 //!
-//! "Save a copy" writes a `.throbac-marks.json` that holds the image (as PNG, base64) and the
+//! "Save editable…" writes a `.throbac-marks.json` that holds the image (as PNG, base64) and the
 //! marks, so it opens here again (from Assets, or dropped on the window) to go on marking;
-//! "Save as PNG" writes the marked copy as an image.
+//! "Save PNG…" writes the marked copy as an image.
 //!
 //! Marks live in image pixels; the stage converts to and from the screen. They are drawn with
 //! quads (round dots along a stroke), so no canvas feature is needed, and the copy sent to Claude

@@ -1,6 +1,6 @@
 //! What differs on Windows, in one place: where throbac and Claude Code keep their files, how
 //! `claude` and the default shell are found, and background programs without a console window.
-//! On Linux every function here gives exactly what throbac used before.
+//! On Linux: the XDG defaults.
 
 use std::ffi::OsStr;
 #[cfg(windows)]

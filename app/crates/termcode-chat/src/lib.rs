@@ -1,5 +1,5 @@
-//! The chat view's layout engine: lays each conversation item out
-//! on a fixed-width cell grid, so the terminal's selection code (text, rectangle, lasso, pieces,
+//! The Chat view's logic. Its core is the layout engine: it lays each conversation item out on a
+//! fixed-width cell grid, so the terminal's selection code (text, rectangle, lasso, pieces,
 //! clean copy) works in the chat too. UI-agnostic: the UI draws `Row`s of `Cell`s.
 
 pub mod aliases;
@@ -921,7 +921,7 @@ impl Doc {
         layout::patch(&self.entries.get(self.local(item)?)?.item)
     }
 
-    /// Section 9 copy: no dead cells, soft wraps re-joined, trailing spaces trimmed, pieces one
+    /// Clean copy: no dead cells, soft wraps re-joined, trailing spaces trimmed, pieces one
     /// per line in the order they were made.
     pub fn copy(&self, sel: &Selection) -> String {
         sel.text(self)

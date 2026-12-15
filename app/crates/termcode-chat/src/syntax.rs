@@ -1,4 +1,4 @@
-//! A small per-line highlighter for code blocks and diffs (section 1 syntax colours): comments,
+//! A small per-line highlighter for code blocks and diffs: comments,
 //! strings, numbers, keywords, plus types, functions / macros and a few language specials.
 //! Only "inside a block comment or multi-line string" carries from line to line, so half-streamed
 //! code colours the same as it will when complete: earlier lines never depend on later ones.

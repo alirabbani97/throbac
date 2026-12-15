@@ -28,6 +28,7 @@
 #define Releases "https://github.com/alirabbani97/throbac-releases"
 
 [Setup]
+; termcode's AppId (the app before 2.0), so this replaces it in Apps.
 AppId={{61480B99-B7CB-4101-81A2-09676F8DC044}
 AppName=throbac
 AppVersion={#AppVersion}
@@ -35,10 +36,10 @@ AppVerName=throbac {#AppVersion}
 VersionInfoVersion={#NumVersion}
 AppPublisher=alirabbani97
 AppPublisherURL={#Releases}
-AppSupportURL={#Releases}/issues
+AppSupportURL=https://github.com/alirabbani97/throbac/issues
 AppUpdatesURL={#Releases}/releases
 DefaultDirName={localappdata}\Programs\throbac
-; termcode's AppId (the app before 2.0), so this replaces it in Apps; its folder isn't reused.
+; termcode's folder isn't reused.
 UsePreviousAppDir=no
 DisableDirPage=auto
 DisableProgramGroupPage=yes

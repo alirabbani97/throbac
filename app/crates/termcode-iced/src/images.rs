@@ -42,7 +42,7 @@ pub struct Stored {
 /// `$XDG_DATA_HOME/throbac/images`, else `~/.local/share/throbac/images`; on Windows
 /// `%APPDATA%\throbac\images`.
 pub fn dir() -> PathBuf {
-    termcode_core::platform::data_home().unwrap_or_else(|| PathBuf::from(".local/share")).join("throbac").join("images")
+    crate::log::dir().unwrap_or_else(std::env::temp_dir).join("images")
 }
 
 fn ext(media_type: &str) -> &'static str {
@@ -289,12 +289,12 @@ pub fn base64(path: &Path) -> io::Result<String> {
 /// Width, height and RGBA pixels.
 pub type Rgba = (u32, u32, Vec<u8>);
 
-/// A thumbnail at most 120 px high (and 360 wide) as RGBA; the full bitmap is dropped here.
 /// An image file's width and height, from its header (nothing decoded).
 pub fn dims(path: &Path) -> Option<(u32, u32)> {
     ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_dimensions().ok()
 }
 
+/// A thumbnail at most 120 px high (and 360 wide) as RGBA; the full bitmap is dropped here.
 pub fn thumb(path: &Path) -> Option<Rgba> {
     big_buffers_unmapped();
     let img = ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?;

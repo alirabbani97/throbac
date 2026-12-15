@@ -453,7 +453,7 @@ impl Prefs {
 }
 
 /// The figure columns shown, in order: those not hidden by hand, less GPU and VRAM while no
-/// process has those figures (Linux today; Windows before its second sample for GPU).
+/// process has those figures (on Linux; on Windows, GPU until its second sample).
 pub fn columns(hidden: &[Col], gpu: bool, vram: bool) -> Vec<Col> {
     Col::FIGURES
         .into_iter()
@@ -1446,7 +1446,7 @@ pub fn gpu_sum(gpus: &[GpuStat]) -> GpuSum {
     }
 }
 
-/// Each card on a line, for the GPU meter's tooltip: "Quadro K2200: 12% · 790 MB of 4.0 GB · 40 °C".
+/// Each card on a line, for the GPU meter's tooltip: "Quadro P1000: 12% · 790 MB of 4.0 GB · 40 °C".
 fn gpu_lines(gpus: &[GpuStat]) -> String {
     let line = |i: usize, g: &GpuStat| {
         let name = if g.name.is_empty() { format!("GPU {}", i + 1) } else { g.name.clone() };
@@ -2043,7 +2043,7 @@ mod tests {
     fn gpu_summary() {
         let g = |busy, used, total, temp| GpuStat { busy, used, total, temp, ..GpuStat::default() };
         assert_eq!(gpu_sum(&[]), GpuSum::default(), "no cards: no GPU or VRAM meter");
-        // This PC's one card.
+        // One card.
         let one = gpu_sum(&[g(Some(0.0), Some(790 * MB), Some(4096 * MB), Some(40.0))]);
         assert_eq!(one, GpuSum { busy: Some(0.0), used: Some(790 * MB), total: Some(4096 * MB), temp: Some(40.0) });
         // Two: the busiest one's use, memory added up, the hottest.
@@ -2053,8 +2053,8 @@ mod tests {
         // doesn't add to the whole.
         assert_eq!(gpu_sum(&[g(None, Some(MB), None, None), g(None, Some(MB), Some(MB), None)]).total, None);
         assert_eq!(gpu_sum(&[g(Some(5.0), None, Some(MB), None), g(None, Some(MB), Some(2 * MB), None)]).total, Some(2 * MB));
-        let k2200 = GpuStat { name: "Quadro K2200".into(), ..g(Some(12.0), Some(790 * MB), Some(4096 * MB), Some(40.0)) };
-        assert_eq!(gpu_lines(&[k2200]), "Quadro K2200: 12% · 790 MB of 4.0 GB · 40 °C");
+        let card = GpuStat { name: "Quadro P1000".into(), ..g(Some(12.0), Some(790 * MB), Some(4096 * MB), Some(40.0)) };
+        assert_eq!(gpu_lines(&[card]), "Quadro P1000: 12% · 790 MB of 4.0 GB · 40 °C");
         assert_eq!(
             gpu_lines(&[g(None, None, None, Some(50.0)), g(Some(1.0), Some(MB), None, None)]),
             "The busiest card's use; memory of all cards together:\nGPU 1: 50 °C\nGPU 2: 1% · 1 MB"

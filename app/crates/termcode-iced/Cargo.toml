@@ -3,13 +3,15 @@ name = "termcode-iced"
 description = "throbac window (iced): session tabs of termcode-core terminals."
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+publish.workspace = true
 version.workspace = true
 
 [dependencies]
 termcode-core.workspace = true
 # Chat view layout.
 termcode-chat = { path = "../termcode-chat" }
-# Card inputs/answers (card.rs); already in the tree via termcode-core.
+# Card inputs/answers (card.rs).
 serde_json = "1"
 # No tiny-skia software fallback or theme detection: GPU rendering only.
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "x11", "wayland", "thread-pool", "crisp", "advanced", "image-without-codecs", "canvas"] }

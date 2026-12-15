@@ -147,7 +147,7 @@ pub fn line(w: &Wait, on: bool, clock: impl Fn(i64) -> String) -> String {
     }
 }
 
-/// The reset in Claude Code's limit line ("You've hit your limit · resets 5pm (Asia/Tashkent)",
+/// The reset in Claude Code's limit line ("You've hit your limit · resets 5pm (Europe/Berlin)",
 /// "resets 5:30pm", "resets Dec 3, 5pm"): the next such local time after `now`. `offset` gives
 /// the local zone's offset (seconds east of UTC) at an instant.
 pub fn reset_in_text(text: &str, now: i64, offset: impl Fn(i64) -> i64) -> Option<i64> {
@@ -209,7 +209,7 @@ fn days(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// The civil date of a day number.
+/// Days since 1970-01-01 as (year, month 1–12, day 1–31) (Howard Hinnant's civil_from_days).
 pub(crate) fn civil(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
@@ -299,16 +299,16 @@ mod tests {
 
     #[test]
     fn reset_times_in_claude_codes_text() {
-        // A zone at UTC+5 with no daylight saving. 2026-01-05 10:00 local.
-        let pk = |_: i64| 5 * 3600;
-        let now = days(2026, 1, 5) * 86_400 + 5 * 3600;
-        let local = |y, m, d, h: i64, min: i64| days(y, m, d) * 86_400 + h * 3600 + min * 60 - 5 * 3600;
-        let r = |t: &str| reset_in_text(t, now, pk);
-        assert_eq!(r("You've hit your limit · resets 5pm (Asia/Tashkent)"), Some(local(2026, 1, 5, 17, 0)));
+        // Berlin in winter: UTC+1. 2026-01-05 10:00 local.
+        let zone = |_: i64| 3600;
+        let now = days(2026, 1, 5) * 86_400 + 9 * 3600;
+        let local = |y, m, d, h: i64, min: i64| days(y, m, d) * 86_400 + h * 3600 + min * 60 - 3600;
+        let r = |t: &str| reset_in_text(t, now, zone);
+        assert_eq!(r("You've hit your limit · resets 5pm (Europe/Berlin)"), Some(local(2026, 1, 5, 17, 0)));
         assert_eq!(r("You've hit your session limit · resets 5:30am"), Some(local(2026, 1, 6, 5, 30)), "already past today: tomorrow");
         assert_eq!(r("resets 12am"), Some(local(2026, 1, 6, 0, 0)));
         assert_eq!(r("resets 12:15pm"), Some(local(2026, 1, 5, 12, 15)));
-        assert_eq!(r("You've hit your weekly limit · resets Jan 9, 5pm (Asia/Tashkent)"), Some(local(2026, 1, 9, 17, 0)));
+        assert_eq!(r("You've hit your weekly limit · resets Jan 9, 5pm (Europe/Berlin)"), Some(local(2026, 1, 9, 17, 0)));
         assert_eq!(r("resets Jan 2, 9am"), Some(local(2027, 1, 2, 9, 0)), "past this year: next year's");
         assert_eq!((r("You've hit your limit"), r("resets soon"), r("resets 25pm")), (None, None, None));
         assert_eq!(civil(days(2028, 2, 29)), (2028, 2, 29));

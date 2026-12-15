@@ -94,7 +94,7 @@ const NEW_TAB_PX: f32 = 44.0;
 const TAB_MIN_CHARS: usize = 8;
 /// The "▾ N" button's width.
 const TAB_LIST_PX: f32 = 46.0;
-/// A fixed-width tab's padding, unread slot and ×, measured (about 43 px at 110%): the room left
+/// A fixed-width tab's padding, unread slot and ×, measured (about 44 px at 110%): the room left
 /// is its title's.
 const TAB_FIXED_CHROME_PX: f32 = 44.0 + TAB_ICON_PX;
 /// The shortest gap between two tab steps of the wheel.
@@ -384,12 +384,14 @@ struct App {
     resume_into: Option<u64>,
     /// The folder picker (New workspace → Browse…) is open: only one at a time.
     browsing: bool,
-    /// The tab under the pointer (its × shows), the workspace row (its ⋯ shows), the panel's
-    /// drag handle.
+    /// The tab under the pointer (its × shows).
     hover_tab: Option<u64>,
     /// The panel's tab row under the pointer (a tab drag's drop target there).
     hover_row: Option<u64>,
+    /// The workspace row under the pointer (its ⋯ shows).
     hover_ws: Option<u64>,
+    /// The pointer is on the panel's drag handle.
+    hover_handle: bool,
     /// The Workspaces panel's search: matches names, folders and tab names.
     ws_query: String,
     /// The panel shows the Files tab (the current workspace's folder) instead of Workspaces.
@@ -399,7 +401,6 @@ struct App {
     mcp_added: Option<bool>,
     mcp_busy: bool,
     tree: filetree::Tree,
-    hover_handle: bool,
     /// The PC's RAM (the panel's RAM bars), read at start.
     ram: u64,
     /// The last click on a panel tab row: a second one on it within 400 ms renames it.
@@ -408,19 +409,21 @@ struct App {
     ws_click: Option<(u64, std::time::Instant)>,
     /// The last press on a workspace's footer: a second within 400 ms opens Resources.
     foot_click: Option<(u64, std::time::Instant)>,
-    /// Rewind (rewind.rs): the list or its dialog, the last Esc in a chat that did nothing (the
-    /// first of Esc Esc), and the restores under way by tab.
+    /// Rewind (rewind.rs): the list or its dialog, and the restores under way by tab.
     rewind: Option<rewind::Rewind>,
+    rewind_runs: std::collections::HashMap<u64, Run>,
+    /// The last Esc in a chat that did nothing (the first of Esc Esc).
     esc_at: Option<(u64, std::time::Instant)>,
     /// When a press outside closed the model picker: the press on the model chip that did it
     /// mustn't reopen it on release.
     picker_closed_at: Option<std::time::Instant>,
     /// Esc was let go since the last Esc in a chat (a held Esc repeats without it).
     esc_up: bool,
-    rewind_runs: std::collections::HashMap<u64, Run>,
     /// The find bar (find.rs), the last query (the bar opens with it), and Shift held (Enter in
     /// the bar goes back).
     find: Option<find::Find>,
+    find_last: String,
+    find_shift: bool,
     /// The Go to line bar (goto.rs).
     goto: Option<goto::Goto>,
     /// The image viewer and annotator (annotate.rs), while open.
@@ -430,8 +433,6 @@ struct App {
     /// The low-memory warning shows (until memory is clearly back), and seconds to the next check.
     mem_low: bool,
     mem_wait: u32,
-    find_last: String,
-    find_shift: bool,
     /// The shown tab, marked unread by the user: it stays unread until another tab is shown.
     keep_unread: Option<u64>,
     /// The Claude Code update guard (termcode_chat::guard): the last version checked. While a
@@ -2415,7 +2416,7 @@ impl App {
         )
     }
 
-    /// Every 15 s: the PC's memory. Nearly out, a warning naming the biggest program (found off the
+    /// Every 16 s: the PC's memory. Nearly out, a warning naming the biggest program (found off the
     /// UI thread); clearly back, it goes. Idle tabs also sleep sooner while it's low.
     fn check_memory(&mut self) -> Task<Message> {
         if self.mem_wait > 0 {
@@ -3568,7 +3569,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 return app.toasts.push("This tab is restarting", "Send in a moment; your draft stays in the input.", false);
             }
             let Some(s) = app.chat_mut(id) else { return Task::none() };
-            // `/btw <question>` goes to the sidebar's By the way, not to Claude.
+            // `/btw <question>` goes to the sidebar's Side quest, not to Claude.
             let draft = s.input.text();
             if !s.writing()
                 && let Some(rest) = draft.trim_start().strip_prefix("/btw")
@@ -4664,8 +4665,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::MemoryLow(m, big) => {
             let left = format!("{} of {} left.", resources::bytes(m.free), resources::bytes(m.limit));
             let who = big.map(|(name, mem)| format!(" {name} is using {}.", resources::bytes(mem))).unwrap_or_default();
+            let windows = if cfg!(windows) { " (Windows says \"the paging file is too small\")" } else { "" };
             let body = format!(
-                "{left}{who} Close something before programs start failing (Windows says \"the paging file is too small\"). Tabs set to sleep when idle now do so after 2 minutes."
+                "{left}{who} Close something before programs start failing{windows}. Tabs set to sleep when idle now do so after 2 minutes."
             );
             app.ram_alert("Your PC is nearly out of memory", &body);
             app.toasts.set(MEMORY_TOAST, "Your PC is nearly out of memory", body, true, None, None);
@@ -4948,8 +4950,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.overlay = None;
             app.confirm = Some(c);
         }
-        // Esc no widget took: closes a dialog, else answers the card (if any).
-        // A dialog, then the peek, then the markdown panel (which asks if it has edits).
+        // Esc no widget took: closes the topmost thing open, else answers the card (if any).
         // Nothing has focus while the rewind is open, so its Esc arrives here.
         Message::Escape if app.rewind.is_some() => return rewind_update(app, rewind::Msg::Esc),
         Message::Escape if app.wake.is_some() => return update(app, Message::WakeAnswer(false)),
@@ -6360,10 +6361,10 @@ fn pick_folder(start: &Path) -> Result<Option<PathBuf>, String> {
     Ok(rfd::FileDialog::new().set_title("Choose the workspace folder").set_directory(start).pick_folder())
 }
 
-/// Other targets: no picker yet.
+/// Other systems: no folder picker.
 #[cfg(not(any(unix, windows)))]
 fn pick_folder(_start: &Path) -> Result<Option<PathBuf>, String> {
-    Err("Browse… isn't available here yet: type the folder's path.".to_owned())
+    Err("Browse… isn't available on this system: type the folder's path.".to_owned())
 }
 
 /// The desktop's folder picker, starting in `start`: zenity, which shows GNOME's own dialog.
@@ -6379,7 +6380,9 @@ fn pick_folder(start: &Path) -> Result<Option<PathBuf>, String> {
         .stderr(std::process::Stdio::null())
         .output()
         .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => "Browse… needs zenity, the desktop's dialog helper (sudo apt install zenity).".to_owned(),
+            std::io::ErrorKind::NotFound => {
+                "Browse… needs zenity, the desktop's dialog helper (install zenity with your package manager).".to_owned()
+            }
             _ => format!("Couldn't open the folder picker: {e}"),
         })?;
     // Cancel or closing the dialog exits 1.
@@ -6412,10 +6415,10 @@ fn save_file(title: &str, first: &Path, filter: (&str, &str)) -> Result<Option<P
     Ok(d.save_file())
 }
 
-/// Other targets: no dialog yet.
+/// Other systems: no save dialog.
 #[cfg(not(any(unix, windows)))]
 fn save_file(_title: &str, _first: &Path, _filter: (&str, &str)) -> Result<Option<PathBuf>, String> {
-    Err("Saving isn't available here yet.".to_owned())
+    Err("Saving isn't available on this system.".to_owned())
 }
 
 /// The desktop's save dialog (zenity), at `first` (its folder and name), showing files that
@@ -6430,7 +6433,9 @@ fn save_file(title: &str, first: &Path, filter: (&str, &str)) -> Result<Option<P
         .stderr(std::process::Stdio::null())
         .output()
         .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => "Saving needs zenity, the desktop's dialog helper (sudo apt install zenity).".to_owned(),
+            std::io::ErrorKind::NotFound => {
+                "Saving needs zenity, the desktop's dialog helper (install zenity with your package manager).".to_owned()
+            }
             _ => format!("Couldn't open the save dialog: {e}"),
         })?;
     // Cancel or closing the dialog exits 1.
@@ -8799,7 +8804,7 @@ fn ws_matches(w: &workspace::Workspace, q: &str, home: &Path) -> bool {
 const MARK_SLOT: f32 = 7.0;
 
 /// A panel tab row's name and folder within `px`. The name stays whole and the folder takes
-/// what's left, its start cut ("…/web-dev/portfolio" → "…portfolio"), or is dropped when under 6
+/// what's left, its start cut ("…/code/gallery" → "…gallery"), or is dropped when under 6
 /// chars would show. A name too long on its own is cut, at the end, or at the start when it is
 /// itself a folder (an unnamed shell). Mono 12 is 7.2 px a char, Mono 11 6.6, the gap 6.
 fn fit_row(name: &str, path: Option<&str>, px: f32) -> (String, Option<String>) {
@@ -9262,7 +9267,8 @@ fn shell_path() {
     let started = std::time::Instant::now();
     // Into a file, not a pipe: something its start-up files leave running may keep a pipe open.
     let file = std::env::temp_dir().join(format!("throbac-path-{}.txt", std::process::id()));
-    let child = std::fs::File::create(&file).and_then(|f| {
+    // create_new: never write through a file (or link) someone else put there.
+    let child = std::fs::File::create_new(&file).and_then(|f| {
         Command::new(&shell)
             .args(["-ilc", &format!("echo {PATH_MARK}; printenv PATH")])
             .stdin(Stdio::null())
@@ -9499,7 +9505,7 @@ fn main() {
 #[cfg(windows)]
 fn one_copy() -> Result<Option<std::fs::File>, String> {
     use std::os::windows::fs::OpenOptionsExt;
-    let Some(dir) = termcode_core::platform::data_home().map(|d| d.join("throbac")) else { return Ok(None) };
+    let Some(dir) = log::dir() else { return Ok(None) };
     let _ = std::fs::create_dir_all(&dir);
     const ERROR_SHARING_VIOLATION: i32 = 32;
     // Started by a restart into an update: the old copy is still saving and closing; wait for it.
@@ -9786,7 +9792,7 @@ fn settings_effect(app: &mut App, e: settings::Effect) -> Task<Message> {
         Effect::Aliases(list) => {
             let n = list.len();
             app.aliases = Arc::new(list);
-            app.toasts.push("Aliases saved", format!("{n} aliases loaded"), false)
+            app.toasts.push("Aliases saved", format!("{n} {} loaded", if n == 1 { "alias" } else { "aliases" }), false)
         }
         Effect::Toast { title, body } => app.toasts.push(title, body, false),
         Effect::FocusTry => iced::widget::operation::focus(settings::TRY_ID),
@@ -10094,7 +10100,7 @@ mod tests {
     }
 
     /// A tab dropped for a view change or a restart: its terminal's late Exit (or anything else)
-    /// no longer reaches the app, so it can't stop the tab started in its place.
+    /// doesn't reach the app, so it can't stop the tab started in its place.
     #[test]
     fn a_dropped_tabs_terminal_is_not_heard() {
         use termcode_core::Notice;
@@ -10358,12 +10364,12 @@ mod tests {
     /// long on its own is cut (a shell's folder name keeps its end).
     #[test]
     fn panel_rows_keep_the_name() {
-        let path = Some("…/web-dev/3d-portfolio-site");
-        assert_eq!(fit_row("Portfolio Master", path, 400.0), ("Portfolio Master".into(), Some("…/web-dev/3d-portfolio-site".into())));
+        let path = Some("…/code/3d-gallery-site");
+        assert_eq!(fit_row("Release Notes v2", path, 400.0), ("Release Notes v2".into(), Some("…/code/3d-gallery-site".into())));
         // 16 chars of name = 115.2 px, then the 6 px gap: 70 px left = 10 chars of folder.
-        assert_eq!(fit_row("Portfolio Master", path, 191.5), ("Portfolio Master".into(), Some("…olio-site".into())));
-        assert_eq!(fit_row("Portfolio Master", path, 140.0), ("Portfolio Master".into(), None));
-        assert_eq!(fit_row("Portfolio Master", path, 73.0), ("Portfolio…".into(), None));
+        assert_eq!(fit_row("Release Notes v2", path, 191.5), ("Release Notes v2".into(), Some("…lery-site".into())));
+        assert_eq!(fit_row("Release Notes v2", path, 140.0), ("Release Notes v2".into(), None));
+        assert_eq!(fit_row("Release Notes v2", path, 73.0), ("Release N…".into(), None));
         assert_eq!(fit_row("…/tools/throbac", None, 73.0), ("…s/throbac".into(), None));
     }
     use std::path::{Path, PathBuf};

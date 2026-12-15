@@ -336,21 +336,9 @@ pub fn new_uuid() -> String {
     format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
 }
 
-/// 16 random bytes from /dev/urandom.
-#[cfg(unix)]
-fn random_16() -> [u8; 16] {
-    use std::io::Read;
-    let mut b = [0u8; 16];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut b);
-    }
-    b
-}
-
-/// 16 random-enough bytes without /dev/urandom or a new crate: each half is a hash keyed by a
-/// fresh `RandomState` (seeded from the OS's random source) over the time, a counter and the
-/// process id. Unique ids are what's needed, not secrets.
-#[cfg(not(unix))]
+/// 16 random-enough bytes: each half is a hash keyed by a fresh `RandomState` (seeded from the
+/// OS's random source) over the time, a counter and the process id. Unique ids are what's
+/// needed, not secrets.
 fn random_16() -> [u8; 16] {
     use std::hash::{BuildHasher, Hasher};
     use std::sync::atomic::{AtomicU64, Ordering};

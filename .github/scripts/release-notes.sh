@@ -26,7 +26,7 @@ section=$(printf '%s\n' "$section" | awk '
 section=${section:-"- Fixes and improvements."}
 base="https://github.com/$repo/releases/download/v$v"
 cat <<EOF
-**throbac $v for Windows and Linux**: a fast, native desktop app for Claude Code. Released $date, built from ${sha:0:12}.
+**throbac $v for Windows and Linux**: a light, native desktop app for Claude Code. Released $date, built from ${sha:0:12}.
 
 ## What's new
 $section
@@ -45,5 +45,5 @@ throbac needs Claude Code, installed separately: see [Claude Code's setup page](
 
 Already installed? throbac updates itself: an **Update** button appears in the tab row when a new version is out.
 
-All versions: [CHANGELOG](https://github.com/$repo/blob/main/CHANGELOG.md). Features and help: [README](https://github.com/$repo#readme). Feedback and bugs: [open an issue](https://github.com/$repo/issues). If throbac helps you, please star and watch the repo.
+All versions: [CHANGELOG](https://github.com/$repo/blob/main/CHANGELOG.md). Features and help: [README](https://github.com/$repo#readme). Feedback and bugs: [open an issue](https://github.com/alirabbani97/throbac/issues). If throbac helps you, please star and watch the repo.
 EOF

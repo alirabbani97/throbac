@@ -636,7 +636,7 @@ impl Store {
         let kind = if claude {
             Kind::Claude(ClaudeTab {
                 session_id: crate::claude::new_uuid(),
-                // Chat is the default (layout B); Native is on demand.
+                // Chat is the default; Native is on demand.
                 view: View::Chat,
                 model: None,
                 effort: None,
@@ -1058,14 +1058,14 @@ mod tests {
     #[test]
     fn new_workspace_fields() {
         let home = tmp_dir("new");
-        for d in ["code/ferry", "code/fern", "code/khaata", "code/.hidden", "docs"] {
+        for d in ["code/ferry", "code/fern", "code/kiln", "code/.hidden", "docs"] {
             fs::create_dir_all(home.join(d)).unwrap();
         }
         fs::write(home.join("code/file.txt"), "").unwrap();
         let m = |t: &str| folder_matches(t, &home, 6);
         assert_eq!(m("~/co"), ["~/code"]);
         assert_eq!(m("~"), ["~/code", "~/docs"]);
-        assert_eq!(m("~/code/"), ["~/code/fern", "~/code/ferry", "~/code/khaata"], "folders only, no hidden");
+        assert_eq!(m("~/code/"), ["~/code/fern", "~/code/ferry", "~/code/kiln"], "folders only, no hidden");
         assert_eq!(m("~/code/."), ["~/code/.hidden"]);
         assert_eq!(m("~/code/fe"), ["~/code/fern", "~/code/ferry"]);
         assert!(m("code").is_empty() && m("~/nope/").is_empty());
@@ -1090,12 +1090,12 @@ mod tests {
         );
         let (path, name) = chk(&s, "~/code/fern", "").unwrap();
         assert_eq!((path, name.as_str()), (crate::platform::canonicalize(&home.join("code/fern")).unwrap(), "fern"));
-        assert_eq!(chk(&s, "~/code/khaata", "  ledger ").unwrap().1, "ledger");
+        assert_eq!(chk(&s, "~/code/kiln", "  pottery ").unwrap().1, "pottery");
 
         // Recent: created and deleted folders, newest first, then the workspaces' own.
-        let k = s.create(&home.join("code/khaata"), None);
+        let k = s.create(&home.join("code/kiln"), None);
         s.delete(k);
-        assert_eq!(s.recent_folders(), [home.join("code/khaata"), home.join("code/ferry")]);
+        assert_eq!(s.recent_folders(), [home.join("code/kiln"), home.join("code/ferry")]);
         fs::remove_dir_all(home).unwrap();
     }
 

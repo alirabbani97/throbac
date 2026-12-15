@@ -534,6 +534,7 @@ impl Settings {
                 "auto_continue" => c.auto_continue = flag(&mut errs).unwrap_or(c.auto_continue),
                 "claude_auto_restart" => c.claude_auto_restart = flag(&mut errs).unwrap_or(c.claude_auto_restart),
                 "memory_guard" => c.memory_guard.on = flag(&mut errs).unwrap_or(c.memory_guard.on),
+                // "guard_termcode": the key before the rename.
                 "guard_throbac" | "guard_termcode" => {
                     c.memory_guard.throbac = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.throbac)
                 }

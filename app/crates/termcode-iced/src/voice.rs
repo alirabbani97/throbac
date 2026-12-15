@@ -58,7 +58,7 @@ pub const BACKGROUND_DELAY: Duration = Duration::from_secs(20);
 /// The voice engine's folder: `<data>/throbac/voice`, throbac's own and empty. Claude runs in
 /// it, so it is left out of "Resume a Claude session…".
 pub fn dir() -> Option<PathBuf> {
-    Some(termcode_core::platform::data_home()?.join("throbac").join("voice"))
+    Some(crate::log::dir()?.join("voice"))
 }
 
 /// The engine's own settings layer: voice on, hold to talk, never sent by itself; no hooks or
@@ -799,7 +799,7 @@ impl Engine {
         Ok(Engine { tx, term, next: 0 })
     }
 
-    /// Starts dictation `n` (returned): Space held until `release` or `cancel`.
+    /// Starts dictation `n` (returned): Space held until `release`.
     pub fn hold(&mut self) -> u64 {
         self.next += 1;
         let _ = self.tx.send(Msg::Cmd(Cmd::Hold(self.next)));

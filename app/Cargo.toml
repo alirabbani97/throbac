@@ -5,7 +5,9 @@ members = ["crates/termcode-core", "crates/termcode-iced", "crates/termcode-chat
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "2.11.1"
+repository = "https://github.com/alirabbani97/throbac"
+publish = false
+version = "2.11.2"
 
 [workspace.dependencies]
 termcode-core = { path = "crates/termcode-core" }

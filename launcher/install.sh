@@ -61,8 +61,8 @@ if rev="$(git -C "$root" rev-parse HEAD 2>/dev/null)"; then
         echo "app/ or launcher/ has uncommitted changes; building the last commit (${rev:0:12}) from a copy…"
         mkdir -p "$src"
         # -m: fresh mtimes, so cargo rebuilds what changed (git archive stamps the commit time).
-        # shortcut: files deleted since the last copy stay in $src (the build ignores them);
-        # remove app/target/update-src by hand if it ever matters.
+        # Files deleted since the last copy stay in $src (the build ignores them); remove
+        # app/target/update-src by hand if it ever matters.
         git -C "$root" archive "$rev" app launcher | tar -x -m -C "$src"
     fi
 else

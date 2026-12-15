@@ -47,7 +47,7 @@ pub enum Entry {
         swatches: Vec<(Option<Color>, bool, Message)>,
         buttons: Vec<(Icon, Option<Message>)>,
     },
-    /// A row with an on/off switch at its right (and the word, for the square theme); a press
+    /// A row with an on/off switch and its word at the right; a press
     /// sends `on` and keeps the menu open.
     Toggle {
         label: String,

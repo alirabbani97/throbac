@@ -31,7 +31,7 @@ const USER_WAIT: Duration = Duration::from_secs(5);
 
 /// Where the relay leaves each session's latest JSON: `<data>/throbac/status/<session>.json`.
 pub fn dir() -> Option<PathBuf> {
-    Some(termcode_core::platform::data_home()?.join("throbac").join("status"))
+    Some(crate::log::dir()?.join("status"))
 }
 
 /// The `--settings` file for a Native tab's Claude (`<status dir>/claude-settings.json`, written
@@ -135,7 +135,7 @@ pub fn hook() -> ! {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hook {
     pub tab: u64,
-    /// `UserPromptSubmit`, `Notification`, `Stop` or `StopFailure`.
+    /// `SessionStart`, `UserPromptSubmit`, `Notification`, `Stop` or `StopFailure`.
     pub event: String,
     /// A Notification's type (`permission_prompt`, `idle_prompt`, `elicitation_dialog`, ...), or
     /// a StopFailure's error (`rate_limit`, `server_error`, ...).

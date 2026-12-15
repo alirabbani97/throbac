@@ -823,22 +823,9 @@ pub(crate) fn day_time(t: i64, clock: Clock) -> String {
     if day(t) == day(now) {
         return hhmm(t, clock);
     }
-    let (_, m, d) = civil(day(t));
+    let (_, m, d) = crate::autocontinue::civil(day(t));
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     format!("{} {d}, {}", MONTHS[(m - 1) as usize], hhmm(t, clock))
-}
-
-/// Days since 1970-01-01 as (year, month 1–12, day 1–31) (Howard Hinnant's civil_from_days).
-fn civil(z: i64) -> (i64, u32, u32) {
-    let z = z + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
 /// While files are dragged over the window: the panel says it takes them.
@@ -888,7 +875,7 @@ fn chip<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
         .into()
 }
 
-/// A confirming button in red text (Remove).
+/// A confirming button, white on red (Remove).
 fn danger_button<'a>(s: &'a str, on: Msg) -> Element<'a, Msg> {
     button(label(s).size(10.5).font(Font { weight: Weight::Bold, ..UI_FONT }))
         .padding([1, 7])
@@ -925,9 +912,9 @@ mod tests {
 
     #[test]
     fn dates_and_sizes() {
-        assert_eq!(civil(0), (1970, 1, 1));
-        assert_eq!(civil(20_423), (2025, 12, 1));
-        assert_eq!(civil(-1), (1969, 12, 31));
+        assert_eq!(crate::autocontinue::civil(0), (1970, 1, 1));
+        assert_eq!(crate::autocontinue::civil(20_423), (2025, 12, 1));
+        assert_eq!(crate::autocontinue::civil(-1), (1969, 12, 31));
         assert_eq!(
             (bytes(999), bytes(245_000), bytes(1_250_000), bytes(42_000_000)),
             ("999 B".into(), "245 KB".into(), "1.2 MB".into(), "42 MB".into())

@@ -6,7 +6,7 @@
 //! Windows: a Toolhelp snapshot (pid, parent, name), GetProcessTimes and the process memory
 //! counters (private bytes), and the "GPU Engine" / "GPU Process Memory" performance counters
 //! (what Task Manager shows; Windows 10 1709+). Linux: /proc (CPU time, resident memory); no GPU
-//! figures per process yet.
+//! figures per process there.
 //!
 //! The whole PC (`Pc`, read by a `PcSampler` only while the Resources view shows): CPU use, all
 //! cores and each, the CPU's temperature, and each graphics card's use, memory and temperature.
@@ -298,7 +298,7 @@ pub struct GpuStat {
     /// What matches it between sources: on Windows its adapter as the GPU counters name it
     /// ("luid_0x00000000_0x0000d1a3"), on Linux "nvidia 0", "card1".
     pub key: String,
-    /// "Quadro K2200"; empty when unknown.
+    /// "Quadro P1000"; empty when unknown.
     pub name: String,
     /// Use, 0–100 (Windows: its busiest engine, as Task Manager shows).
     pub busy: Option<f64>,
@@ -657,7 +657,7 @@ fn run_smi() -> Option<Vec<GpuStat>> {
 }
 
 /// nvidia-smi's lines, one a card: use %, memory used and in all (MiB), °C, name ("0, 790, 4096,
-/// 40, Quadro K2200"). A field it can't give reads "[N/A]" (or "[Not Supported]"): left empty.
+/// 40, Quadro P1000"). A field it can't give reads "[N/A]" (or "[Not Supported]"): left empty.
 fn nvidia(text: &str) -> Vec<GpuStat> {
     let num = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0);
     let mib = |s: &str| num(s).map(|v| (v * 1024.0 * 1024.0) as u64);
@@ -713,7 +713,7 @@ fn adapter_busy(items: &[(String, f64)]) -> HashMap<String, f64> {
     out
 }
 
-/// A card's name as both DXGI and nvidia-smi give it: "NVIDIA Quadro K2200" and "Quadro K2200"
+/// A card's name as both DXGI and nvidia-smi give it: "NVIDIA Quadro P1000" and "Quadro P1000"
 /// are the same card.
 #[cfg(any(windows, test))]
 fn card_name(name: &str) -> String {
@@ -1056,7 +1056,7 @@ mod win {
         engines: Counter,
         memory: Counter,
         /// Each adapter's dedicated memory in use: a process figure above its adapter's is a
-        /// counter glitch (seen: 120 GB for one process on a 1 GB card) and is left out.
+        /// counter glitch (say, 120 GB for one process on a 1 GB card) and is left out.
         adapters: Counter,
         collected: bool,
     }
@@ -1358,7 +1358,7 @@ mod tests {
         .unwrap();
         assert_eq!((m.free, m.limit, m.avail), (5_000_000 * 1024, 18_000_000 * 1024, 4_000_000 * 1024));
         assert!(!m.low() && m.recovered());
-        // A 36 GB machine near its commit limit: 54.6 GB limit, 0.4 GB left.
+        // Near the commit limit: 54.6 GB limit, 0.4 GB left.
         let out = Memory { free: 4 * gb / 10, limit: 546 * gb / 10, ram: 36 * gb, avail: gb };
         assert!(out.low() && !out.recovered() && out.too_low_to_start());
         let tight = Memory { free: 3 * gb, limit: 546 * gb / 10, ram: 36 * gb, avail: gb };
@@ -1460,13 +1460,13 @@ mod tests {
     #[test]
     fn nvidia_smi_lines() {
         let mib = 1u64 << 20;
-        // A real nvidia-smi line (a Quadro K2200, which printed no name), with a name added last
+        // An nvidia-smi line (a Quadro P1000, which printed no name), with a name added last
         // as throbac's query asks.
         assert_eq!(
-            nvidia("0, 790, 4096, 40, Quadro K2200\n"),
+            nvidia("0, 790, 4096, 40, Quadro P1000\n"),
             [GpuStat {
                 key: "nvidia 0".into(),
-                name: "Quadro K2200".into(),
+                name: "Quadro P1000".into(),
                 busy: Some(0.0),
                 used: Some(790 * mib),
                 total: Some(4096 * mib),
@@ -1549,7 +1549,7 @@ mod tests {
         let by_name = |a: &GpuStat, b: &GpuStat| card_name(&a.name) == card_name(&b.name);
         // DXGI's cards, then the GPU counters' figures by adapter.
         let mut cards =
-            vec![GpuStat { total: Some(4 << 30), ..card("luid_a", "NVIDIA Quadro K2200") }, card("luid_b", "Intel(R) UHD Graphics 630")];
+            vec![GpuStat { total: Some(4 << 30), ..card("luid_a", "NVIDIA Quadro P1000") }, card("luid_b", "Intel(R) UHD Graphics 630")];
         merge_cards(
             &mut cards,
             vec![GpuStat { busy: Some(12.0), used: Some(1 << 30), ..card("luid_a", "") }, card("luid_gone", "")],
@@ -1563,13 +1563,13 @@ mod tests {
         // nvidia-smi by name: its temperature added, the counters' figures kept.
         merge_cards(
             &mut cards,
-            vec![GpuStat { busy: Some(99.0), temp: Some(51.0), total: Some(1), ..card("nvidia 0", "Quadro K2200") }],
+            vec![GpuStat { busy: Some(99.0), temp: Some(51.0), total: Some(1), ..card("nvidia 0", "Quadro P1000") }],
             by_name,
         );
         assert_eq!((cards[0].temp, cards[0].busy, cards[0].total, cards[1].temp), (Some(51.0), Some(12.0), Some(4 << 30), None));
         // DXGI failed: the other source's cards as they are.
         let mut none = Vec::new();
-        merge_cards(&mut none, vec![card("nvidia 0", "Quadro K2200")], by_name);
+        merge_cards(&mut none, vec![card("nvidia 0", "Quadro P1000")], by_name);
         assert_eq!(none.len(), 1);
         // Two of the same card: each nvidia-smi line to its own.
         let mut twins = vec![card("a", "NVIDIA RTX 4090"), card("b", "NVIDIA RTX 4090")];

@@ -343,9 +343,9 @@ impl Report {
         }
         let own: u64 = self.own.iter().map(|p| p.mem).sum();
         o.push_str(&format!(
-            "\nthrobac itself: {} in {} processes (its window, terminal hosts, split shells, helpers)\n",
+            "\nthrobac itself: {} in {} (its window, terminal hosts, split shells, helpers)\n",
             bytes(own),
-            self.own.len()
+            procs(self.own.len())
         ));
         procs_text(&mut o, &self.own, "  ");
         let mut ws = None;
@@ -354,7 +354,7 @@ impl Report {
                 ws = Some(&t.workspace);
                 o.push_str(&format!("\nWorkspace {}\n", t.workspace));
             }
-            let mem = t.mem.map_or(String::new(), |m| format!(": {} in {} processes", bytes(m), t.procs.len()));
+            let mem = t.mem.map_or(String::new(), |m| format!(": {} in {}", bytes(m), procs(t.procs.len())));
             o.push_str(&format!("  {} ({}, {}){mem}\n", t.name, t.kind, t.state));
             procs_text(&mut o, &t.procs, "    ");
             for n in &t.notes {
@@ -452,6 +452,11 @@ pub fn config_dir() -> Option<PathBuf> {
 /// Where reports go.
 pub fn reports_dir() -> Option<PathBuf> {
     Some(config_dir()?.join("reports"))
+}
+
+/// "1 process", "3 processes".
+fn procs(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "process" } else { "processes" })
 }
 
 /// A tab in the heartbeat: where, what, its memory and its processes (root first).
@@ -682,7 +687,7 @@ pub fn sampled(app: &mut App, memory: Option<Memory>) -> Task<Message> {
             Subject::Free => {
                 let (title, line) = words(a, "", m.ram);
                 lines.push(line);
-                // The older low-memory notice (commit, "the paging file is too small") says it already.
+                // The low-memory notice (commit, "the paging file is too small") says it already.
                 if app.mem_low {
                     continue;
                 }
@@ -1184,8 +1189,8 @@ mod tests {
         assert!(t.contains("Time:     2025-12-02 17:11:05 (local)"));
         assert!(t.contains("RAM:      32.0 GB in all, 2.0 GB free"));
         assert!(t.contains("Why:\n  throbac is using 12.0 GB\n"));
-        assert!(t.contains("throbac itself: 11.0 GB in 1 processes"));
-        assert!(t.contains("\nWorkspace my-app\n  main (Claude Chat, running): 1.0 GB in 1 processes\n    claude "));
+        assert!(t.contains("throbac itself: 11.0 GB in 1 process"));
+        assert!(t.contains("\nWorkspace my-app\n  main (Claude Chat, running): 1.0 GB in 1 process\n    claude "));
         assert!(t.contains("    conversation: 3 items\n  shell (shell, stopped)\n"), "{t}");
     }
 

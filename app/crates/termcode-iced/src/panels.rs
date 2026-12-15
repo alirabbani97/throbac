@@ -294,7 +294,7 @@ impl MdPanel {
     fn save_to_project(&mut self) -> Effect {
         let Some(n) = &mut self.note else { return Effect::None };
         let name = n.name.trim();
-        if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+        if !crate::sidebar::bare_name(name) {
             n.name_error = Some("Type a file name (no folders).".into());
             self.ask = Some(Ask::SaveTo);
             return Effect::FocusName;
@@ -328,7 +328,6 @@ impl MdPanel {
         self.pane.invalidate();
     }
 
-    /// The panel (header and body). The app sizes it: 46% of the main area.
     /// What the header calls it: a note's title, else the file's short path.
     pub fn name(&self) -> String {
         match &self.note {
@@ -338,6 +337,7 @@ impl MdPanel {
         }
     }
 
+    /// The panel (header and body). The app sizes it: 46% of the main area.
     pub fn view<'a>(&'a self, ctx: &Ctx, wrap: fn(MdMsg) -> Message) -> Element<'a, Message> {
         let name = self.name();
         // Never silent: a failed save says why until one works.
@@ -522,7 +522,7 @@ impl MdPanel {
                         value: p().text,
                         selection: p().selection[0],
                     });
-                let mut col = column![say(format!("In {}", tilde(&n.folder))), input].spacing(8);
+                let mut col = column![say(format!("In {}", crate::sidebar::tilde(&n.folder))), input].spacing(8);
                 if let Some(e) = &n.name_error {
                     col = col.push(text(e.clone()).size(12).color(p().warn));
                 }
@@ -725,7 +725,7 @@ impl Peek {
     }
 
     fn folder(&self) -> String {
-        self.path.parent().map_or_else(String::new, tilde)
+        self.path.parent().map_or_else(String::new, crate::sidebar::tilde)
     }
 }
 
@@ -884,15 +884,6 @@ fn short_path(p: &Path) -> String {
         return p.display().to_string();
     }
     format!("…/{}", parts[parts.len() - 2..].join("/"))
-}
-
-fn tilde(p: &Path) -> String {
-    match termcode_core::platform::home() {
-        Some(h) if !h.as_os_str().is_empty() => {
-            p.strip_prefix(&h).map_or_else(|_| p.display().to_string(), |r| format!("~/{}", r.display()))
-        }
-        _ => p.display().to_string(),
-    }
 }
 
 #[cfg(test)]

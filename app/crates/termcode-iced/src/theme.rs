@@ -462,7 +462,7 @@ pub fn resolve(a: Appearance, system: Mode) -> Theme {
 }
 
 /// iced's own theme, for what throbac doesn't colour itself (text without a colour, scrollbars,
-/// a field's icon, the window's title bar mode). throbac gives none, as before: iced then uses
+/// a field's icon, the window's title bar mode). The throbac theme gives none: iced then uses
 /// its Light without forcing a light title bar. The Claude themes get one built from their
 /// palette.
 pub fn iced_theme(t: Theme) -> Option<iced::Theme> {

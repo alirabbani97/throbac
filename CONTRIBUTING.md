@@ -25,7 +25,7 @@ the app was renamed):
 
 ## Building and checking
 
-Install Rust (stable) from [rustup.rs](https://rustup.rs). On Ubuntu also:
+Install Rust from [rustup.rs](https://rustup.rs) (CI uses 1.95.0). On Ubuntu also:
 
 ```sh
 sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libxcb1-dev
@@ -40,7 +40,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs the same three checks on Linux and Windows for every pull request. If you change
+CI runs these for every pull request: all three on Linux, and clippy plus the termcode-core and
+termcode-chat tests on Windows. If you change
 Windows-only code, `cargo check --target x86_64-pc-windows-msvc -p termcode-iced` catches most
 mistakes without a Windows PC.
 
@@ -60,5 +61,5 @@ To run the app hidden (on Xvfb, for example), use Vulkan's software driver:
 
 ## License
 
-A contribution you send is offered under the same licenses as throbac (MIT or Apache-2.0, at the
-user's choice), unless you say otherwise.
+A contribution you send is offered under the same licenses as throbac (MIT or Apache-2.0, at your
+choice), unless you say otherwise.

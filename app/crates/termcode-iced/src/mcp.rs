@@ -64,7 +64,7 @@ const HITS: usize = 30;
 
 /// Serves stdin until it closes.
 pub fn run() -> ! {
-    let data = termcode_core::platform::data_home().map(|d| d.join("throbac")).unwrap_or_default();
+    let data = crate::log::dir().unwrap_or_else(std::env::temp_dir);
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
     for line in stdin.lock().lines() {
@@ -211,26 +211,23 @@ fn when(secs: u64) -> String {
     if secs == 0 {
         return String::new();
     }
-    let days = secs / 86_400;
-    // Civil date from days since 1970 (Howard Hinnant's algorithm).
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
+    let (y, m, d) = crate::autocontinue::civil((secs / 86_400) as i64);
     format!(" · {y:04}-{m:02}-{d:02}")
 }
 
 /// Up to 60 chars of `text` around the first `q`, on one line.
 fn snippet(text: &str, q: &str) -> String {
     let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let lower = flat.to_lowercase();
-    let at = if q.is_empty() { 0 } else { lower.find(q).unwrap_or(0) };
-    let start = flat[..at.min(flat.len())].char_indices().rev().nth(20).map_or(0, |(i, _)| i);
+    // Lowercasing can change a char's byte length (İ, K), so the match is found in chars of `flat`.
+    let (mut lower, mut char_at) = (String::new(), Vec::new());
+    for (n, c) in flat.chars().enumerate() {
+        for l in c.to_lowercase() {
+            char_at.extend(std::iter::repeat_n(n, l.len_utf8()));
+            lower.push(l);
+        }
+    }
+    let at = if q.is_empty() { 0 } else { lower.find(q).map_or(0, |b| char_at[b]) };
+    let start = flat.char_indices().nth(at.saturating_sub(20)).map_or(0, |(i, _)| i);
     let s: String = flat[start..].chars().take(60).collect();
     format!("{}{s}{}", if start > 0 { "…" } else { "" }, if flat[start..].chars().count() > 60 { "…" } else { "" })
 }
@@ -399,5 +396,8 @@ mod tests {
         let long = "a ".repeat(40) + "needle " + &"b ".repeat(40);
         let s = snippet(&long, "needle");
         assert!(s.starts_with('…') && s.ends_with('…') && s.contains("needle"), "{s}");
+        // İ lowercases to two chars (three bytes): no panic, the match still shows.
+        let s = snippet(&("İ".repeat(30) + " needle"), "needle");
+        assert!(s.ends_with("needle"), "{s}");
     }
 }

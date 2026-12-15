@@ -5,6 +5,23 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.11.2 (2026-12-15)
+
+### Fixed
+- **MCP search with some letters**
+  - `search_notes` and `search_pins` no longer stop throbac's MCP server when a note has letters
+    whose lowercase form is longer (such as İ).
+- **File names on Windows**
+  - Saving an asset or a note into a project refuses a name with `\` or a drive (`C:`), as it
+    already refused `/`: the file always lands in the folder shown.
+- **Wording**
+  - "1 alias loaded" and "1 process" in place of "1 aliases" and "1 processes".
+  - The low-memory notice quotes Windows' "paging file" message on Windows only.
+  - Browse… and Save on Linux without zenity say to install it with your package manager.
+- **Open source**
+  - Pull requests get checked: format, clippy and tests on Linux and Windows.
+  - CONTRIBUTING.md and SECURITY.md, with bug and feature forms for issues.
+
 ## 2.11.1 (2026-12-15)
 
 ### Fixed

@@ -141,8 +141,7 @@ pub enum TaskState {
     Stopped,
 }
 
-/// A turn the usage limit stopped (checked against Claude Code 2.1.332's code, not yet seen
-/// live): a `rate_limit_event` with status "rejected" and `resetsAt`, then the turn's reply as an
+/// A turn the usage limit stopped (read from Claude Code 2.1.332's code): a `rate_limit_event` with status "rejected" and `resetsAt`, then the turn's reply as an
 /// assistant message with `error: "rate_limit"` ("You've hit your limit · resets 5pm"). A short
 /// 429 that Claude Code retries by itself (`system` / `api_retry`) ends no turn, so isn't one.
 #[derive(Debug, Clone, PartialEq)]
@@ -477,7 +476,7 @@ impl Conversation {
             // A transcript's note of how long a turn took (Claude Code writes it for some turns).
             Kind::System { subtype } if subtype == "turn_duration" => self.turn_end(ev.raw.get("durationMs").and_then(Value::as_u64)),
             Kind::System { subtype } if subtype == "compact_boundary" => {
-                // Transcript files may spell it camelCase (unverified); accept both.
+                // Transcript files may spell it camelCase too; accept both.
                 let trigger = ["/compact_metadata/trigger", "/compactMetadata/trigger"]
                     .iter()
                     .find_map(|p| ev.raw.pointer(p).and_then(Value::as_str))
@@ -1067,8 +1066,8 @@ mod tests {
         assert_eq!(c.status, Status::Error);
     }
 
-    /// Regression: events that aren't a turn of the main
-    /// conversation left it Working after the turn's result, with nothing to end it.
+    /// Events that aren't a turn of the main conversation (after the turn's result) don't leave
+    /// it Working with nothing to end it.
     #[test]
     fn idle_stays_idle_without_a_turn() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());

@@ -25,7 +25,7 @@ throbac $version for Linux
 throbac is a light, native app for working with Claude Code.
 
 Needs: Claude Code installed and signed in, so that "claude" works in a terminal
-(claude.ai/install). throbac doesn't include it and won't work without it.
+(code.claude.com/docs/en/setup). throbac doesn't include it and won't work without it.
 
 Install (no password needed):
 1. Run: throbac/launcher/install.sh
@@ -66,7 +66,7 @@ Homepage: https://github.com/alirabbani97/throbac
 Installed-Size: $(du -sk "$d/usr" | cut -f1)
 Description: Native desktop app for Claude Code
  Claude Code as a chat, with workspaces and terminal tabs, in one light window.
- Needs Claude Code, installed separately (claude.ai/install).
+ Needs Claude Code, installed separately (code.claude.com/docs/en/setup).
 CTL
 dpkg-deb --root-owner-group --build "$d" dist/throbac-linux-amd64.deb >/dev/null
 dpkg-deb -I dist/throbac-linux-amd64.deb | grep -E 'Package|Version'

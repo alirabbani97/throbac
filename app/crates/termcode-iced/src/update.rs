@@ -181,9 +181,7 @@ fn check_folder(version: &str, source: &Path) -> Result<Newer, String> {
 }
 
 /// `https://github.com/<repo>/releases/latest/download/<file>`: the newest version's. CI
-/// publishes each build as its own release, `v<major>.<minor>.<patch>`, marked latest. Copies
-/// from before versions read the rolling `windows-latest-build` release, which CI still keeps
-/// up to date for them.
+/// publishes each build as its own release, `v<major>.<minor>.<patch>`, marked latest.
 fn release_url(repo: &str, file: &str) -> String {
     format!("https://github.com/{repo}/releases/latest/download/{file}")
 }

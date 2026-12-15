@@ -1,5 +1,5 @@
-//! The right sidebar's lists, typed: pins (app-wide, `Store::pins`), and each workspace's side
-//! quests and assets (`Workspace::{by_the_way, assets}`). Core keeps them as raw JSON;
+//! The right sidebar's lists, typed: pins, notes and assets (app-wide: `Store::{pins, notes,
+//! assets}`) and each workspace's side quests (`Workspace::by_the_way`). Core keeps them as raw JSON;
 //! `load` reads those leniently and `save` writes them back. Keys this
 //! version doesn't know are kept in `extra` and written back, so a newer throbac's data
 //! survives an older one.

@@ -20,8 +20,6 @@ use crate::UI_FONT;
 use crate::sidebar::{ellipsize_end, ellipsize_start, tilde};
 use crate::theme::{p, shape};
 
-// Design tokens.
-
 /// The search box: focus it when the picker opens.
 pub const SEARCH_ID: &str = "sessions-search";
 /// Rows drawn at once; the rest scroll (wheel, ↑↓). Only these are laid out, however long the list.

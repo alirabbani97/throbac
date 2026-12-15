@@ -36,17 +36,17 @@ mod assets;
 pub(crate) use assets::day_time;
 pub use assets::{AssetInfo, AssetMsg, AssetTab, View};
 
-// Design tokens.
+// Sizes.
 
 /// Widths: default 304, 180–560; the drag handle is 5 wide.
 pub const WIDTH: f32 = 304.0;
 pub const MIN_WIDTH: f32 = 180.0;
 pub const MAX_WIDTH: f32 = 560.0;
 pub const HANDLE_W: f32 = 5.0;
-/// By the way body: Mono 12 / 1.6, on the chat's cell grid.
+/// Side quest body: Mono 12 / 1.6, on the chat's cell grid.
 const BTW_SIZE: f32 = 12.0;
 const BTW_ROW: f32 = 19.0;
-/// The By the way box's widget id, for focusing it (`/btw`, Ctrl+Shift+B).
+/// The side quest box's widget id, for focusing it (`/btw`, Ctrl+Shift+B).
 pub const BTW_INPUT_ID: &str = "sidebar-btw-input";
 /// The side quest's model and effort to start with.
 const DEFAULT_MODEL: &str = "haiku";
@@ -217,7 +217,7 @@ impl Prefs {
         Prefs {
             open: v["open"].as_bool().unwrap_or(d.open),
             width: v["width"].as_f64().map_or(d.width, |w| (w as f32).clamp(MIN_WIDTH, MAX_WIDTH)),
-            // Bookmarks became pins.
+            // "bookmarks": the Pins panel's key in older settings files.
             panel: Panel::ALL
                 .into_iter()
                 .find(|p| v["panel"] == p.key())
@@ -247,7 +247,7 @@ pub struct Sidebar {
     /// The tabs' order and which show, and the "⋯" menu that changes them.
     layout: TabLayout,
     customize: bool,
-    /// The By the way box.
+    /// The side quest box.
     input: String,
     /// The side quest's model (None: the tab's own) and effort (None: the model's own); Haiku
     /// at high effort to start with.
@@ -340,7 +340,7 @@ pub struct Ctx<'a> {
     pub here: &'a Here,
     pub by_the_way: &'a [Value],
     pub tab: Option<TabInfo<'a>>,
-    /// (id, name) for the By the way model menu, e.g. ("claude-haiku-5-5", "Haiku 5.5").
+    /// (id, name) for the side quest model menu, e.g. ("claude-haiku-5-5", "Haiku 5.5").
     pub models: &'a [(String, String)],
     pub usage: Option<&'a Usage>,
     /// 24- or 12-hour clock times (Settings → Time format).
@@ -379,7 +379,7 @@ pub enum Msg {
     TabShown(Panel, bool),
     TabMove(Panel, isize),
     UsageShown(bool),
-    /// Ctrl+Shift+B: the By the way tab, or hide the sidebar if it's already showing it.
+    /// Ctrl+Shift+B: the Side quest tab, or hide the sidebar if it's already showing it.
     ToggleBtw,
     /// `/btw <question>` from the input: show the tab and ask.
     AskFromInput(String),
@@ -435,7 +435,7 @@ pub enum Msg {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     None,
-    /// Replace the current workspace's By the way list, then save the store.
+    /// Replace the current workspace's side quest list, then save the store.
     Save {
         by_the_way: Vec<Value>,
     },
@@ -535,12 +535,12 @@ impl Sidebar {
         }
     }
 
-    /// Opens the Steps tab (a toggle was clicked), remembering where the sidebar was.
     /// The Assets panel's Docs list is on screen (its project files are kept fresh then).
     pub fn showing_docs(&self) -> bool {
         self.open && self.panel == Panel::Assets && self.assets_tab == AssetTab::Docs
     }
 
+    /// Opens the Steps tab (a toggle was clicked), remembering where the sidebar was.
     pub fn show_steps(&mut self) {
         if !(self.open && self.panel == Panel::Steps) {
             self.back = Some((self.open, self.panel));
@@ -1372,7 +1372,6 @@ impl Sidebar {
         column![head, panel_body(list_or(rows, none))].height(Length::Fill).into()
     }
 
-    /// The Usage block: header, then rows (open) or one line (collapsed).
     /// MCP: the shown Claude tab's servers as its session started with them: name, status (in
     /// colour only when it isn't connected) and how many tools Claude got from each.
     fn mcp_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
@@ -1420,6 +1419,7 @@ impl Sidebar {
         panel_body(column![column(rows).spacing(6), note].spacing(10).into())
     }
 
+    /// The Usage block: header, then rows (open) or one line (collapsed).
     fn usage_view<'a>(&'a self, ctx: &Ctx<'_>) -> Element<'a, Msg> {
         let lbl = Font { weight: Weight::Bold, ..UI_FONT };
         let toggle = button(label(format!("{} Usage", if self.usage_open { "▾" } else { "▸" })).size(11.5).font(lbl).color(p().strong))
@@ -1626,7 +1626,7 @@ fn side<'a>(e: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
 }
 
 /// A Pins / Notes / Assets row: a rounded hover fill in the Claude themes, reaching `side`'s
-/// padding past the text (throbac: no fill, as before).
+/// padding past the text (the throbac theme: no fill).
 fn pill<'a>(e: impl Into<Element<'a, Msg>>, hovered: bool) -> Element<'a, Msg> {
     container(e)
         .padding([0.0, shape().inset])
@@ -1689,11 +1689,18 @@ pub fn thumb_key(s: &Source) -> String {
     }
 }
 
+/// A file name with no folder in it (on Windows `\` and a drive like `C:` count as folders).
+pub(crate) fn bare_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    !name.contains(['/', std::path::MAIN_SEPARATOR])
+        && matches!((parts.next(), parts.next()), (Some(std::path::Component::Normal(_)), None))
+}
+
 /// Copies asset `i` into the shown tab's folder as `name` (never over a file). Then the project
 /// file is the asset, and throbac's own copy goes. `Err`: why not, shown under the name box.
 fn save_asset(ctx: &Ctx, i: usize, name: &str) -> Result<Effect, String> {
     let Some(mut a) = ctx.assets.get(i).and_then(Asset::from_value) else { return Ok(Effect::None) };
-    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+    if !bare_name(name) {
         return Err("Type a file name (no folders).".into());
     }
     let folder = ctx.tab.map(|t| t.cwd).ok_or("Open a tab to save into its folder.")?;
@@ -2010,6 +2017,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bare_names_only() {
+        assert!(bare_name("shot.png") && bare_name("a b.md"));
+        for bad in ["", ".", "..", "a/b", "/x", "dir/"] {
+            assert!(!bare_name(bad), "{bad}");
+        }
+        if cfg!(windows) {
+            assert!(!bare_name("..\\x") && !bare_name("C:x"));
+        }
+    }
+
+    #[test]
     fn ellipsize_start_keeps_the_end() {
         assert_eq!(ellipsize_start("/home/user/code/ferry/src/codec/tests.rs", 16), "…/codec/tests.rs");
         assert_eq!(ellipsize_start("src/a.rs", 16), "src/a.rs");
@@ -2279,7 +2297,7 @@ mod tests {
         let c = ctx(&[], &[], &[], None);
         let mut s = Sidebar::new(Prefs::default());
         assert_eq!(s.update(Msg::Show(Panel::Pins), &c), Effect::Persist);
-        // Ctrl+Shift+B shows By the way, and hides the sidebar when it's already showing it.
+        // Ctrl+Shift+B shows Side quest, and hides the sidebar when it's already showing it.
         assert_eq!(s.update(Msg::ToggleBtw, &c), Effect::FocusInput);
         assert!(s.open && s.panel == Panel::Btw);
         assert_eq!(s.update(Msg::ToggleBtw, &c), Effect::Persist);

@@ -255,7 +255,7 @@ pub fn local_offset(at: i64) -> i64 {
     day * 86400 + i64::from(tm.hour) * 3600 + i64::from(tm.min) * 60 + i64::from(tm.sec) - at
 }
 
-/// Other targets: UTC until they get their own zone lookup.
+/// Other systems: UTC (no zone lookup).
 #[cfg(not(any(unix, windows)))]
 pub fn local_offset(_at: i64) -> i64 {
     0

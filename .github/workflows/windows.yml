@@ -2,9 +2,7 @@
 # version, v<major>.<minor>.<patch>: throbac.exe, the portable zip, the setup wizard and
 # latest.json. The public repo gets a release per version with its changelog (marked latest:
 # installed copies update from it) and CHANGELOG.md an entry; this repo gets the version's tag.
-# <major>.<minor> is app/Cargo.toml's; the patch counts up by itself. The rolling
-# "windows-latest-build" releases stay up to date for copies from before versions. The tests run
-# in their own job so a failing test never holds back the download. Linux (the `linux` jobs): the
+# <major>.<minor> is app/Cargo.toml's; the patch counts up by itself. Linux (the `linux` jobs): the
 # .deb, the .tar.gz and latest-linux.json, built on the oldest Ubuntu runner (its glibc is the
 # oldest the app runs on) and added to the same release once the Windows job has made it.
 
@@ -32,7 +30,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  TAG: windows-latest-build
 
 jobs:
   build:
@@ -131,7 +128,7 @@ jobs:
           Windows may say it protected your PC: choose "More info", then "Run anyway".
 
           Updates: throbac checks for new builds by itself; an Update button shows at the
-          right end of the tab row (also Settings > About throbac). It downloads the new
+          right end of the tab row (also Settings > General). It downloads the new
           build and restarts. Put the folder somewhere you can write to (not Program Files).
 
           Your data and settings: %APPDATA%\throbac. If throbac doesn't open, or closes
@@ -155,7 +152,7 @@ jobs:
 
       # The setup wizard (launcher/throbac.iss, Inno Setup 6): installs per user, and offers
       # Claude Code (Anthropic's installer) and Node.js when they're missing. Node.js is the
-      # current LTS's x64 MSI, pinned here with its SHA-256 from nodejs.org's SHASUMS256.txt;
+      # newest LTS's x64 MSI at build time, with its SHA-256 from nodejs.org's SHASUMS256.txt;
       # setup checks the download against it. A failure here doesn't hold back the zip and
       # latest.json (what installed copies update from): the setup is then left out.
       - name: Build throbac-setup.exe
@@ -165,8 +162,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
           if (-not (Test-Path $iscc)) { throw "Inno Setup isn't installed" }
-          # index.json is newest first; foreach walks its entries (a pipeline got the whole list
-          # as one object, and every version at once).
+          # index.json is newest first.
           $lts = $null
           foreach ($r in (Invoke-RestMethod https://nodejs.org/dist/index.json)) { if ($r.lts) { $lts = $r.version; break } }
           if ($lts -notmatch '^v\d+\.\d+\.\d+$') { throw "not a Node.js version: $lts" }
@@ -201,9 +197,9 @@ jobs:
             dist/throbac-windows-x64.zip
             dist/latest.json
 
-      # The tag moves to the built commit (never deleted: that would turn the release into a
-      # draft); the release is made the first time and its zip replaced after that.
-      - name: Publish to the "windows-latest-build" release
+      # The version's tag on the built commit, in this repo (once; a re-run finds it). The next
+      # version's patch number counts from it.
+      - name: Tag the version
         if: github.ref == 'refs/heads/main'
         shell: bash
         env:
@@ -211,40 +207,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          sha="$GITHUB_SHA"
-          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$sha" -F force=true >/dev/null
-          else
-            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$sha" >/dev/null
-          fi
-          # The version's tag on the built commit (once; a re-run finds it).
           if ! gh api "repos/$GH_REPO/git/ref/tags/v$TERMCODE_VERSION" >/dev/null 2>&1; then
-            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/v$TERMCODE_VERSION" -f sha="$sha" >/dev/null
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/v$TERMCODE_VERSION" -f sha="$GITHUB_SHA" >/dev/null
           fi
-          title="throbac $TERMCODE_VERSION for Windows (latest build)"
-          notes="Version $TERMCODE_VERSION, built from $sha ($(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M %z' "$sha")), $(date -u '+%Y-%m-%d %H:%M UTC').
-
-          throbac-setup.exe installs it (and can install Claude Code and Node.js); throbac-windows-x64.zip is the portable copy.
-
-          $(cat dist/changes.md)"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$title" --notes "$notes" --draft=false --prerelease=false
-          else
-            gh release create "$TAG" --verify-tag --title "$title" --notes "$notes"
-          fi
-          files=(dist/throbac-windows-x64.zip dist/latest.json)
-          if [ -f dist/throbac-setup.exe ]; then files=(dist/throbac-setup.exe "${files[@]}"); fi
-          gh release upload "$TAG" "${files[@]}" --clobber
 
       # The public releases repo (alirabbani97/throbac-releases): what people download and
       # installed copies update from, with no GitHub login. Needs the
       # RELEASES_TOKEN secret: a fine-grained token with Contents read and write on that repo
       # only. Each version is its own release, v<version>, with its changelog: made as a draft,
       # its files added, then published and marked latest (so .../releases/latest/download/...
-      # never points at a release without its files). CHANGELOG.md gets the version's entry on
-      # top. The rolling "windows-latest-build" release keeps the zip and latest.json for copies
-      # older than numbered versions; latest.json goes last, so a copy never sees a new commit
-      # before its zip is there.
+      # never points at a Windows download that isn't there yet). CHANGELOG.md gets the
+      # version's entry on top.
       - name: Publish to the public releases repo
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -337,6 +310,7 @@ jobs:
     needs: [build, linux]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -360,23 +334,3 @@ jobs:
           v="v$(jq -r .version dist/latest-linux.json)"
           gh release upload "$v" dist/throbac-linux-x64.tar.gz dist/throbac-linux-amd64.deb --clobber
           gh release upload "$v" dist/latest-linux.json --clobber
-
-  # A separate job, so a failing test doesn't hold up the Windows build.
-  test:
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - name: Keep LF line endings
-        run: git config --global core.autocrlf false
-
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: app
-
-      - name: Test termcode-core and termcode-chat
-        working-directory: app
-        run: cargo test --locked -p termcode-core -p termcode-chat

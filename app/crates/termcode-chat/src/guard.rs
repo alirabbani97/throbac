@@ -25,10 +25,7 @@ impl State {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let text = json!({"version": self.version, "failed": self.failed}).to_string();
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(tmp, path)
+        crate::doc::atomic_write(path, json!({"version": self.version, "failed": self.failed}).to_string().as_bytes())
     }
 
     /// Chat-view tabs may start: no failure recorded (`seen` clears one for a newer version).

@@ -85,12 +85,13 @@ pub struct State {
     /// Reads started so far (each answer carries its number).
     reads: u64,
     fetching: bool,
-    /// `claude update` runs; `stuck`: what an update left installed and the latest it was
-    /// after, when it stopped short (offered no more for that release).
+    /// `claude update` runs.
     pub updating: bool,
     /// After `claude update`: the release it was after, and the first read that counts (one
     /// already running when it finished read the old version).
     updated_toward: Option<(String, u64)>,
+    /// What an update left installed and the latest it was after, when it stopped short
+    /// (offered no more for that release).
     stuck: Option<(String, String)>,
     /// Native-view tabs: the installed version when their Claude started (None until known),
     /// and their last sign of life (a title change, a hook, a key), for the quiet rule.

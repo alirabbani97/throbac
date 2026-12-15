@@ -147,7 +147,7 @@ pub enum MenuAct {
 /// Rows shown at most.
 const MENU_ROWS: usize = 40;
 
-/// throbac's own commands, which win over Claude's: the `/` menu's TERMCODE ones (/rewind and
+/// throbac's own commands, which win over Claude's: the `/` menu's THROBAC ones (/rewind and
 /// /resume among them), /rc and the user's aliases.
 pub fn own_commands(aliases: &[Alias]) -> Vec<&str> {
     let mut own: Vec<&str> = picker::TC_COMMANDS.iter().map(|(n, _)| *n).collect();
@@ -299,8 +299,8 @@ impl Session {
         self.active_at = std::time::Instant::now();
     }
 
-    /// Shows turn `turn`'s steps in the sidebar: at its first failed step (flashing), at the top
-    /// of a finished turn, or following a live one at the bottom. The turn already shown keeps
+    /// Shows turn `turn`'s steps in the sidebar: at its first failed step (flashing), else at the
+    /// top (newest first, so a live turn's new steps show there). The turn already shown keeps
     /// its scroll.
     pub fn show_steps(&mut self, turn: usize) {
         if self.steps.as_ref().is_some_and(|v| v.turn == turn) {
@@ -888,7 +888,6 @@ fn recall_step(at: Option<usize>, back: bool, n: usize) -> Option<Option<usize>>
     }
 }
 
-/// The input dock: the box, then the footer with the mode tag, model, effort and hints.
 /// A tab the usage limit stopped (auto-continue): its line, whether auto-continue applies to it,
 /// and whether the user said not to for this reset.
 pub struct LimitStrip {
@@ -910,6 +909,7 @@ pub enum Mic {
     Finishing,
 }
 
+/// The input dock: the box, then the footer with the mode tag, model, effort and hints.
 pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mic) -> iced::Element<'_, Message> {
     use iced::widget::{Space, button, column, container, row, text};
     let placeholder = match mic {
@@ -1198,10 +1198,12 @@ fn background_view<'a>(id: u64, tasks: &[&termcode_core::conversation::Task]) ->
         if let Some(sum) = &t.summary {
             name = name.push(text(sum.clone()).size(11).color(dim).wrapping(text::Wrapping::None));
         }
-        let mut line =
-            row![container(name).width(Length::Fill).clip(true), text(elapsed(t.started.elapsed())).size(11).font(FONT).color(dim)]
-                .spacing(10)
-                .align_y(iced::Alignment::Center);
+        let mut line = row![
+            container(name).width(Length::Fill).clip(true),
+            text(short_time(t.started.elapsed().as_secs())).size(11).font(FONT).color(dim)
+        ]
+        .spacing(10)
+        .align_y(iced::Alignment::Center);
         if let Some(tool) = &t.tool_use_id {
             line = line.push(link("Show", Message::TaskShow(id, tool.clone()), false));
         }
@@ -1225,8 +1227,6 @@ fn background_view<'a>(id: u64, tasks: &[&termcode_core::conversation::Task]) ->
         .into()
 }
 
-/// "Usage limit reached · resets 17:00 · throbac continues this tab at 17:01", with Continue now
-/// and Don't continue (or back on).
 /// A small text button in the dock (the limit strip, the working line).
 fn link<'a>(label: &'static str, on: Message) -> iced::widget::Button<'a, Message> {
     use iced::widget::{button, text};
@@ -1238,6 +1238,8 @@ fn link<'a>(label: &'static str, on: Message) -> iced::widget::Button<'a, Messag
     })
 }
 
+/// "Usage limit reached · resets 17:00 · throbac continues this tab at 17:01", with Continue now
+/// and Don't continue (or back on).
 fn limit_view<'a>(id: u64, l: LimitStrip) -> iced::Element<'a, Message> {
     use iced::widget::{container, row, text};
     let dot = container(iced::widget::Space::new()).width(6).height(6).style(|_| iced::widget::container::Style {
@@ -1265,16 +1267,6 @@ fn limit_view<'a>(id: u64, l: LimitStrip) -> iced::Element<'a, Message> {
             ..Default::default()
         })
         .into()
-}
-
-/// "8s", "3m 04s", "1h 02m".
-fn elapsed(d: std::time::Duration) -> String {
-    let s = d.as_secs();
-    match s {
-        0..60 => format!("{s}s"),
-        60..3600 => format!("{}m {:02}s", s / 60, s % 60),
-        _ => format!("{}h {:02}m", s / 3600, s % 3600 / 60),
-    }
 }
 
 /// `s` with the chars at `pos` (char indices) bold: a fuzzy match, as typed.
@@ -2671,7 +2663,7 @@ mod tests {
 
     #[test]
     fn background_times() {
-        let t = |s| elapsed(std::time::Duration::from_secs(s));
+        let t = short_time;
         assert_eq!((t(8), t(184), t(3725)), ("8s".to_owned(), "3m 04s".to_owned(), "1h 02m".to_owned()));
     }
 
