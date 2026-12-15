@@ -6040,6 +6040,7 @@ fn side_ctx<R>(app: &App, f: impl FnOnce(&sidebar::Ctx) -> R) -> R {
             Kind::Shell => None,
         }),
         mcp: session.filter(|s| s.chat.conv.session_id.is_some()).map(|s| s.chat.conv.mcp.as_slice()),
+        chat: session.is_some(),
     });
     // Usage is global: take it from any awake chat tab that has it (the shown one first); a
     // sleeping tab's figures are only the last resort (they stopped updating).

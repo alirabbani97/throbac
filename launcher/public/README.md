@@ -83,7 +83,7 @@ throbac needs **Claude Code**, installed separately: it doesn't come with throba
 - **Assets**: the images, documents and links a chat used or made, in three lists (Images, Docs, Links), for this tab, this workspace or all. Docs also lists the project's own docs (Markdown and text at its root and in `docs/`, minus what git ignores), and picks up new ones, from a `git pull` say, on its own. Images as thumbnails, a list or details (size, pixels, when, where from). Drop files on the panel or paste to add them; select several to drag into the chat together; save one to the project.
 - **Pins** and **Notes**: snippets you keep, and notes for a tab or a whole workspace. Click a pin to go to it: its message, or its text found in the chat or terminal. One search box with the tab · workspace · all switch inside it.
 - **Files**: the workspace's folder as a tree beside the workspace list; click a file to open it.
-- **MCP**: the shown Claude tab's MCP servers, each with its status (connected, needs auth, failed) and how many tools it gives Claude.
+- **MCP**: the shown Claude tab's MCP servers, each with its status (connected, needs auth, failed) and how many tools it gives Claude (Chat view).
 - **Your sidebar, your way**: the ⋯ in its tab row shows, hides and reorders the tabs, and turns the Usage section on or off.
 
 ### Everything else

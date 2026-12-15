@@ -61,6 +61,8 @@ pub fn read(dir: &Path) -> Listing {
 pub struct Tree {
     pub open: HashSet<PathBuf>,
     // The view reads a folder the first time it draws it (it only has `&App`).
+    // shortcut: read on the UI thread, whole folder before the cap; move off-thread if a huge
+    // folder (tens of thousands of entries) ever stalls a frame.
     cache: RefCell<HashMap<PathBuf, Listing>>,
 }
 

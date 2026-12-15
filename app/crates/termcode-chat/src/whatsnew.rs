@@ -169,6 +169,15 @@ mod tests {
     const MD: &str = "# Changelog\n\nIntro text.\n\n## 0.4.0 (2026-12-01)\n\n### New\n- **Side quest** (was By the way): Haiku at high effort to start\n  with. <!-- show: side-quest -->\n- `/cmd` works.\n\n### Fixed\n- A crash.\n\n## 0.3.0 (2026-11-30)\n\n### New\n- **Split panes** (Ctrl+\\\\): a shell beside a tab.\n\n## 0.1.0 (2026-11-28)\n\nThe first numbered version.\n\n- **Chat**: Claude Code as a chat.\n";
 
     #[test]
+    fn two_digit_versions_order_as_numbers() {
+        let md = "# Changelog\n\n## 2.10.0 (2026-12-15)\n\n- **Ten**\n\n## 2.9.0 (2026-12-15)\n\n- **Nine**\n";
+        let r = parse(md);
+        let got: Vec<&str> = since(&r, "2.9.0", "2.10.0").iter().map(|x| x.version.as_str()).collect();
+        assert_eq!(got, ["2.10.0"]);
+        assert!(since(&r, "2.10.0", "2.10.0").is_empty());
+    }
+
+    #[test]
     fn reads_releases_groups_and_markers() {
         let r = parse(MD);
         assert_eq!(r.iter().map(|r| r.version.as_str()).collect::<Vec<_>>(), ["0.4.0", "0.3.0", "0.1.0"]);

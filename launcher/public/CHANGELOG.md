@@ -21,7 +21,8 @@ An installed throbac offers each new version through the **Update** button in th
 ### New
 - **MCP tab in the sidebar** <!-- show: mcp -->
   - The shown Claude tab's MCP servers, as its session started with them.
-  - Each with its status and how many tools it gives Claude.
+  - Each with its status, and how many tools it gives Claude when it lists them.
+  - A Native tab's servers are in Claude's own /mcp there.
   - The tab's count is the servers that need a look (not connected).
 - **Choose and order the sidebar's tabs** <!-- show: sidebar-tabs -->
   1. Click ⋯ at the right of the sidebar's tab row.

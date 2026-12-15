@@ -307,6 +307,8 @@ pub struct TabInfo<'a> {
     pub model: Option<&'a str>,
     /// The MCP servers its Claude started with (None: not a Claude tab, or not started yet).
     pub mcp: Option<&'a [termcode_core::claude::Mcp]>,
+    /// It shows the Chat view (a Native tab's Claude doesn't tell throbac its servers).
+    pub chat: bool,
 }
 
 /// Read-only inputs: the app's pins, the current workspace's lists, the current tab, usage.
@@ -1203,6 +1205,7 @@ fn image_file(p: &Path) -> bool {
         let tab = ctx.tab.filter(|t| t.session_id.is_some());
         let list = match (tab, tab.and_then(|t| t.mcp)) {
             (None, _) => return panel_body(side(empty("A Claude tab's MCP servers show here."))),
+            (Some(t), None) if !t.chat => return panel_body(side(empty("In the Native view, Claude's own /mcp shows this tab's servers. The Chat view lists them here."))),
             (Some(_), None) => return panel_body(side(empty("Shows once this tab's Claude has started: after your first message."))),
             (Some(_), Some([])) => return panel_body(side(empty("No MCP servers in this session. Add one with claude mcp add, then restart the tab."))),
             (Some(_), Some(list)) => list,
@@ -1215,9 +1218,13 @@ fn image_file(p: &Path) -> bool {
                     "failed" => p().err,
                     _ => p().warn,
                 };
-                let tools = if m.tools == 1 { "1 tool".to_owned() } else { format!("{} tools", m.tools) };
                 let line = row![container(item_text(m.name.clone())).width(Length::Fill), label(m.status.clone()).size(10.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(colour)].spacing(8).align_y(Alignment::Center);
-                column![side(column![line, item_meta(tools)].spacing(2)), side(hline(p().hair))].spacing(6).into()
+                // No count when none are listed: Claude Code can load a server's tools later.
+                let mut col = column![line].spacing(2);
+                if m.tools > 0 {
+                    col = col.push(item_meta(if m.tools == 1 { "1 tool".to_owned() } else { format!("{} tools", m.tools) }));
+                }
+                column![side(col), side(hline(p().hair))].spacing(6).into()
             })
             .collect();
         let note = side(label("As the session started. /mcp in the Native view changes them; a restart of the tab shows the change.").size(11).color(p().dim));
@@ -1835,7 +1842,7 @@ mod tests {
             json!({"url": "https://docs.rs/iced", "name": "https://docs.rs/iced", "tab_id": 7, "workspace": 1}),
             json!({"image": "img-1", "name": "Image #1", "tab_id": 7, "workspace": 1}),
         ];
-        let tab = TabInfo { title: "s1", session_id: None, cwd: &proj, model: None, mcp: None };
+        let tab = TabInfo { title: "s1", session_id: None, cwd: &proj, model: None, mcp: None, chat: false };
         let c = Ctx { assets_dir: &store, ..ctx(&[], &[], &assets, Some(tab)) };
         let mut s = Sidebar::new(Prefs::default());
         let a = |m: AssetMsg| Msg::Assets(m);
@@ -2041,7 +2048,7 @@ mod tests {
             json!({"image": "img-1", "name": "Image #1", "tab_id": 7, "workspace": 1}),
             json!({"path": "/a/shot.throbac-marks 2.json", "kind": "file", "name": "shot.throbac-marks.json", "tab_id": 8, "workspace": 1}),
         ];
-        let c = ctx(&pins, &[], &assets, Some(TabInfo { title: "s1", session_id: None, cwd: Path::new(env!("CARGO_MANIFEST_DIR")), model: None, mcp: None }));
+        let c = ctx(&pins, &[], &assets, Some(TabInfo { title: "s1", session_id: None, cwd: Path::new(env!("CARGO_MANIFEST_DIR")), model: None, mcp: None, chat: false }));
         let mut s = Sidebar::new(Prefs::default());
         assert_eq!(s.update(Msg::InsertPin(1), &c), Effect::Insert("cargo test".into()));
         assert_eq!(s.update(Msg::CopyPin(1), &c), Effect::Copy("cargo test".into()));
