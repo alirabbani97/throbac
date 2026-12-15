@@ -37,6 +37,7 @@ mod resources;
 mod update;
 mod voice;
 mod filetree;
+mod mcp;
 
 use std::cell::{Cell, RefCell};
 #[cfg(unix)]
@@ -393,6 +394,10 @@ struct App {
     ws_query: String,
     /// The panel shows the Files tab (the current workspace's folder) instead of Workspaces.
     panel_files: bool,
+    /// throbac's MCP server in Claude Code: added or not (None: not asked yet, or couldn't be),
+    /// and a check, add or remove running.
+    mcp_added: Option<bool>,
+    mcp_busy: bool,
     tree: filetree::Tree,
     hover_handle: bool,
     /// The PC's RAM (the panel's RAM bars), read at start.
@@ -717,6 +722,11 @@ pub enum Message {
     WsSearch(String),
     /// The workspace panel's tabs: Files (true) or Workspaces.
     PanelFiles(bool),
+    /// throbac's MCP server: Claude Code's answer (added or not), the user's add (after its
+    /// confirm) or remove, and how that went.
+    McpChecked(Option<bool>),
+    McpSet(bool),
+    McpDone(bool, Result<(), String>),
     /// Files: open or close a folder; open a file; read every folder again.
     TreeToggle(PathBuf),
     TreeOpen(PathBuf),
@@ -908,6 +918,8 @@ pub enum Confirm {
     ClaudeRestart,
     /// The memory guard's "Stop it": a tab's whole process tree.
     GuardStop(u64),
+    /// Adding throbac's MCP server to Claude Code.
+    McpAdd,
 }
 
 /// Update throbac's state: not checked yet, up to date, the check failed (why), newer commits,
@@ -2586,6 +2598,8 @@ fn boot() -> (App, Task<Message>) {
         hover_ws: None,
         ws_query: String::new(),
         panel_files: false,
+        mcp_added: None,
+        mcp_busy: false,
         tree: filetree::Tree::default(),
         hover_handle: false,
         ram: termcode_core::procs::memory().map_or(0, |m| m.ram),
@@ -2851,6 +2865,13 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.settings = Some(settings::Settings::new(v, settings::Paths::default_paths()));
             app.images.cleanup = settings::Cleanup::Idle;
             let stats = off_thread(|| Some(Message::ImagesStats(images::stats(&images::dir()))));
+            // Ask Claude Code once whether it has throbac's MCP server (Claude tabs page).
+            let stats = if app.mcp_added.is_none() && !app.mcp_busy {
+                app.mcp_busy = true;
+                Task::batch([stats, off_thread(|| Some(Message::McpChecked(mcp::added())))])
+            } else {
+                stats
+            };
             if v == settings::View::Aliases {
                 return Task::batch([stats, iced::widget::operation::focus(settings::TRY_ID)]);
             }
@@ -4091,6 +4112,32 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.panel_files = on;
         }
         Message::TreeToggle(dir) => app.tree.toggle(dir),
+        Message::McpChecked(added) => {
+            app.mcp_busy = false;
+            app.mcp_added = added;
+        }
+        Message::McpSet(on) => {
+            if app.mcp_busy {
+                return Task::none();
+            }
+            app.mcp_busy = true;
+            return off_thread(move || Some(Message::McpDone(on, mcp::set(on))));
+        }
+        Message::McpDone(on, result) => {
+            app.mcp_busy = false;
+            return match result {
+                Ok(()) => {
+                    app.mcp_added = Some(on);
+                    let (title, body) = if on {
+                        ("Added to Claude Code", "New Claude tabs can use throbac's MCP server; open ones see it after a restart.")
+                    } else {
+                        ("Removed from Claude Code", "Claude tabs started from now on won't have throbac's MCP server.")
+                    };
+                    app.toasts.push(title, body, false)
+                }
+                Err(why) => app.toasts.push(if on { "Couldn't add it" } else { "Couldn't remove it" }, why, true),
+            };
+        }
         Message::TreeRefresh => app.tree.refresh(),
         Message::TreeOpen(path) => {
             let a = if termcode_chat::open::viewable(&path) { termcode_chat::open::Action::View(path) } else { termcode_chat::open::Action::Reveal(path) };
@@ -4767,6 +4814,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.overlay = None;
             app.confirm = None;
         }
+        // Asked from Settings: going back leaves Settings open.
+        Message::Cancel if app.confirm == Some(Confirm::McpAdd) => app.confirm = None,
         Message::Cancel => {
             app.guide = false;
             app.resources_open = false;
@@ -5049,6 +5098,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Some(Confirm::TerminateWorkspace(ws)) => return update(app, Message::TerminateWorkspace(ws)),
             Some(Confirm::CloseTab(id)) => return app.close(id),
+            Some(Confirm::McpAdd) => return update(app, Message::McpSet(true)),
             Some(Confirm::TerminateAll) => {
                 let n = app.stop(|_| true);
                 return app.toasts.push(format!("Stopped {n} {}", plural(n, "session")), "", false);
@@ -5409,7 +5459,7 @@ fn how(t: &workspace::Tab) -> String {
 fn view(app: &App) -> Element<'_, Message> {
     let mut layers = iced::widget::Stack::new().push(column![screen(app), status_line(app)]);
     // While Resources shows, its question and menus go over it (below).
-    if let Some(c) = app.confirm.filter(|_| !app.resources_open) {
+    if let Some(c) = app.confirm.filter(|_| !app.resources_open && app.settings.is_none()) {
         layers = layers.push(confirm_dialog(app, c));
     }
     if let Some(f) = &app.new_ws {
@@ -5455,6 +5505,10 @@ fn view(app: &App) -> Element<'_, Message> {
     }
     if let Some(p) = &app.settings {
         layers = layers.push(settings_ctx(app, |ctx| p.view(ctx)).map(Message::Settings));
+        // A question asked from Settings (adding the MCP server) goes over it.
+        if let Some(c) = app.confirm.filter(|_| !app.resources_open) {
+            layers = layers.push(confirm_dialog(app, c));
+        }
     }
     // Its row and header menus and its Stop… question open over it.
     if app.resources_open {
@@ -6710,6 +6764,7 @@ const PALETTE_ID: &str = "palette";
 fn settings_target(target: &str) -> Option<settings::View> {
     match target {
         "settings-general" => Some(settings::View::Main),
+        "settings-claude" => Some(settings::View::Claude),
         "settings-alerts" => Some(settings::View::Alerts),
         "settings-profiles" => Some(settings::View::Profiles),
         "settings-about" => Some(settings::View::About),
@@ -6741,7 +6796,9 @@ fn spot_prepare(app: &mut App, target: &str) -> Task<Message> {
         && app.settings.as_ref().map(|s| s.view) != Some(v)
     {
         app.resources_open = false;
-        return update(app, Message::OpenSettings(v));
+        let open = update(app, Message::OpenSettings(v));
+        // The MCP server's row is the page's last.
+        return if target == "settings-claude" { open.chain(iced::widget::operation::snap_to_end(settings::PAGE_ID)) } else { open };
     }
     if target == "resources" && !app.resources_open {
         app.settings = None;
@@ -7237,6 +7294,7 @@ fn palette_entries(app: &App) -> (Vec<picker::Entry>, Vec<Message>) {
         ("Settings", "Aliases…", "", Message::OpenSettings(settings::View::Aliases)),
         ("Settings", "Status line…", "", Message::OpenSettings(settings::View::StatusLine)),
         ("Settings", "Workspace profiles…", "", Message::OpenSettings(settings::View::Profiles)),
+        ("Settings", "throbac's MCP server for Claude Code…", "", Message::OpenSettings(settings::View::Claude)),
         ("Help", "Guide", "?", Message::Guide),
         ("Help", "What's new in this version", "", Message::WhatsNewOpen),
         ("Help", "Welcome tour", "", Message::TourOpen),
@@ -7508,6 +7566,16 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
                 format!("This stops {n} running {} in {name}, including any Claude turn in progress and any waiting prompt. Tabs stay, and Enter in a tab resumes it.", plural(n, "session")),
                 "Terminate all",
             )
+        }
+        Confirm::McpAdd => {
+            let exe = mcp::exe().map_or_else(|| "throbac".to_owned(), |e| e.display().to_string());
+            let body = format!(
+                "• Claude can then find your workspaces, notes, pins and assets, in every project\n• Read-only: it can't change anything in throbac\n• Open Claude tabs see it after they restart\n• Remove it in Settings → Claude tabs any time\n\nThis runs:\nclaude mcp add --scope user {} -- {exe} {}",
+                mcp::NAME,
+                mcp::FLAG
+            );
+            let buttons = vec![modal::action("Cancel", Message::Cancel, modal::Kind::Plain), modal::action("Add to Claude Code", Message::Confirmed, modal::Kind::Primary)];
+            return modal::small("Add throbac's MCP server to Claude Code?".to_owned(), modal::body(body), buttons);
         }
         Confirm::GuardStop(id) => {
             let (title, body) = memguard::stop_question(app, id);
@@ -8567,6 +8635,10 @@ fn main() {
     if std::env::args_os().nth(1).is_some_and(|a| a == relay::HOOK_FLAG) {
         relay::hook();
     }
+    // throbac's MCP server (mcp.rs), started by Claude Code: stdio only, no window, no lock.
+    if std::env::args_os().nth(1).is_some_and(|a| a == mcp::FLAG) {
+        mcp::run();
+    }
     if let Some(a) = folder_arg().filter(|a| a.to_string_lossy().starts_with('-')) {
         let help = a == Path::new("-h") || a == Path::new("--help");
         let usage = "usage: throbac [folder]\n\nStarts throbac with your saved workspaces. With a folder, that folder's workspace\nis shown: reopened if it was closed, or made if there is none.";
@@ -8937,6 +9009,8 @@ fn settings_ctx<R>(app: &App, f: impl FnOnce(&settings::Ctx) -> R) -> R {
             voice::Status::Starting => "Starting…",
             voice::Status::Off => "Not running",
         },
+        mcp: app.mcp_added,
+        mcp_busy: app.mcp_busy,
     };
     f(&ctx)
 }
@@ -9024,6 +9098,11 @@ fn settings_effect(app: &mut App, e: settings::Effect) -> Task<Message> {
             app.images.cleanup = settings::Cleanup::Idle;
             Task::none()
         }
+        Effect::McpAsk => {
+            app.confirm = Some(Confirm::McpAdd);
+            Task::none()
+        }
+        Effect::McpRemove => update(app, Message::McpSet(false)),
         Effect::ClaudeUpdate => {
             app.settings = None;
             claude_update::update(app, claude_update::Msg::Update)

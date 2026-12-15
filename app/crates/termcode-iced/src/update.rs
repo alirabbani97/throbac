@@ -61,7 +61,7 @@ pub struct Install {
     pub version: String,
     pub origin: Origin,
     /// The binary to restart into.
-    binary: PathBuf,
+    pub binary: PathBuf,
 }
 
 impl Install {

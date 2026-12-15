@@ -493,6 +493,7 @@ mod tests {
         assert_eq!(
             demos,
             [
+                ("settings-claude", "throbac's MCP server: Claude can find your notes, pins and assets"),
                 ("workspace-files", "Files: the workspace's folder in the panel"),
                 ("mcp", "MCP tab in the sidebar"),
                 ("sidebar-tabs", "Choose and order the sidebar's tabs"),

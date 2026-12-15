@@ -84,6 +84,7 @@ throbac needs **Claude Code**, installed separately: it doesn't come with throba
 - **Pins** and **Notes**: snippets you keep, and notes for a tab or a whole workspace. Click a pin to go to it: its message, or its text found in the chat or terminal. One search box with the tab · workspace · all switch inside it.
 - **Files**: the workspace's folder as a tree beside the workspace list; click a file to open it.
 - **MCP**: the shown Claude tab's MCP servers, each with its status (connected, needs auth, failed) and how many tools it gives Claude (Chat view).
+- **throbac's MCP server**: one click in Settings adds it to Claude Code, so Claude can find your workspaces, notes, pins and assets ("where is my note on…"). Read-only, and Claude Code starts it itself: nothing listens on the network.
 - **Your sidebar, your way**: the ⋯ in its tab row shows, hides and reorders the tabs, and turns the Usage section on or off.
 
 ### Everything else

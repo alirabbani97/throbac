@@ -5,6 +5,18 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.11.0 (2026-12-15)
+
+### New
+- **throbac's MCP server: Claude can find your notes, pins and assets** <!-- show: settings-claude -->
+  1. Settings → Claude tabs → **Add to Claude Code…**, then confirm.
+  2. Ask Claude things like "where is my note on the codec plan?" or "which workspace has the bytes docs?"
+  - Claude gets four read-only tools: list workspaces, find notes, find pins, find assets.
+  - It can't change anything in throbac.
+  - Claude Code starts it itself (`throbac --mcp`); nothing listens on the network.
+  - Added for all your projects; open Claude tabs see it after they restart.
+  - **Remove from Claude Code** in the same place takes it off.
+
 ## 2.10.0 (2026-12-15)
 
 ### New

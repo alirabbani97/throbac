@@ -172,7 +172,7 @@ impl State {
 
 /// Runs `cmd` with no input, giving up (and killing it) after `limit`. Its output is read on
 /// threads, so a chatty program can't block on a full pipe.
-fn run(mut cmd: Command, limit: Duration) -> Result<std::process::Output, String> {
+pub(crate) fn run(mut cmd: Command, limit: Duration) -> Result<std::process::Output, String> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let drain = |pipe: Option<Box<dyn Read + Send>>| {

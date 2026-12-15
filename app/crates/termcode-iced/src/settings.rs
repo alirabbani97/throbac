@@ -27,6 +27,8 @@ use crate::theme::{p, shape};
 
 /// The alias "Try" field's widget id.
 pub const TRY_ID: &str = "settings-alias-try";
+/// The page's scrollable (a What's new demo scrolls it to the row it's about).
+pub const PAGE_ID: &str = "settings-page";
 /// The efforts `/effort` accepts, for the alias warnings.
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -147,6 +149,10 @@ pub struct Ctx<'a> {
     pub workspaces: Vec<(u64, String, Option<Color>, termcode_core::workspace::Profile)>,
     /// The voice engine: "Running", "Starting…" or "Not running".
     pub voice: &'static str,
+    /// throbac's MCP server in Claude Code: added or not (None: not known yet), and whether a
+    /// check, add or remove is running.
+    pub mcp: Option<bool>,
+    pub mcp_busy: bool,
 }
 
 /// Where Claude Code's update check stands, for General → Updates.
@@ -235,6 +241,9 @@ pub enum Msg {
     /// Claude Code updates: restart tabs by themselves, run `claude update`.
     ClaudeAutoRestart(bool),
     ClaudeUpdate,
+    /// throbac's MCP server: add it to Claude Code (asks first), or remove it.
+    McpAdd,
+    McpRemove,
     /// About: open the code's repo in the browser.
     OpenCode,
     /// About: show the log file in the file manager; copy its last lines.
@@ -309,6 +318,9 @@ pub enum Effect {
     WsProfile(u64, termcode_core::workspace::Profile),
     /// Claude Code: run `claude update`.
     ClaudeUpdate,
+    /// Ask, then add throbac's MCP server to Claude Code; remove it.
+    McpAsk,
+    McpRemove,
     /// Show the memory guard's reports folder in the file manager.
     OpenReports,
     /// Close Settings and open ccstatusline's own editor on throbac's layout (a pop-up).
@@ -429,6 +441,8 @@ impl Settings {
             Msg::Restart => return Effect::Restart,
             Msg::CheckNow => return Effect::CheckNow,
             Msg::ClaudeUpdate => return Effect::ClaudeUpdate,
+            Msg::McpAdd => return Effect::McpAsk,
+            Msg::McpRemove => return Effect::McpRemove,
             Msg::OpenCode => return Effect::OpenCode,
             Msg::OpenLog => return Effect::OpenLog,
             Msg::CopyLog => return Effect::CopyLog,
@@ -843,7 +857,30 @@ fn claude_tabs<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         controls = controls.push(ctl_button("Customize…", Msg::EditLine)).push(ctl_button("Reset", Msg::ResetLine));
     }
     let native = setting_row("Status line in Native tabs", words, controls.into(), None);
-    section(View::Claude, column![mode, native, claude_restarts(ctx)].into())
+    section(View::Claude, column![mode, native, claude_restarts(ctx), mcp_row(ctx)].into())
+}
+
+/// throbac's MCP server (mcp.rs): what it lets Claude do, whether Claude Code has it, and the
+/// button that adds it (asking first) or removes it.
+fn mcp_row<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
+    let mut words = vec![
+        "Lets Claude find your workspaces, notes, pins and assets (\"where is my note on…\")".to_owned(),
+        "Read-only: it can't change anything in throbac".to_owned(),
+        "Claude Code starts it itself (throbac --mcp); nothing listens on the network".to_owned(),
+        "Added for all your projects; open Claude tabs see it after they restart".to_owned(),
+    ];
+    words.push(match (ctx.mcp_busy, ctx.mcp) {
+        (true, _) => "Checking Claude Code…".to_owned(),
+        (false, Some(true)) => "Added to Claude Code".to_owned(),
+        (false, Some(false)) => "Not added".to_owned(),
+        (false, None) => "Couldn't ask Claude Code (is it installed?)".to_owned(),
+    });
+    let control: Element<'a, Msg> = match (ctx.mcp_busy, ctx.mcp) {
+        (true, _) => quiet_button("Working…"),
+        (false, Some(true)) => ctl_button("Remove from Claude Code", Msg::McpRemove),
+        (false, _) => ctl_button("Add to Claude Code…", Msg::McpAdd),
+    };
+    setting_row("throbac's MCP server", words, control, None)
 }
 
 /// Voice input in the Chat view: on or off, and when its engine starts.
@@ -1251,7 +1288,7 @@ fn modal<'a>(shown: View, meta: String, body: Element<'a, Msg>) -> Element<'a, M
     }
     let side = container(scrollable(nav)).width(196).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().bg)), ..Default::default() });
     let vrule = container(Space::new()).width(1).height(Length::Fill).style(|_| container::Style { background: Some(Background::Color(p().border)), ..Default::default() });
-    let page = scrollable(container(body).padding(Padding { top: 18.0, right: 26.0, bottom: 24.0, left: 26.0 })).height(Length::Fill).width(Length::Fill);
+    let page = scrollable(container(body).padding(Padding { top: 18.0, right: 26.0, bottom: 24.0, left: 26.0 })).id(PAGE_ID).height(Length::Fill).width(Length::Fill);
     let card = container(column![head, hrule(), row![side, vrule, page].height(Length::Fill)])
         .max_width(1040)
         .max_height(720)
@@ -1481,6 +1518,8 @@ mod tests {
             cleanup: Cleanup::Idle,
             workspaces: Vec::new(),
             voice: "Not running",
+            mcp: None,
+            mcp_busy: false,
         })
     }
 
