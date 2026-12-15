@@ -38,7 +38,7 @@ const WELCOME: &[(&str, &str, &str)] = &[
     (
         "workspace-panel",
         "Workspaces",
-        "One per project folder, each with its own Claude and shell tabs, which keep running while you're elsewhere. Click a tab here to show it; right-click a workspace for its menu (colour, auto-continue, close). **+** makes one, **‹** hides the panel.",
+        "One per project folder, each with its own Claude and shell tabs, which keep running while you're elsewhere. Click a tab here to show it; right-click a workspace for its menu (colour, auto-continue, close). **Files** beside the title shows the workspace's folder. **+** makes one, **‹** hides the panel.",
     ),
     (
         "tab-strip",
@@ -493,6 +493,7 @@ mod tests {
         assert_eq!(
             demos,
             [
+                ("workspace-files", "Files: the workspace's folder in the panel"),
                 ("mcp", "MCP tab in the sidebar"),
                 ("sidebar-tabs", "Choose and order the sidebar's tabs"),
                 ("workspace-panel", "Workspace cards read as three parts"),

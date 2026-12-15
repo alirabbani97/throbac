@@ -5,6 +5,17 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.10.0 (2026-12-15)
+
+### New
+- **Files: the workspace's folder in the panel** <!-- show: workspace-files -->
+  - **Files** beside **Workspaces** at the top of the panel shows the current workspace's folder
+    as a tree.
+  - Click a folder to open or close it; click a file to open it (text in the viewer, anything
+    else shown in its folder).
+  - ↻ reads the folders again; so does clicking Files.
+  - Hidden files and generated folders (node_modules, target…) are dim.
+
 ## 2.9.0 (2026-12-15)
 
 ### New

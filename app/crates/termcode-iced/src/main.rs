@@ -36,6 +36,7 @@ mod crash;
 mod resources;
 mod update;
 mod voice;
+mod filetree;
 
 use std::cell::{Cell, RefCell};
 #[cfg(unix)]
@@ -390,6 +391,9 @@ struct App {
     hover_ws: Option<u64>,
     /// The Workspaces panel's search: matches names, folders and tab names.
     ws_query: String,
+    /// The panel shows the Files tab (the current workspace's folder) instead of Workspaces.
+    panel_files: bool,
+    tree: filetree::Tree,
     hover_handle: bool,
     /// The PC's RAM (the panel's RAM bars), read at start.
     ram: u64,
@@ -711,6 +715,12 @@ pub enum Message {
     WorkspaceColour(u64, Option<&'static str>),
     /// The Workspaces panel's search field.
     WsSearch(String),
+    /// The workspace panel's tabs: Files (true) or Workspaces.
+    PanelFiles(bool),
+    /// Files: open or close a folder; open a file; read every folder again.
+    TreeToggle(PathBuf),
+    TreeOpen(PathBuf),
+    TreeRefresh,
     /// A press on a workspace row's head: a click, or the start of a drag to reorder.
     WsPress(u64),
     /// A press on a workspace's footer: a double-click opens Resources.
@@ -2575,6 +2585,8 @@ fn boot() -> (App, Task<Message>) {
         hover_row: None,
         hover_ws: None,
         ws_query: String::new(),
+        panel_files: false,
+        tree: filetree::Tree::default(),
         hover_handle: false,
         ram: termcode_core::procs::memory().map_or(0, |m| m.ram),
         row_click: None,
@@ -4071,6 +4083,19 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
         }
         Message::WsSearch(q) => app.ws_query = q,
+        Message::PanelFiles(on) => {
+            // Clicking Files again reads the folders again.
+            if on {
+                app.tree.refresh();
+            }
+            app.panel_files = on;
+        }
+        Message::TreeToggle(dir) => app.tree.toggle(dir),
+        Message::TreeRefresh => app.tree.refresh(),
+        Message::TreeOpen(path) => {
+            let a = if termcode_chat::open::viewable(&path) { termcode_chat::open::Action::View(path) } else { termcode_chat::open::Action::Reveal(path) };
+            return open_action(app, a);
+        }
         Message::WsPress(ws) => app.drag = Some(Drag { carry: Carry::Workspace(ws), from: menu::pointer(), at: None }),
         Message::TabPress(tab, click) => app.drag = Some(Drag { carry: Carry::Tab(tab, click), from: menu::pointer(), at: None }),
         Message::RowHover(id, on) => {
@@ -6585,14 +6610,27 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
         return row![strip, vline(), main].into();
     }
     let small = |label: &'static str, size: f32, m: Message| button(text(label).size(size)).padding([0, 6]).on_press(m).style(|_, s| flat(p().panel, s));
+    // Its two tabs (user, 2026-12-10): Workspaces, and Files (the current workspace's folder).
+    let tab = |label: &'static str, on: bool, files: bool| {
+        let weight = if on { Weight::Bold } else { Weight::Semibold };
+        button(text(label).size(12.5).font(Font { weight, ..UI_FONT }))
+            .padding([2, 6])
+            .on_press(Message::PanelFiles(files))
+            .style(move |_, s| button::Style { text_color: if on || s == button::Status::Hovered { p().strong } else { p().dim }, ..flat(p().panel, s) })
+    };
     let header = row![
-        text("Workspaces").size(12.5).font(Font { weight: Weight::Semibold, ..UI_FONT }).color(p().strong),
+        tab("Workspaces", !app.panel_files, false),
+        tab("Files", app.panel_files, true),
         Space::new().width(Length::Fill),
         small("+", 15.0, Message::NewWsOpen),
         small("‹", 15.0, Message::TogglePanel),
     ]
-    .padding(iced::Padding { top: 10.0, right: 6.0, bottom: 8.0, left: 14.0 })
+    .padding(iced::Padding { top: 10.0, right: 6.0, bottom: 8.0, left: 8.0 })
     .align_y(Alignment::Center);
+    if app.panel_files {
+        let panel = container(column![header, files_view(app)]).width(app.panel_w).height(Length::Fill).style(|_| fill(p().panel));
+        return panel_row(app, panel.into(), main);
+    }
     let search = iced::widget::text_input("Search workspaces", &app.ws_query).on_input(Message::WsSearch).size(12).font(FONT).padding(5).style(sidebar::input_style);
     let search = container(search).padding(iced::Padding { top: 0.0, right: 12.0, bottom: 6.0, left: 14.0 });
     let home = modal::home();
@@ -6616,6 +6654,11 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
         .width(app.panel_w)
         .height(Length::Fill)
         .style(|_| fill(p().panel));
+    panel_row(app, panel.into(), main)
+}
+
+/// The shown panel, its drag handle and a line, left of `main`.
+fn panel_row<'a>(app: &'a App, panel: Element<'a, Message>, main: Element<'a, Message>) -> Element<'a, Message> {
     let lit = app.hover_handle || app.resizing;
     let handle = mouse_area(container(Space::new()).width(HANDLE_W).height(Length::Fill).style(move |_| fill(if lit { p().border_hi } else { p().panel })))
         .on_enter(Message::HandleHover(true))
@@ -6623,7 +6666,41 @@ fn with_panel<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Messa
         .on_press(Message::ResizeStart)
         .on_double_click(Message::ResizeReset)
         .interaction(iced::mouse::Interaction::ResizingHorizontally);
-    row![panel, handle, vline(), main].into()
+    let vline = container(Space::new()).width(1).height(Length::Fill).style(|_| fill(p().border));
+    row![panel, handle, vline, main].into()
+}
+
+/// The panel's Files tab: the current workspace's folder (its path and ↻), then its tree.
+fn files_view(app: &App) -> Element<'_, Message> {
+    let Some(w) = app.workspace() else {
+        return container(text("Open a workspace to see its files.").size(12).color(p().dim)).padding([6, 14]).into();
+    };
+    let home = modal::home();
+    let refresh = button(text("↻").size(13)).padding([0, 6]).on_press(Message::TreeRefresh).style(|_, s| flat(p().panel, s));
+    let top = row![text(short_path(&w.root, &home)).size(11).font(FONT).color(p().dim).wrapping(text::Wrapping::None).width(Length::Fill), path_tip(refresh, "Read the folders again".to_owned())]
+        .align_y(Alignment::Center)
+        .padding(iced::Padding { top: 0.0, right: 6.0, bottom: 6.0, left: 14.0 });
+    let indent = |depth: usize| 8.0 + depth as f32 * 12.0;
+    let rows = app.tree.rows(&w.root).into_iter().map(|r| -> Element<'_, Message> {
+        match r {
+            filetree::Row::Entry(depth, e, open) => {
+                let glyph = if e.dir { if open { "▾" } else { "▸" } } else { "" };
+                let colour = if e.quiet() { p().dim } else if e.dir { p().text } else { p().muted };
+                let name = if e.dir { format!("{}/", e.name) } else { e.name.clone() };
+                let line = row![text(glyph).size(10).color(p().dim).width(10), text(name).size(12).font(FONT).color(colour).wrapping(text::Wrapping::None)].spacing(4).align_y(Alignment::Center);
+                let msg = if e.dir { Message::TreeToggle(e.path.clone()) } else { Message::TreeOpen(e.path.clone()) };
+                let b = button(container(line).padding(iced::Padding { left: indent(depth), ..Default::default() }))
+                    .width(Length::Fill)
+                    .padding([3, 0])
+                    .on_press(msg)
+                    .style(|_, s| button::Style { text_color: p().text, ..flat(p().panel, s) });
+                path_tip(b, e.path.display().to_string())
+            }
+            filetree::Row::Note(depth, n) => container(text(n).size(11).color(p().dim)).padding(iced::Padding { top: 2.0, bottom: 2.0, left: indent(depth) + 14.0, right: 0.0 }).into(),
+        }
+    });
+    let list = scrollable(column(rows).padding(iced::Padding { right: 6.0, bottom: 8.0, ..Default::default() })).height(Length::Fill);
+    column![top, list].into()
 }
 
 const PALETTE_ID: &str = "palette";
@@ -6669,7 +6746,10 @@ fn spot_prepare(app: &mut App, target: &str) -> Task<Message> {
         app.settings = None;
         return update(app, Message::ResourcesOpen);
     }
-    if target == "workspace-panel" && !app.panel {
+    if target == "workspace-files" {
+        app.panel_files = true;
+    }
+    if matches!(target, "workspace-panel" | "workspace-files") && !app.panel {
         app.panel = true;
         app.save();
     }
@@ -6700,7 +6780,7 @@ fn spot_rect(app: &App, target: &str) -> Option<iced::Rectangle> {
             let h = app.sidebar.usage_height();
             r(win.width - side, win.height - STATUS_H - h, side, h)
         }
-        "workspace-panel" if app.panel => r(0.0, 0.0, left, win.height - STATUS_H),
+        "workspace-panel" | "workspace-files" if app.panel => r(0.0, 0.0, left, win.height - STATUS_H),
         "workspace-header" if header => r(left, 0.0, centre, HEADER_H + 1.0),
         "tab-strip" => r(left, top, win.width - left - side, TAB_ROW_HEIGHT + 1.0),
         // The Chat | Native switch at the right of a Claude tab's header.
