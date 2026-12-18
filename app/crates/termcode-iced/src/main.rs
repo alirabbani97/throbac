@@ -728,6 +728,12 @@ pub enum Message {
     McpChecked(Option<bool>),
     McpSet(bool),
     McpDone(bool, Result<(), String>),
+    /// The note suggesting it (`mcp_nudge`): time to ask Claude Code, its answer, the note's
+    /// Add button, and Don't ask again.
+    McpNudge,
+    McpNudgeChecked(Option<bool>),
+    McpNudgeAdd,
+    McpNudgeOff,
     /// Files: open or close a folder; open a file; read every folder again.
     TreeToggle(PathBuf),
     TreeOpen(PathBuf),
@@ -2586,6 +2592,9 @@ impl App {
     }
 }
 
+/// The keyed toast suggesting throbac's MCP server.
+const MCP_NUDGE: &str = "mcp-nudge";
+
 fn boot() -> (App, Task<Message>) {
     // Read where this binary is installed before an update replaces it.
     update::installed();
@@ -2873,10 +2882,13 @@ fn boot() -> (App, Task<Message>) {
     let check = app.check_updates();
     // The image store's clean-up, a minute in (off the UI thread; images.rs).
     let sweep = toast::after(std::time::Duration::from_secs(60), Message::ImagesSweep);
+    // The MCP note, two minutes in (not over the first-run guide or the voice engine's start).
+    let nudge = if app.config.mcp_nudge { toast::after(std::time::Duration::from_secs(120), Message::McpNudge) } else { Task::none() };
     (
         app,
         Task::batch([
             sweep,
+            nudge,
             iced::system::theme().map(Message::SystemTheme),
             Task::stream(rx.map(|(id, n)| Message::Notice(id, n))),
             chat,
@@ -4313,6 +4325,38 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.mcp_busy = false;
             app.mcp_added = added;
         }
+        Message::McpNudge => {
+            if app.config.mcp_nudge && app.mcp_added != Some(true) && !app.mcp_busy {
+                app.mcp_busy = true;
+                return off_thread(|| Some(Message::McpNudgeChecked(mcp::added())));
+            }
+        }
+        Message::McpNudgeChecked(added) => {
+            app.mcp_busy = false;
+            app.mcp_added = added;
+            // None: Claude Code couldn't be asked (not installed); no note then.
+            if added == Some(false) && app.config.mcp_nudge {
+                app.toasts.set(
+                    MCP_NUDGE,
+                    "Let Claude find your notes",
+                    "• Add throbac's MCP server to Claude Code\n• Claude can then find your workspaces, notes, pins and assets\n• Read-only: it can't change anything in throbac",
+                    false,
+                    None,
+                    Some(("Add to Claude Code…".into(), Message::McpNudgeAdd)),
+                );
+                app.toasts.set_link(MCP_NUDGE, "Don't ask again", Message::McpNudgeOff);
+            }
+        }
+        Message::McpNudgeAdd => {
+            app.toasts.remove(MCP_NUDGE);
+            app.confirm = Some(Confirm::McpAdd);
+        }
+        Message::McpNudgeOff => {
+            app.toasts.remove(MCP_NUDGE);
+            app.config.mcp_nudge = false;
+            app.save_config();
+            return app.toasts.push("Won't ask again", "Add it any time: Settings → Claude tabs → Add to Claude Code…", false);
+        }
         Message::McpSet(on) => {
             if app.mcp_busy {
                 return Task::none();
@@ -4325,6 +4369,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             return match result {
                 Ok(()) => {
                     app.mcp_added = Some(on);
+                    app.toasts.remove(MCP_NUDGE);
                     let (title, body) = if on {
                         ("Added to Claude Code", "New Claude tabs can use throbac's MCP server; open ones see it after a restart.")
                     } else {

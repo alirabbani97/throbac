@@ -5,6 +5,17 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.12.0 (2026-12-18)
+
+### New
+- **A note suggesting throbac's MCP server** <!-- show: settings-claude -->
+  1. A couple of minutes after throbac opens, it asks Claude Code whether the server is added.
+  2. If it isn't, a note offers **Add to Claude Code…** (the same confirm as in Settings).
+  3. **Don't ask again** stops the note, and says where to add it later: Settings → Claude tabs.
+  - × closes it until throbac's next start.
+  - No note when Claude Code isn't installed.
+  - config.toml: `mcp_nudge = false` is Don't ask again.
+
 ## 2.11.2 (2026-12-15)
 
 ### Fixed

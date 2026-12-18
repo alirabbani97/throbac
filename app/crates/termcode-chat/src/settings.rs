@@ -276,6 +276,8 @@ pub struct Settings {
     pub voice: bool,
     /// When its engine starts.
     pub voice_start: VoiceStart,
+    /// Suggest adding throbac's MCP server to Claude Code while it isn't there.
+    pub mcp_nudge: bool,
 }
 
 impl Default for Settings {
@@ -297,6 +299,7 @@ impl Default for Settings {
             memory_guard: MemoryGuard::default(),
             voice: true,
             voice_start: VoiceStart::default(),
+            mcp_nudge: true,
         }
     }
 }
@@ -395,7 +398,11 @@ impl Settings {
              # Voice input in the Chat view: Claude Code's own dictation (needs a Claude.ai login).\n\
              voice = {}\n\
              # When its engine starts: background (a little after throbac opens) or first-use.\n\
-             voice_start = {}\n",
+             voice_start = {}\n\
+             \n\
+             # Suggest adding throbac's MCP server to Claude Code (a note a little after start, while\n\
+             # it isn't added). Settings > Claude tabs adds it any time.\n\
+             mcp_nudge = {}\n",
             q(sound),
             q(&file),
             s.every.as_secs(),
@@ -422,7 +429,8 @@ impl Settings {
             g.spike_gb,
             g.spike_secs,
             self.voice,
-            q(self.voice_start.key())
+            q(self.voice_start.key()),
+            self.mcp_nudge
         )
     }
 
@@ -527,6 +535,7 @@ impl Settings {
                 },
                 "keep_awake" => c.keep_awake = flag(&mut errs).unwrap_or(c.keep_awake),
                 "voice" => c.voice = flag(&mut errs).unwrap_or(c.voice),
+                "mcp_nudge" => c.mcp_nudge = flag(&mut errs).unwrap_or(c.mcp_nudge),
                 "voice_start" => match string().as_deref().and_then(VoiceStart::from_key) {
                     Some(v) => c.voice_start = v,
                     None => errs.push(format!("line {n}: voice_start must be \"background\" or \"first-use\"")),
@@ -665,6 +674,14 @@ mod tests {
         let on = Settings { claude_auto_restart: true, ..Settings::default() };
         assert_eq!(Settings::parse(&on.to_toml()), (on.clone(), vec![]));
         assert_eq!(Settings::parse("claude_auto_restart = sometimes").1, ["line 1: claude_auto_restart must be true or false"]);
+    }
+
+    /// The MCP note: on by default, also in an older config.toml; "Don't ask again" round-trips.
+    #[test]
+    fn mcp_nudge() {
+        assert!(Settings::default().mcp_nudge && Settings::parse("voice = true\n").0.mcp_nudge);
+        let off = Settings { mcp_nudge: false, ..Settings::default() };
+        assert_eq!(Settings::parse(&off.to_toml()), (off.clone(), vec![]));
     }
 
     #[test]
