@@ -88,7 +88,7 @@ def main():
         files = license_files(d)
         listing.append(f"- {name} {version}: {lic}")
         for f in files:
-            add(f.read_text(errors="replace").strip(), f"{name} {version} ({f.name})")
+            add(f.read_text(encoding="utf-8", errors="replace").strip(), f"{name} {version} ({f.name})")
         if not files:
             # No license file in the crate: its license's standard text, under its authors.
             who = ", ".join(authors) or f"the {name} authors"
@@ -101,12 +101,12 @@ def main():
 
     fonts = sorted((ROOT / "app/assets/fonts").glob("*-OFL.txt"))
     for f in fonts:
-        add(f.read_text(errors="replace").strip(), f"{f.name.removesuffix('-OFL.txt')} font (SIL Open Font License 1.1)")
+        add(f.read_text(encoding="utf-8", errors="replace").strip(), f"{f.name.removesuffix('-OFL.txt')} font (SIL Open Font License 1.1)")
     if len(sys.argv) == 4:
         who = "Microsoft ConPTY: conpty.dll, OpenConsole.exe"
         found = [f for f in pathlib.Path(sys.argv[3]).rglob("*") if f.is_file() and f.name.lower().startswith(NAMES)]
         for f in found:
-            add(f.read_text(errors="replace").strip(), f"{who} ({f.name})")
+            add(f.read_text(encoding="utf-8", errors="replace").strip(), f"{who} ({f.name})")
         if not found:
             # The package has no license file: Windows Terminal's (github.com/microsoft/terminal).
             add(f"MIT License\n\nCopyright (c) Microsoft Corporation. All rights reserved.\n\n{MIT}", f"{who} (MIT)")
@@ -128,7 +128,7 @@ def main():
     for h in order:
         text, who = texts[h]
         parts += ["", "=" * 78, "Used by:", *[f"  {w}" for w in who], "-" * 78, text]
-    out.write_text("\n".join(parts) + "\n")
+    out.write_text("\n".join(parts) + "\n", encoding="utf-8")
     print(f"{out}: {len(listing)} crates, {len(order)} license texts")
 
 
