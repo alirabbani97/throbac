@@ -65,7 +65,7 @@ throbac needs **Claude Code**, installed separately: it doesn't come with throba
 - Native tabs tell you when Claude **needs you** (a permission or question) or **finished**. A mark appears on the exact tab, with a sound and a Windows notification.
 
 ### Workspaces and terminals
-- **Workspaces**: one per project folder, each with any number of tabs: Claude sessions and real terminal tabs (PowerShell, cmd and others). Sessions keep running when you switch. Right-click a workspace for its menu.
+- **Workspaces**: one per project folder, each with any number of tabs: Claude sessions and real terminal tabs (PowerShell, cmd and others). Sessions keep running when you switch. Drag a tab onto another workspace in the panel to move it there, running, under that workspace's profile. Right-click a workspace for its menu.
 - **Split panes** (`Ctrl+\`): a shell beside or below any tab, in the same folder.
 - **Tabs that stay readable**: an icon shows each tab's state (Claude idle ✳, working ◐, waiting for a limit ↻, or a shell `>`), names keep their first words (a shell shows its parent and folder), a line separates the tabs, the model shows on Claude tabs, and when there are more tabs than room, the mouse wheel steps through them and **▾** lists the rest.
 - **New Claude tabs** start in the permission mode you pick in Settings (Manual, Accept edits, Plan or Auto), or the one you last picked in a tab. Idle tabs can **sleep** after a set time to free memory (off by default; the next message wakes them).

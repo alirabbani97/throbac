@@ -589,6 +589,24 @@ impl Store {
         true
     }
 
+    /// Moves tab `tab` from its workspace into another one, `ws`, at index `at` (clamped to the
+    /// end). Each workspace's current tab stays current (the source's next one where it was the
+    /// moved tab). False when `ws` is its own workspace or isn't found.
+    pub fn move_tab_into(&mut self, tab: u64, ws: u64, at: usize) -> bool {
+        let Some(from) = self.workspace_of(tab).map(|w| w.id).filter(|&f| f != ws) else { return false };
+        if self.get(ws).is_none() {
+            return false;
+        }
+        let Some(t) = self.get(from).and_then(|w| w.tabs.iter().find(|t| t.id == tab)).cloned() else { return false };
+        self.remove_tab(from, tab);
+        let Some(w) = self.get_mut(ws) else { return false };
+        let current = w.tabs.get(w.current_tab).map(|t| t.id);
+        let at = at.min(w.tabs.len());
+        w.tabs.insert(at, t);
+        w.current_tab = current.and_then(|c| w.tabs.iter().position(|t| t.id == c)).unwrap_or(at);
+        true
+    }
+
     /// Stamps the shown workspace as used now (the app does it on every save).
     pub fn mark_used(&mut self) {
         let now = now();
@@ -965,6 +983,31 @@ fn asset_origin(w: &Obj, o: &mut Obj) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A tab moved into another workspace lands where asked; both keep their current tab.
+    #[test]
+    fn tab_into_another_workspace() {
+        let mut s = Store::default();
+        let (a, b) = (s.create(Path::new("/a"), None), s.create(Path::new("/b"), None));
+        for ws in [a, b] {
+            while s.get(ws).unwrap().tabs.len() < 3 {
+                s.add_tab(ws, false, Path::new("/x"));
+            }
+        }
+        let ids = |s: &Store, ws| s.get(ws).unwrap().tabs.iter().map(|t| t.id).collect::<Vec<_>>();
+        let (ta, tb) = (ids(&s, a), ids(&s, b));
+        s.get_mut(a).unwrap().current_tab = 2;
+        s.get_mut(b).unwrap().current_tab = 1;
+        assert!(s.move_tab_into(ta[0], b, 1));
+        assert_eq!(ids(&s, a), [ta[1], ta[2]]);
+        assert_eq!(ids(&s, b), [tb[0], ta[0], tb[1], tb[2]]);
+        assert_eq!(s.get(a).unwrap().current_tab, 1, "a's current tab is still ta[2]");
+        assert_eq!(s.get(b).unwrap().current_tab, 2, "b's current tab is still tb[1]");
+        assert!(s.move_tab_into(ta[2], b, 99), "clamped to the end");
+        assert_eq!(ids(&s, b).last(), Some(&ta[2]));
+        assert!(!s.move_tab_into(ta[1], a, 0), "its own workspace");
+        assert!(!s.move_tab_into(ta[1], 999, 0), "no such workspace");
+        assert_eq!(s.workspace_of(ta[0]).map(|w| w.id), Some(b));
+    }
 
     fn tmp_dir(tag: &str) -> PathBuf {
         // Inside the workspace's target dir rather than /tmp.

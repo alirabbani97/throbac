@@ -18,6 +18,7 @@ const GUIDE: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+Shift+T", "New shell tab"),
             ("Ctrl+Shift+W", "Close the tab"),
             ("Alt+Shift+← / →", "Previous / next tab (also while typing)"),
+            ("Drag a tab", "Reorder it; onto another workspace in the panel: move it there (its profile then applies)"),
             ("Alt+Shift+↑ / ↓", "Previous / next open workspace (closed ones are skipped)"),
             ("Ctrl+Shift+M", "Chat / Native view of a Claude tab"),
             ("Ctrl+F / Ctrl+Shift+F", "Find: chat / terminal"),

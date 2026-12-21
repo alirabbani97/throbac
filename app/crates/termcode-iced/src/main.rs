@@ -1712,8 +1712,20 @@ impl App {
             return Task::none();
         }
         self.save();
+        self.fit_scrollback(ws);
         let Some(w) = self.store.get(ws) else { return Task::none() };
-        let lines = profile::scrollback(profile).unwrap_or(termcode_core::SCROLLBACK);
+        // What it sets, one bullet each.
+        let body = profile::bullets(profile).iter().map(|b| format!("• {b}")).collect::<Vec<_>>().join("\n");
+        let title = format!("{} is {}", w.name, profile.title());
+        self.sync_awake();
+        self.hush_alert();
+        self.toasts.push_icon((profile_icon(profile), profile_colour(profile)), title, body)
+    }
+
+    /// Workspace `ws`'s running shells (and its tabs' split shells) keep its profile's scrollback.
+    fn fit_scrollback(&self, ws: u64) {
+        let Some(w) = self.store.get(ws) else { return };
+        let lines = profile::scrollback(w.profile).unwrap_or(termcode_core::SCROLLBACK);
         let shells: Vec<u64> = w.tabs.iter().filter(|t| matches!(t.kind, Kind::Shell)).map(|t| t.id).collect();
         for t in self.tabs.iter().filter(|t| shells.contains(&t.id)) {
             if let Some(term) = t.term() {
@@ -1723,12 +1735,28 @@ impl App {
         for (_, sp) in self.splits.iter().filter(|(id, _)| w.tabs.iter().any(|t| t.id == **id)) {
             sp.term.set_scrollback(lines);
         }
-        // What it sets, one bullet each.
-        let body = profile::bullets(profile).iter().map(|b| format!("• {b}")).collect::<Vec<_>>().join("\n");
-        let title = format!("{} is {}", w.name, profile.title());
-        self.sync_awake();
+    }
+
+    /// Moves tab `tab` into workspace `ws` at `at` (a drop on its card or one of its tab rows): it
+    /// takes that workspace's profile from now on (its shell history too). A shown workspace left
+    /// with no tabs gives way to `ws`.
+    fn move_tab_into(&mut self, tab: u64, ws: u64, at: usize) -> Task<Message> {
+        let from = self.store.workspace_of(tab).map(|w| w.id);
+        if !self.store.move_tab_into(tab, ws, at) {
+            return Task::none();
+        }
+        log::info!("tabs", "tab {tab} moved to workspace {ws}");
+        self.fit_scrollback(ws);
+        if from.is_some() && self.store.current == from && self.workspace().is_some_and(|w| w.tabs.is_empty()) {
+            self.store.current = Some(ws);
+        }
+        self.show();
+        self.save();
         self.hush_alert();
-        self.toasts.push_icon((profile_icon(profile), profile_colour(profile)), title, body)
+        let Some(w) = self.store.get(ws) else { return Task::none() };
+        let name = w.tabs.iter().find(|t| t.id == tab).map(|t| tab_name(t, &modal::home())).unwrap_or_default();
+        let body = format!("• Now in {}\n• Its profile there: {}", w.name, w.profile.title());
+        self.toasts.push_icon((profile_icon(w.profile), profile_colour(w.profile)), format!("Moved {name}"), body)
     }
 
     /// Free memory is running low (`title`, `body`): where an open Heavy workspace has a tab
@@ -4501,6 +4529,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     && app.store.move_tab(ws, tab, to)
                 {
                     app.save();
+                    return Task::none();
+                }
+                // Into another open workspace: onto one of its tab rows (that place), else its card
+                // (the end), in the panel.
+                let in_panel = app.panel && at.is_some_and(|p| p.x < app.panel_w);
+                let into = app.hover_row.and_then(|t| tab_into(&app.store, tab, t)).or_else(|| {
+                    let w = app.hover_ws.and_then(|w| app.store.get(w))?;
+                    takes_tab(&app.store, tab, w.id).then_some((w.id, w.tabs.len()))
+                });
+                if let Some((ws, to)) = into.filter(|_| in_panel) {
+                    return app.move_tab_into(tab, ws, to);
                 }
                 return Task::none();
             }
@@ -8204,12 +8243,28 @@ fn tab_move(store: &Store, from: u64, target: u64) -> Option<(u64, usize, bool)>
     (fw == tw && from != target).then_some((tw, ti, fi > ti))
 }
 
+/// Workspace `ws` can take tab `tab` from another one: it's open and not the tab's own.
+fn takes_tab(store: &Store, tab: u64, ws: u64) -> bool {
+    store.get(ws).is_some_and(|w| w.state == workspace::State::Open) && store.workspace_of(tab).is_some_and(|w| w.id != ws)
+}
+
+/// A tab dropped on tab `target` of another open workspace: that workspace, and the place it
+/// lands (before `target`).
+fn tab_into(store: &Store, from: u64, target: u64) -> Option<(u64, usize)> {
+    let w = store.workspace_of(target)?;
+    takes_tab(store, from, w.id).then(|| (w.id, w.tabs.iter().position(|t| t.id == target).unwrap_or(w.tabs.len())))
+}
+
 /// While a tab is dragged over tab `target` (in the strip or the panel), where its marker goes:
-/// Some(true) before `target`, Some(false) after; None when no tab drag is over it.
+/// Some(true) before `target`, Some(false) after; None when no tab drag is over it. A tab of
+/// another workspace lands before it.
 fn tab_landing(app: &App, target: u64) -> Option<bool> {
     let Some(Drag { carry: Carry::Tab(from, _), at: Some(_), .. }) = &app.drag else { return None };
     let over = app.hover_tab == Some(target) || app.hover_row == Some(target);
-    over.then(|| tab_move(&app.store, *from, target)).flatten().map(|(_, _, before)| before)
+    if !over {
+        return None;
+    }
+    tab_move(&app.store, *from, target).map(|(_, _, before)| before).or_else(|| tab_into(&app.store, *from, target).map(|_| true))
 }
 
 /// A click on `id` at `now` is the second of a double-click: the `last` click was on it, under
@@ -8772,6 +8827,13 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
     let landing = match &app.drag {
         Some(Drag { carry: Carry::Workspace(from), at: Some(_), .. }) if *from != w.id && app.hover_ws == Some(w.id) => {
             index(*from).zip(index(w.id)).map(|(f, t)| f > t)
+        }
+        // A tab of another workspace over this card (not over one of its tab rows): it lands at
+        // the end, so the line goes below.
+        Some(Drag { carry: Carry::Tab(tab, _), at: Some(_), .. })
+            if app.hover_ws == Some(w.id) && app.hover_row.is_none() && takes_tab(&app.store, *tab, w.id) =>
+        {
+            Some(false)
         }
         _ => None,
     };
@@ -10224,6 +10286,13 @@ mod tests {
         // Moved as the marker says: rightwards onto the last, it ends last.
         assert!(s.move_tab(a, ta[0], 2));
         assert_eq!(ids(&s, a), [ta[1], ta[2], ta[0]]);
+        // Another open workspace's tab: it lands before that tab; a closed workspace takes none.
+        use super::{tab_into, takes_tab};
+        assert_eq!(tab_into(&s, ta[0], tb[1]), Some((b, 1)));
+        assert_eq!(tab_into(&s, ta[0], ta[1]), None, "its own workspace: tab_move's");
+        assert!(takes_tab(&s, ta[0], b) && !takes_tab(&s, ta[0], a));
+        s.get_mut(b).unwrap().state = termcode_core::workspace::State::Closed;
+        assert_eq!(tab_into(&s, ta[0], tb[1]), None, "closed");
     }
 
     /// ← → in the profile dialog step through the four and stop at the ends.

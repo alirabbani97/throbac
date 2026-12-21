@@ -5,6 +5,16 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.14.0 (2026-12-21)
+
+### New
+- **Move a tab into another workspace** <!-- show: workspace-panel -->
+  1. Drag the tab (from the tab row or the panel) onto another open workspace in the panel.
+  2. Let go on its card to put it last, or on one of its tabs to put it there.
+  - It keeps running; its Claude or shell isn't restarted.
+  - It takes that workspace's profile from then on: idle sleep, memory limit, shell history.
+  - A white line shows where it lands.
+
 ## 2.13.0 (2026-12-21)
 
 ### Improved
