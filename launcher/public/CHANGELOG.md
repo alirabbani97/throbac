@@ -5,6 +5,15 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.15.0 (2026-12-21)
+
+### New
+- **Sleep a tab, or keep it awake** <!-- show: tab-strip -->
+  1. Right-click a Claude tab in the Chat view.
+  2. **Sleep now** closes its Claude to free memory; the conversation stays, and your next message wakes it.
+  3. **Never sleep** keeps that tab awake whatever its workspace's profile says (click again to follow it).
+  - Sleep now is there while the tab is idle.
+
 ## 2.14.0 (2026-12-21)
 
 ### New

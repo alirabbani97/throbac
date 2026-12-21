@@ -146,6 +146,9 @@ pub struct Tab {
     /// they view it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread: bool,
+    /// Never put to sleep when idle (its right-click menu), whatever its workspace's profile says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub never_sleep: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -546,6 +549,18 @@ impl Store {
         }
     }
 
+    /// Tab `tab` never sleeps when idle (on), or follows its workspace again (off). False when
+    /// nothing changed.
+    pub fn set_never_sleep(&mut self, tab: u64, on: bool) -> bool {
+        match self.workspaces.iter_mut().flat_map(|w| w.tabs.iter_mut()).find(|t| t.id == tab) {
+            Some(t) if t.never_sleep != on => {
+                t.never_sleep = on;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Colours a workspace: one of `COLOURS`, or None to clear it. False if there's no such
     /// workspace or colour.
     pub fn set_colour(&mut self, ws: u64, colour: Option<&str>) -> bool {
@@ -666,7 +681,7 @@ impl Store {
         let w = self.get_mut(ws)?;
         let title = if claude { "claude" } else { "shell" }.to_owned();
         let at = if w.tabs.is_empty() { 0 } else { w.current_tab + 1 };
-        w.tabs.insert(at, Tab { id, title, cwd: cwd.to_path_buf(), kind, name: None, unread: false });
+        w.tabs.insert(at, Tab { id, title, cwd: cwd.to_path_buf(), kind, name: None, unread: false, never_sleep: false });
         w.current_tab = at;
         Some(id)
     }
@@ -1007,6 +1022,22 @@ mod tests {
         assert!(!s.move_tab_into(ta[1], a, 0), "its own workspace");
         assert!(!s.move_tab_into(ta[1], 999, 0), "no such workspace");
         assert_eq!(s.workspace_of(ta[0]).map(|w| w.id), Some(b));
+    }
+
+    /// Never sleep: set on a tab, saved only when on (old files load it off).
+    #[test]
+    fn never_sleep_per_tab() {
+        let mut s = Store::default();
+        let a = s.create(Path::new("/a"), None);
+        let t = s.add_tab(a, true, Path::new("/a")).unwrap();
+        assert!(s.set_never_sleep(t, true) && !s.set_never_sleep(t, true), "only a change counts");
+        let tab = s.get(a).unwrap().tabs.iter().find(|x| x.id == t).unwrap().clone();
+        let json = serde_json::to_string(&tab).unwrap();
+        assert!(json.contains("\"never_sleep\":true"));
+        assert_eq!(serde_json::from_str::<Tab>(&json).unwrap(), tab);
+        assert!(s.set_never_sleep(t, false));
+        let off = serde_json::to_string(s.get(a).unwrap().tabs.iter().find(|x| x.id == t).unwrap()).unwrap();
+        assert!(!off.contains("never_sleep"));
     }
 
     fn tmp_dir(tag: &str) -> PathBuf {
@@ -1422,7 +1453,15 @@ mod tests {
         let w = s.get(a).unwrap();
         assert_eq!((w.tabs.len(), w.current_tab), (2, 1));
         assert!(matches!(w.tabs[0].kind, Kind::Claude(_)), "a new workspace starts with a Claude tab");
-        let shell = Tab { id: 99, title: "shell".into(), cwd: "/home/user/alpha".into(), kind: Kind::Shell, name: None, unread: false };
+        let shell = Tab {
+            id: 99,
+            title: "shell".into(),
+            cwd: "/home/user/alpha".into(),
+            kind: Kind::Shell,
+            name: None,
+            unread: false,
+            never_sleep: false,
+        };
         assert_eq!(
             shell.launch(true),
             Launch { program: None, args: vec![], cwd: "/home/user/alpha".into(), env: vec![], scrollback: None }

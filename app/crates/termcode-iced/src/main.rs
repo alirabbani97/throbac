@@ -692,8 +692,9 @@ pub enum Message {
     /// A workspace card's "+": the tab strip's new-tab menu, in that workspace (shown first).
     WsNewTab(u64),
     TabMenu(u64),
-    /// A tab's menu: Mark as unread.
+    /// A tab's menu: Mark as unread; Never sleep on or off.
     MarkUnread(u64),
+    NeverSleep(u64, bool),
     MenuPick(Box<Message>),
     /// A menu switch's or bar button's press: do it, and keep the menu open (rebuilt from its
     /// `again`, at the same spot).
@@ -2454,12 +2455,14 @@ impl App {
 
     /// Idle-tab sleep (Settings → New Claude tabs, or the workspace's profile): a Chat-view
     /// Claude idle for the set minutes is closed to free memory, its conversation left on screen.
-    /// Not the tab you're looking at in a focused window, nor one mid-rewind or changing view.
+    /// Not the tab you're looking at in a focused window, one mid-rewind or changing view, nor one
+    /// set to Never sleep (its right-click menu).
     fn sleep_idle(&mut self) {
         let global = self.config.sleep_minutes();
         let watched = self.shown.filter(|_| self.window_focused);
+        let never: Vec<u64> = self.store.workspaces.iter().flat_map(|w| &w.tabs).filter(|t| t.never_sleep).map(|t| t.id).collect();
         for t in &mut self.tabs {
-            if Some(t.id) == watched || self.rewind_runs.contains_key(&t.id) || self.switching.contains(&t.id) {
+            if Some(t.id) == watched || self.rewind_runs.contains_key(&t.id) || self.switching.contains(&t.id) || never.contains(&t.id) {
                 continue;
             }
             let minutes = profile::sleep_minutes(self.store.profile_of(t.id), global);
@@ -4926,6 +4929,14 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             });
             if matches!(&t.kind, Kind::Claude(c) if c.view == workspace::View::Chat) {
                 entries.push(menu::Entry::item("Remote control", "/rc", Some(Message::RemoteControl(id))));
+                // Sleep now: an idle, awake Chat tab (the next message wakes it).
+                let idle = app
+                    .tabs
+                    .iter()
+                    .find(|x| x.id == id)
+                    .is_some_and(|x| matches!(&x.body, Body::Chat(s) if s.can_sleep(std::time::Duration::ZERO)));
+                entries.push(menu::Entry::item("Sleep now", "frees its memory", idle.then_some(Message::GuardSleep(id))));
+                entries.push(menu::Entry::toggle("Never sleep", t.never_sleep, Message::NeverSleep(id, !t.never_sleep)));
             }
             if claude_update::outdated(app, id) {
                 entries.push(menu::Entry::item("Restart on new Claude Code", "", Some(Message::Cc(claude_update::Msg::Restart(id)))));
@@ -4939,6 +4950,12 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 menu::Entry::item("Previous tab", "Alt+Shift+←", Some(Message::Step(-1))),
             ]);
             app.overlay = Some(menu::Menu::at_pointer(entries));
+        }
+        Message::NeverSleep(id, on) => {
+            app.overlay = None;
+            if app.store.set_never_sleep(id, on) {
+                app.save();
+            }
         }
         Message::MarkUnread(id) => {
             if app.store.set_unread(id, true) {

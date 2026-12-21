@@ -536,6 +536,7 @@ mod tests {
         assert_eq!(
             demos,
             [
+                ("tab-strip", "Sleep a tab, or keep it awake"),
                 ("workspace-panel", "Move a tab into another workspace"),
                 ("settings-profiles", "Workspace profiles reworked"),
                 ("settings-claude", "A note suggesting throbac's MCP server"),
