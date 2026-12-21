@@ -189,7 +189,7 @@ pub fn profile_table<'a, M: Clone + 'a>(
     ]
     .spacing(7)
     .align_y(Alignment::Center);
-    let notes = ["Grey values follow Settings", "A workspace's own switches (its header or ⋯ menu) still win"]
+    let notes = ["Grey values follow Settings", "Workspace overrides (set in its header or ⋯ menu) still win"]
         .map(|n| row![text("•").size(12).color(p().dim), text(n).size(12).color(p().muted)].spacing(7).into());
     column![table, column![who, column(notes).spacing(2)].spacing(6)].spacing(14).into()
 }

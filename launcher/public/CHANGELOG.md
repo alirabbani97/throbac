@@ -5,6 +5,20 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.13.0 (2026-12-21)
+
+### Improved
+- **Workspace profiles reworked** <!-- show: settings-profiles -->
+  - <!-- icon: dumbbell --> Heavy: Claude tabs never sleep; a tab may use up to 90% of RAM; full shell history.
+  - <!-- icon: book --> Research: a tab may use up to 40% of RAM; 2,000 lines of shell history; sounds play.
+  - <!-- icon: bolt --> Tasking: a tab may use up to 40% of RAM.
+  - <!-- icon: checklist --> Standard: Settings' per-tab limit, now 50% by default (a setting still at the old 40% moves to 50%).
+  - Auto-continue, keeping the PC awake and sounds are now the same for every profile: Settings.
+  - The profile table drops those rows.
+- **Workspace overrides**
+  - The workspace's own switches are called workspace overrides, set in its header or ⋯ menu.
+  - They still win over its profile and Settings.
+
 ## 2.12.0 (2026-12-18)
 
 ### New

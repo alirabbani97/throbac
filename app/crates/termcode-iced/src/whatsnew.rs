@@ -536,6 +536,7 @@ mod tests {
         assert_eq!(
             demos,
             [
+                ("settings-profiles", "Workspace profiles reworked"),
                 ("settings-claude", "A note suggesting throbac's MCP server"),
                 ("settings-claude", "throbac's MCP server: Claude can find your notes, pins and assets"),
                 ("workspace-files", "Files: the workspace's folder in the panel"),

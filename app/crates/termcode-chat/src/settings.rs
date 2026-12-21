@@ -228,7 +228,7 @@ pub struct MemoryGuard {
 
 impl Default for MemoryGuard {
     fn default() -> MemoryGuard {
-        MemoryGuard { on: true, throbac: 15, tab: 40, free: 10, spike_gb: 2, spike_secs: 30 }
+        MemoryGuard { on: true, throbac: 15, tab: 50, free: 10, spike_gb: 2, spike_secs: 30 }
     }
 }
 
@@ -387,10 +387,11 @@ impl Settings {
              # Memory guard: warns, writes a report (reports/ beside this file) and offers to act when\n\
              # throbac or a tab uses more than these percentages of the PC's RAM, when free RAM falls\n\
              # under guard_free percent, or when throbac or a tab grows by more than guard_spike_gb\n\
-             # within guard_spike_seconds.\n\
+             # within guard_spike_seconds. guard_tab_limit is a Standard workspace's tab (Heavy 90,\n\
+             # Research and Tasking 40).\n\
              memory_guard = {}\n\
              guard_throbac = {}\n\
-             guard_tab = {}\n\
+             guard_tab_limit = {}\n\
              guard_free = {}\n\
              guard_spike_gb = {}\n\
              guard_spike_seconds = {}\n\
@@ -439,6 +440,9 @@ impl Settings {
         let mut c = Settings::default();
         let mut errs = Vec::new();
         let mut custom = None;
+        // guard_tab: the key before 2.13.0, read only without guard_tab_limit; its old default
+        // (40) moves to the new one.
+        let (mut old_tab, mut new_tab) = (None, false);
         for (i, line) in src.lines().enumerate() {
             let l = line.trim();
             if l.is_empty() || l.starts_with('#') {
@@ -547,7 +551,11 @@ impl Settings {
                 "guard_throbac" | "guard_termcode" => {
                     c.memory_guard.throbac = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.throbac)
                 }
-                "guard_tab" => c.memory_guard.tab = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.tab),
+                "guard_tab" => old_tab = number(&mut errs, 1..=95, "a percent").or(old_tab),
+                "guard_tab_limit" => {
+                    new_tab = true;
+                    c.memory_guard.tab = number(&mut errs, 1..=95, "a percent").unwrap_or(c.memory_guard.tab);
+                }
                 "guard_free" => c.memory_guard.free = number(&mut errs, 1..=50, "a percent").unwrap_or(c.memory_guard.free),
                 "guard_spike_gb" => {
                     c.memory_guard.spike_gb = number(&mut errs, 1..=256, "a number of GB").unwrap_or(c.memory_guard.spike_gb)
@@ -561,6 +569,9 @@ impl Settings {
                 },
                 _ => errs.push(format!("line {n}: not understood: {l}")),
             }
+        }
+        if let Some(t) = old_tab.filter(|_| !new_tab) {
+            c.memory_guard.tab = if t == 40 { MemoryGuard::default().tab } else { t };
         }
         // Custom needs a file; without one the tone stays.
         match (custom, &c.sound_file) {
@@ -702,7 +713,7 @@ mod tests {
     #[test]
     fn memory_guard() {
         let d = Settings::default().memory_guard;
-        assert_eq!((d.on, d.throbac, d.tab, d.free, d.spike_gb, d.spike_secs), (true, 15, 40, 10, 2, 30));
+        assert_eq!((d.on, d.throbac, d.tab, d.free, d.spike_gb, d.spike_secs), (true, 15, 50, 10, 2, 30));
         assert_eq!(Settings::parse("theme = \"claude-dark\"\n").0.memory_guard, d);
         let set = Settings {
             memory_guard: MemoryGuard { on: false, throbac: 25, tab: 60, free: 5, spike_gb: 4, spike_secs: 60 },
@@ -710,8 +721,20 @@ mod tests {
         };
         assert_eq!(Settings::parse(&set.to_toml()), (set.clone(), vec![]));
         let (c, errs) = Settings::parse("guard_tab = 0\nguard_free = lots\nguard_spike_gb = 3\n");
-        assert_eq!((c.memory_guard.tab, c.memory_guard.free, c.memory_guard.spike_gb), (40, 10, 3));
+        assert_eq!((c.memory_guard.tab, c.memory_guard.free, c.memory_guard.spike_gb), (50, 10, 3));
         assert_eq!(errs, ["line 1: guard_tab must be a percent from 1 to 95", "line 2: guard_free must be a percent from 1 to 50"]);
+    }
+
+    /// guard_tab (before 2.13.0): its old default 40 becomes 50 once (the file is then written with
+    /// guard_tab_limit); another value stays; guard_tab_limit wins over it.
+    #[test]
+    fn old_tab_limit_moves() {
+        let tab = |src: &str| Settings::parse(src).0.memory_guard.tab;
+        assert_eq!(tab("guard_tab = 40\n"), 50);
+        assert_eq!(tab("guard_tab = 30\n"), 30);
+        assert_eq!(tab("guard_tab = 40\nguard_tab_limit = 40\n"), 40);
+        assert_eq!(tab("guard_tab_limit = 40\nguard_tab = 60\n"), 40);
+        assert!(Settings::default().to_toml().contains("guard_tab_limit = 50\n") && !Settings::default().to_toml().contains("guard_tab ="));
     }
 
     #[test]

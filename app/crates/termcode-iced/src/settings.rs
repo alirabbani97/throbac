@@ -1131,7 +1131,9 @@ fn profiles<'a>(ctx: &Ctx<'_>, chosen: Option<u64>) -> Element<'a, Msg> {
         "How profiles work",
         vec![
             "A preset bundle of a workspace's settings, over the ones in Settings".into(),
-            "A workspace's own switch (header or menu) wins over its profile".into(),
+            "Sets idle sleep, the per-tab memory limit, the low-memory alert and shell history".into(),
+            "Auto-continue, keeping the PC awake and sounds: Settings, for every profile".into(),
+            "Workspace overrides (set in its header or ⋯ menu) win over its profile and Settings".into(),
             "Never changes Claude's model, effort, mode or view".into(),
             "Change one here, from its icon in the panel, its header tag, or right-click → Profile…".into(),
         ],
@@ -1176,7 +1178,7 @@ fn memory_guard<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         "Limits",
         vec![
             "Shares of this PC's RAM".into(),
-            "Heavy workspaces: no per-tab limit (spikes still count)".into(),
+            "A tab: Standard workspaces use this; Heavy 90%, Research and Tasking 40%".into(),
             "After an unexpected close, safe mode applies them to every tab for 5 minutes, without asking".into(),
         ],
         column![
@@ -1223,7 +1225,8 @@ fn limits<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
         vec![
             "Sends the prompt below 1 minute after the limit resets".into(),
             "Tries once more 5 minutes later if no turn started".into(),
-            "Per workspace: the switch in its header or menu, or its profile".into(),
+            "Every profile follows this switch".into(),
+            "Workspace override: the switch in its header or ⋯ menu".into(),
             "Per tab: the line above its input".into(),
             "Only while throbac is open".into(),
         ],
@@ -1233,7 +1236,7 @@ fn limits<'a>(ctx: &Ctx<'_>) -> Element<'a, Msg> {
     let mut words = vec![
         "Holds off automatic sleep only: the screen still blanks and locks".to_owned(),
         "If the PC slept past a reset, throbac asks before continuing".to_owned(),
-        "Heavy and Tasking workspaces keep it awake while their tabs run, even with this off".to_owned(),
+        "The same for every profile".to_owned(),
     ];
     if termcode_core::awake::CAN_WAKE {
         words.push("Sets a wake timer for each reset (if the power plan allows wake timers)".to_owned());

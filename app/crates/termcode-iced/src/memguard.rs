@@ -73,13 +73,13 @@ pub enum Subject {
 }
 
 /// One sample's figures: when (any steady clock), throbac's own memory, each running tab's (its
-/// process tree's), and the PC's RAM and free RAM. `unlimited`: tabs with no per-tab limit
-/// (a Heavy workspace's, `profile::tab_limited`): only their spikes alarm.
+/// process tree's), and the PC's RAM and free RAM. `own_limits`: tabs whose per-tab limit isn't
+/// Settings' (their profile's, `profile::tab_limit`), in bytes.
 pub struct Reading<'a> {
     pub at: Duration,
     pub own: u64,
     pub tabs: &'a [(u64, u64)],
-    pub unlimited: &'a [u64],
+    pub own_limits: &'a [(u64, u64)],
     pub ram: u64,
     pub free: u64,
 }
@@ -141,7 +141,7 @@ impl Watch {
         self.used(Subject::Termcode, r.own, l.own, g, l, &mut out);
         for &(id, mem) in r.tabs {
             let g = growth(&self.past, r.at, mem, |p| p.tabs.get(&id).copied());
-            let limit = if r.unlimited.contains(&id) { u64::MAX } else { l.tab };
+            let limit = r.own_limits.iter().find(|t| t.0 == id).map_or(l.tab, |t| t.1);
             self.used(Subject::Tab(id), mem, limit, g, l, &mut out);
         }
         let low = r.free < l.free;
@@ -614,10 +614,16 @@ pub fn sampled(app: &mut App, memory: Option<Memory>) -> Task<Message> {
     let Some(m) = memory.filter(|_| app.config.memory_guard.on || strict) else { return Task::none() };
     let Some(own) = app.resources.as_ref().map(|u| u.own.1.mem) else { return Task::none() };
     let tabs = watched(app);
-    let unlimited: Vec<u64> =
-        tabs.iter().map(|t| t.0).filter(|&id| !crate::profile::tab_limited(app.store.profile_of(id), strict)).collect();
-    let limits = Limits::new(&app.config.memory_guard, m.ram);
-    let reading = Reading { at: app.mem.epoch.elapsed(), own, tabs: &tabs, unlimited: &unlimited, ram: m.ram, free: m.avail };
+    let g = &app.config.memory_guard;
+    let own_limits: Vec<(u64, u64)> = tabs
+        .iter()
+        .filter_map(|t| {
+            let pct = crate::profile::tab_limit(app.store.profile_of(t.0), g.tab, strict);
+            (pct != g.tab).then_some((t.0, m.ram / 100 * u64::from(pct)))
+        })
+        .collect();
+    let limits = Limits::new(g, m.ram);
+    let reading = Reading { at: app.mem.epoch.elapsed(), own, tabs: &tabs, own_limits: &own_limits, ram: m.ram, free: m.avail };
     let alarms = app.mem.watch.feed(&reading, &limits);
     // Settled: its notice goes.
     if !app.mem.watch.warned(Subject::Termcode) {
@@ -949,8 +955,9 @@ mod tests {
 
     const RAM: u64 = 32 * GB;
 
+    /// The tests' figures are worked out for a 40% tab limit (the default before 2.13.0).
     fn limits() -> Limits {
-        Limits::new(&MemoryGuard::default(), RAM)
+        Limits::new(&MemoryGuard { tab: 40, ..MemoryGuard::default() }, RAM)
     }
 
     fn at(s: u64) -> Duration {
@@ -959,7 +966,7 @@ mod tests {
 
     /// Feeds one reading: throbac's memory, the tabs', free RAM.
     fn feed(w: &mut Watch, s: u64, own: u64, tabs: &[(u64, u64)], free: u64) -> Vec<(Subject, Trigger)> {
-        w.feed(&Reading { at: at(s), own, tabs, unlimited: &[], ram: RAM, free }, &limits())
+        w.feed(&Reading { at: at(s), own, tabs, own_limits: &[], ram: RAM, free }, &limits())
             .into_iter()
             .map(|a| (a.subject, a.trigger))
             .collect()
@@ -1045,17 +1052,17 @@ mod tests {
         assert!(feed(&mut w, 10, GB, &[], 5 * GB).is_empty());
         assert!(!w.warned(Subject::Free));
         // No RAM figure: nothing.
-        assert!(w.feed(&Reading { at: at(12), own: 99 * GB, tabs: &[], unlimited: &[], ram: 0, free: 0 }, &limits()).is_empty());
+        assert!(w.feed(&Reading { at: at(12), own: 99 * GB, tabs: &[], own_limits: &[], ram: 0, free: 0 }, &limits()).is_empty());
     }
 
-    /// A Heavy workspace's tab has no per-tab limit: far over it, quiet; its spikes still alarm,
-    /// and once settled it is not left warned (no amber row).
+    /// A tab with its own, higher limit (its profile's): over Settings' limit, quiet; its spikes
+    /// still alarm, and once settled it is not left warned (no amber row).
     #[test]
-    fn unlimited_tabs_alarm_only_on_spikes() {
+    fn own_limit_tabs_alarm_only_on_spikes() {
         let mut w = Watch::default();
         let free = 16 * GB;
         let feed = |w: &mut Watch, s: u64, tabs: &[(u64, u64)]| -> Vec<(Subject, Trigger)> {
-            w.feed(&Reading { at: at(s), own: GB, tabs, unlimited: &[5], ram: RAM, free }, &limits())
+            w.feed(&Reading { at: at(s), own: GB, tabs, own_limits: &[(5, u64::MAX)], ram: RAM, free }, &limits())
                 .into_iter()
                 .map(|a| (a.subject, a.trigger))
                 .collect()

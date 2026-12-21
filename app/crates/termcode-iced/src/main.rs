@@ -1661,28 +1661,20 @@ impl App {
         Task::batch(tasks)
     }
 
-    /// Holds the PC awake, or lets it sleep again: while Settings says so, or while an open
-    /// workspace whose profile keeps it awake (Heavy, Tasking) has a tab running. Worked out every
-    /// second; the hold starts or ends only when that changes (a system with no way to hold it
-    /// isn't asked again each time).
+    /// Holds the PC awake, or lets it sleep again, as Settings says (every profile alike). Worked
+    /// out every second; the hold starts or ends only when that changes (a system with no way to
+    /// hold it isn't asked again each time).
     fn sync_awake(&mut self) {
-        let open = self
-            .store
-            .workspaces
-            .iter()
-            .filter(|w| w.state == workspace::State::Open)
-            .map(|w| (w.profile, w.tabs.iter().any(|t| self.awake_tab(t.id))));
-        let want = profile::keep_awake(self.config.keep_awake, open);
+        let want = self.config.keep_awake;
         if want != self.awake_want {
             self.awake_want = want;
             self.awake = if want { termcode_core::awake::hold() } else { None };
         }
     }
 
-    /// Auto-continue applies to tab `tab`: its workspace's switch, else its profile's, else the
-    /// app's.
+    /// Auto-continue applies to tab `tab`: its workspace's override, else Settings'.
     fn auto_on(&self, tab: u64) -> bool {
-        self.store.workspace_of(tab).is_some_and(|w| profile::auto_continue(w.profile, w.auto_continue, self.config.auto_continue))
+        self.store.workspace_of(tab).is_some_and(|w| profile::auto_continue(w.auto_continue, self.config.auto_continue))
     }
 
     /// Tab `id`'s alerts: Settings' sounds as its workspace's sound button and profile change them.
@@ -1731,17 +1723,8 @@ impl App {
         for (_, sp) in self.splits.iter().filter(|(id, _)| w.tabs.iter().any(|t| t.id == **id)) {
             sp.term.set_scrollback(lines);
         }
-        let note = match w.auto_continue {
-            Some(own) if own != profile::auto_continue_default(profile, self.config.auto_continue) => {
-                format!(" Auto-continue stays {} here, as set for this workspace (its header or menu).", if own { "on" } else { "off" })
-            }
-            _ => String::new(),
-        };
         // What it sets, one bullet each.
-        let mut body = profile::bullets(profile).iter().map(|b| format!("• {b}")).collect::<Vec<_>>().join("\n");
-        if !note.is_empty() {
-            body = format!("{body}\n•{note}");
-        }
+        let body = profile::bullets(profile).iter().map(|b| format!("• {b}")).collect::<Vec<_>>().join("\n");
         let title = format!("{} is {}", w.name, profile.title());
         self.sync_awake();
         self.hush_alert();
@@ -6708,7 +6691,7 @@ fn side_effect(app: &mut App, e: sidebar::Effect) -> Task<Message> {
         // The shown workspace's own switch, as its header and menu flip it.
         Effect::AutoContinueHere => match app.workspace() {
             Some(w) => {
-                let flip = profile::auto_continue_flip(w.profile, w.auto_continue, app.config.auto_continue);
+                let flip = profile::auto_continue_flip(w.auto_continue, app.config.auto_continue);
                 update(app, Message::WsAutoContinue(w.id, flip))
             }
             None => Task::none(),
@@ -8305,10 +8288,10 @@ fn ws_menu(w: &workspace::Workspace, f: &WsMenuFacts) -> Vec<menu::Entry> {
             delete,
         ];
     }
-    // Auto-continue here: the same switch as the header's (its own, else its profile's, else
-    // Settings'); flipping stores a value only where it differs from the default.
-    let auto = profile::auto_continue(w.profile, w.auto_continue, f.auto_global);
-    let flip = profile::auto_continue_flip(w.profile, w.auto_continue, f.auto_global);
+    // Auto-continue here: the same switch as the header's (its override, else Settings');
+    // flipping stores a value only where it differs from Settings.
+    let auto = profile::auto_continue(w.auto_continue, f.auto_global);
+    let flip = profile::auto_continue_flip(w.auto_continue, f.auto_global);
     vec![
         bar,
         Entry::item("Switch to", "", (!f.current).then_some(Message::ShowWorkspace(w.id))),
@@ -8359,7 +8342,6 @@ fn sound_state(app: &App, w: &workspace::Workspace) -> (profile::Sounds, &'stati
         profile::Sounds::Always => "always on",
         profile::Sounds::On => "on, as Settings",
         profile::Sounds::Off if w.sound == workspace::Sound::Muted => "muted here",
-        profile::Sounds::Off if w.profile == workspace::Profile::Research => "off in Research",
         profile::Sounds::Off => "muted in Settings",
     };
     (state, why)
@@ -8374,13 +8356,7 @@ fn sound_menu(app: &App, w: &workspace::Workspace) -> Vec<menu::Entry> {
     let pick = |s: Sound, label: &str, hint: &str| {
         menu::Entry::item(format!("{}{label}", if current == s { "✔ " } else { "   " }), hint, Some(Message::WsSound(w.id, s)))
     };
-    let follow = if w.profile == workspace::Profile::Research {
-        "Research: no sounds"
-    } else if app.sounds.mute {
-        "muted in Settings now"
-    } else {
-        "on in Settings now"
-    };
+    let follow = if app.sounds.mute { "muted in Settings now" } else { "on in Settings now" };
     let mut entries = vec![
         menu::Entry::Head(format!("Sound · {}", w.name)),
         pick(Sound::Follow, "Follow Settings", follow),
@@ -8471,11 +8447,11 @@ fn ws_header(app: &App) -> Option<Element<'_, Message>> {
         left = left.push(if list.is_empty() { label.into() } else { path_tip(label, list.join("\n")) });
     }
     let left = container(left).width(Length::Fill).clip(true);
-    // Auto-continue here: the same switch as the workspace menu's (its own setting, else its
-    // profile's, else Settings'); filled while on.
-    let (auto, from) = profile::auto_continue_from(w.profile, w.auto_continue, app.config.auto_continue);
-    let from = from.words();
-    let flip = profile::auto_continue_flip(w.profile, w.auto_continue, app.config.auto_continue);
+    // Auto-continue here: the same switch as the workspace menu's (its override, else
+    // Settings'); filled while on.
+    let auto = profile::auto_continue(w.auto_continue, app.config.auto_continue);
+    let from = if w.auto_continue.is_some() { "set for this workspace" } else { "from Settings" };
+    let flip = profile::auto_continue_flip(w.auto_continue, app.config.auto_continue);
     let auto_label = if centre < 400.0 {
         format!("↻ {}", if auto { "on" } else { "off" })
     } else {
@@ -8594,7 +8570,7 @@ fn workspace_row<'a>(app: &'a App, w: &'a workspace::Workspace) -> Element<'a, M
     // the first continues. Its switch is in the workspace's header and menu (right-click or ⋯).
     let mut head_col = column![];
     if open {
-        let on = profile::auto_continue(w.profile, w.auto_continue, app.config.auto_continue);
+        let on = profile::auto_continue(w.auto_continue, app.config.auto_continue);
         let waiting: Vec<i64> =
             w.tabs.iter().filter_map(|t| app.waits.get(t.id)).filter(|x| !x.off).filter_map(autocontinue::Wait::due).collect();
         let line = match (on, waiting.iter().min()) {

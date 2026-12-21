@@ -1478,12 +1478,11 @@ impl Sidebar {
             .into()
         };
         // Auto-continue: tabs the limit stops continue after it resets. What applies in the shown
-        // workspace first (its own switch, else its profile, else Settings), then a dim note of
-        // where that comes from; a click flips that workspace's switch, as its header does.
+        // workspace first (its override, else Settings), then a dim note when an override sets it; a click flips that workspace's switch, as its header does.
         let (on, line, note) = match ctx.auto_continue_here {
-            Some((p, own)) => {
-                let (line, note) = crate::profile::auto_continue_line(p, own, ctx.auto_continue);
-                (crate::profile::auto_continue(p, own, ctx.auto_continue), line, note)
+            Some((_, own)) => {
+                let (line, note) = crate::profile::auto_continue_line(own, ctx.auto_continue);
+                (crate::profile::auto_continue(own, ctx.auto_continue), line, note)
             }
             None => (ctx.auto_continue, format!("Auto-continue after reset: {}", if ctx.auto_continue { "on" } else { "off" }), None),
         };
