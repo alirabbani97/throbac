@@ -69,6 +69,7 @@ Source: "{#FilesDir}\throbac.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#FilesDir}\conpty.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#FilesDir}\OpenConsole.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#FilesDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#FilesDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]

@@ -108,6 +108,8 @@ jobs:
           Copy-Item conpty/runtimes/win-x64/native/conpty.dll "$dir/conpty.dll"
           Copy-Item conpty/build/native/runtimes/x64/OpenConsole.exe "$dir/OpenConsole.exe"
           Copy-Item launcher/LICENSE.txt "$dir/LICENSE.txt"
+          python .github/scripts/notices.py x86_64-pc-windows-msvc "$dir/THIRD-PARTY-NOTICES.txt" conpty
+          if ($LASTEXITCODE -ne 0) { throw "notices.py failed" }
           $readme = @'
           throbac for Windows
 
@@ -141,7 +143,8 @@ jobs:
           Off for now: the "Match system" theme. Only one copy runs at a time: starting it
           again while it is open does nothing.
 
-          Free and open source: MIT or Apache 2.0, your choice (LICENSE.txt).
+          Free and open source: MIT or Apache 2.0, your choice (LICENSE.txt). The software
+          it's built with, and its licenses: THIRD-PARTY-NOTICES.txt.
           Code, bugs and ideas: https://github.com/alirabbani97/throbac
           '@
           # Notepad-friendly line endings.

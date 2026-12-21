@@ -204,7 +204,10 @@ impl Problem {
                 ("No sound from the microphone", "Check the input device in your sound settings and that apps may use the microphone.")
             }
             Problem::NoSpeech => ("No speech heard", "Speak while the mic is red; release when you're done."),
-            Problem::Connection => ("Voice lost its connection", "Check your network, then press the mic again: voice starts afresh."),
+            Problem::Connection => (
+                "Voice couldn't connect",
+                "What you said in that hold wasn't heard. Check your network, then hold Space again: voice starts afresh.",
+            ),
             Problem::LoginRefused => (
                 "Voice's sign-in was refused",
                 "Voice was still on an old login. Press the mic again: it starts afresh with your current one. If this repeats, run /login in a Claude tab.",
@@ -1054,6 +1057,9 @@ pub struct Dictation {
     pub n: Option<u64>,
     /// Recording.
     pub listening: bool,
+    /// When recording started, and whether any words came since (`silent`).
+    pub listening_at: Option<std::time::Instant>,
+    pub heard: bool,
     /// Released: waiting for the last words.
     pub ending: bool,
     /// What voice last put in the input: anything else there means it was changed under us.
@@ -1098,6 +1104,28 @@ pub struct Voice {
     /// A Space hold's dictation ended with Space still down (voice failed): no new one starts
     /// until it is let go.
     pub held_ended: bool,
+    /// When voice couldn't connect, lately (`keeps_failing`).
+    pub drops: Vec<std::time::Instant>,
+}
+
+/// No words this long after recording started: the mic says voice may not be connected (Claude
+/// Code only reports a failed connection when the hold ends).
+pub const SILENT_AFTER: std::time::Duration = std::time::Duration::from_secs(4);
+/// Failed connections within `DROPS_WINDOW` that make the "keeps failing" notice.
+const DROPS: usize = 3;
+const DROPS_WINDOW: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// Recording since `at` with no words yet, for `SILENT_AFTER` or more by `now`.
+pub fn silent(at: Option<std::time::Instant>, heard: bool, now: std::time::Instant) -> bool {
+    !heard && at.is_some_and(|a| now.saturating_duration_since(a) >= SILENT_AFTER)
+}
+
+/// Keeps the failed connections of the last `DROPS_WINDOW` before `now` (adding `now`); true when
+/// there are `DROPS` of them.
+fn keeps_failing(drops: &mut Vec<std::time::Instant>, now: std::time::Instant) -> bool {
+    drops.retain(|&d| now.saturating_duration_since(d) < DROPS_WINDOW);
+    drops.push(now);
+    drops.len() >= DROPS
 }
 
 impl Voice {
@@ -1179,6 +1207,7 @@ pub fn mic(app: &App, tab: u64) -> chat::Mic {
     }
     match &app.voice.dictation {
         Some(d) if d.tab == tab && d.ending => chat::Mic::Finishing,
+        Some(d) if d.tab == tab && d.listening && silent(d.listening_at, d.heard, std::time::Instant::now()) => chat::Mic::Silent,
         Some(d) if d.tab == tab && d.listening => chat::Mic::Listening,
         Some(d) if d.tab == tab => chat::Mic::Starting,
         _ => chat::Mic::Idle,
@@ -1227,7 +1256,18 @@ fn begin(app: &mut App, tab: u64, by_key: bool, base: String, at: usize) -> Task
     if app.voice.dictation.as_ref().is_some_and(|d| d.tab != tab) {
         finish(app, "a dictation started in another chat");
     }
-    app.voice.dictation = Some(Dictation { tab, put: base.clone(), base, at, by_key, n: None, listening: false, ending: false });
+    app.voice.dictation = Some(Dictation {
+        tab,
+        put: base.clone(),
+        base,
+        at,
+        by_key,
+        n: None,
+        listening: false,
+        listening_at: None,
+        heard: false,
+        ending: false,
+    });
     if let Err(e) = app.voice.ensure(&app.voice_out) {
         drop_dictation(app);
         return app.toasts.push("Voice couldn't start", e, true);
@@ -1375,6 +1415,7 @@ pub fn event(app: &mut App, e: Event) -> Task<Message> {
         Event::Listening(n) => {
             if let Some(d) = app.voice.dictation.as_mut().filter(|d| d.n == Some(n)) {
                 d.listening = true;
+                d.listening_at.get_or_insert_with(std::time::Instant::now);
             }
         }
         Event::Live(n, words) if ours(app, n) => {
@@ -1388,6 +1429,7 @@ pub fn event(app: &mut App, e: Event) -> Task<Message> {
             }
             if let Some(d) = &mut app.voice.dictation {
                 d.put = text;
+                d.heard |= !words.trim().is_empty();
             }
         }
         Event::Done(n, words) if ours(app, n) => {
@@ -1415,6 +1457,13 @@ pub fn event(app: &mut App, e: Event) -> Task<Message> {
                 app.voice.lost();
                 end_dictation(app);
             }
+            if p == Problem::Connection && keeps_failing(&mut app.voice.drops, std::time::Instant::now()) {
+                return app.toasts.push(
+                    "Voice keeps failing to connect",
+                    "• 3 times in 5 minutes\n• Your network or Claude's voice service may be down\n• Typing still works",
+                    true,
+                );
+            }
             let (title, body) = p.says();
             return app.toasts.push(title, body, p != Problem::Limit && p != Problem::NoSpeech);
         }
@@ -1439,6 +1488,31 @@ pub fn event(app: &mut App, e: Event) -> Task<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The mic says "no words coming through" 4 s into a hold with no words, not before, and
+    /// never once words came.
+    #[test]
+    fn silent_hold() {
+        let t = std::time::Instant::now();
+        assert!(!silent(Some(t), false, t + std::time::Duration::from_secs(3)));
+        assert!(silent(Some(t), false, t + SILENT_AFTER));
+        assert!(!silent(Some(t), true, t + std::time::Duration::from_secs(60)), "words came");
+        assert!(!silent(None, false, t + std::time::Duration::from_secs(60)), "not recording yet");
+    }
+
+    /// Three failed connections within 5 minutes make the "keeps failing" notice; older ones
+    /// drop out.
+    #[test]
+    fn failing_connections() {
+        let t = std::time::Instant::now();
+        let m = |n: u64| t + std::time::Duration::from_secs(n * 60);
+        let mut d = Vec::new();
+        assert!(!keeps_failing(&mut d, m(0)) && !keeps_failing(&mut d, m(1)));
+        assert!(keeps_failing(&mut d, m(2)));
+        let mut d = vec![m(0), m(1)];
+        assert!(!keeps_failing(&mut d, m(6)), "the first two are over 5 minutes old");
+        assert_eq!(d, [m(6)]);
+    }
 
     const RULE: &str = "──────────────────────────────────────────────────";
 

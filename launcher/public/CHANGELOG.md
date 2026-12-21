@@ -5,6 +5,16 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.15.1 (2026-12-22)
+
+### Fixed
+- **Voice tells you sooner when it isn't connected**
+  - 4 seconds into a hold with no words, the hint says "no words coming through · voice may not be connected".
+  - After a failed connection: what you said in that hold wasn't heard; hold Space again.
+  - After 3 failures in 5 minutes: your network or Claude's voice service may be down; typing still works.
+- **Third-party notices in every download**
+  - THIRD-PARTY-NOTICES.txt beside throbac: the crates it's built with, its fonts (Manrope, JetBrains Mono) and Microsoft's ConPTY, with their licenses.
+
 ## 2.15.0 (2026-12-21)
 
 ### New

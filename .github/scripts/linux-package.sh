@@ -18,6 +18,7 @@ install -m755 "$bin" "$t/throbac"
 strip "$t/throbac" 2>/dev/null || true
 cp launcher/install.sh launcher/uninstall.sh launcher/throbac launcher/throbac.desktop launcher/throbac.svg "$t/launcher/"
 cp launcher/LICENSE.txt "$t/"
+python3 .github/scripts/notices.py x86_64-unknown-linux-gnu "$t/THIRD-PARTY-NOTICES.txt"
 echo "$commit" >"$t/VERSION"
 cat >"$t/README.txt" <<TXT
 throbac $version for Linux
@@ -36,7 +37,8 @@ version is out. Remove it: throbac/launcher/uninstall.sh (your settings stay).
 
 Your data and settings: ~/.local/share/throbac and ~/.config/throbac.
 
-Free and open source: MIT or Apache 2.0, your choice (LICENSE.txt).
+Free and open source: MIT or Apache 2.0, your choice (LICENSE.txt). The software it's
+built with, and its licenses: THIRD-PARTY-NOTICES.txt.
 Code, bugs and ideas: https://github.com/alirabbani97/throbac
 
 Built from commit $commit.
@@ -53,6 +55,7 @@ chmod 755 "$d/usr/bin/throbac"
 sed "s|@LAUNCHER@|/usr/bin/throbac|g" launcher/throbac.desktop >"$d/usr/share/applications/throbac.desktop"
 install -Dm644 launcher/throbac.svg "$d/usr/share/icons/hicolor/scalable/apps/throbac.svg"
 install -Dm644 launcher/LICENSE.txt "$d/usr/share/doc/throbac/copyright"
+install -Dm644 "$t/THIRD-PARTY-NOTICES.txt" "$d/usr/share/doc/throbac/THIRD-PARTY-NOTICES.txt"
 cat >"$d/DEBIAN/control" <<CTL
 Package: throbac
 Version: $version

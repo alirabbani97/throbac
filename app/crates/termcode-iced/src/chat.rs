@@ -905,6 +905,9 @@ pub enum Mic {
     /// The engine is starting; it records once it's up.
     Starting,
     Listening,
+    /// Listening, but no words have come for a few seconds (`voice::SILENT_AFTER`): maybe not
+    /// connected.
+    Silent,
     /// Let go: the last words are on their way.
     Finishing,
 }
@@ -915,6 +918,7 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
     let placeholder = match mic {
         Mic::Starting => "starting voice…",
         Mic::Listening => "listening…",
+        Mic::Silent => "listening… no words yet",
         Mic::Finishing => "transcribing…",
         Mic::Off | Mic::Idle => s
             .card
@@ -992,6 +996,7 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
     let (hint, hint_color) = match mic {
         Mic::Starting => ("starting voice…", p().warn),
         Mic::Listening => ("● listening… · Esc stops", p().err),
+        Mic::Silent => ("● no words coming through · voice may not be connected · Esc stops", p().warn),
         Mic::Finishing => ("transcribing…", p().warn),
         Mic::Off | Mic::Idle => (hint, dim),
     };
@@ -1111,7 +1116,7 @@ pub fn dock(id: u64, s: &Session, scale: f32, limit: Option<LimitStrip>, mic: Mi
 fn mic_button<'a>(id: u64, mic: Mic) -> iced::Element<'a, Message> {
     use iced::widget::{button, container, text, tooltip};
     let (icon, color, tip) = match mic {
-        Mic::Listening => (crate::icons::Icon::MicOn, p().err, "Stop: click, let go of Space, or Esc"),
+        Mic::Listening | Mic::Silent => (crate::icons::Icon::MicOn, p().err, "Stop: click, let go of Space, or Esc"),
         Mic::Starting | Mic::Finishing => (crate::icons::Icon::Mic, p().warn, "Stop: click, or Esc"),
         Mic::Off | Mic::Idle => (crate::icons::Icon::Mic, p().dim, "Voice: click to talk, click again to stop · or hold Space"),
     };
