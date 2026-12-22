@@ -266,23 +266,19 @@ fn build(lines: &[&str], whole: bool, turns: Option<usize>) -> Option<History> {
 }
 
 /// User / assistant lines the chat shows: not a subagent's (sidechain), not meta (caveats, hook
-/// context), not the compaction summary.
-fn shown(v: &Value) -> bool {
-    !(v["isSidechain"] == true || v["isMeta"] == true || v["isCompactSummary"] == true)
+/// context), not the compaction summary, not what Claude Code sent itself (a background task's
+/// end, another session's message). An `origin` not known here still shows: it may be yours.
+pub(crate) fn shown(v: &Value) -> bool {
+    !(v["isSidechain"] == true
+        || v["isMeta"] == true
+        || v["isCompactSummary"] == true
+        || matches!(v["origin"]["kind"].as_str(), Some("peer" | "task-notification")))
 }
 
 /// Your text lines that aren't prompts: slash-command echoes and their output, `!` shell echoes,
-/// interrupt markers.
-fn hidden(text: &str) -> bool {
-    const TAGS: &[&str] = &[
-        "<command-name>",
-        "<command-message>",
-        "<local-command-stdout>",
-        "<local-command-stderr>",
-        "<bash-input>",
-        "<bash-stdout>",
-        "<bash-stderr>",
-    ];
+/// interrupt markers, background tasks' notes.
+pub(crate) fn hidden(text: &str) -> bool {
+    const TAGS: &[&str] = &["<command-", "<local-command-", "<bash-input>", "<bash-stdout>", "<bash-stderr>", "<task-notification>"];
     let t = text.trim_start();
     TAGS.iter().any(|tag| t.starts_with(tag)) || t.starts_with("[Request interrupted by user")
 }

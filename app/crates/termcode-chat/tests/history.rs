@@ -116,6 +116,21 @@ fn junk_and_missing_files() {
     assert!(history::load(Path::new("/nonexistent/x.jsonl")).is_err());
 }
 
+/// What Claude Code sent itself isn't your message, nor a turn of yours to load from.
+#[test]
+fn claude_codes_own_lines_stay_hidden() {
+    let line = |id: &str, origin: Value, text: &str| json!({"type": "user", "uuid": id, "origin": origin, "message": {"role": "user", "content": text}});
+    let lines = [
+        line("u1", json!({"kind": "human"}), "Run the build"),
+        line("n1", json!({"kind": "task-notification"}), "<task-notification>\n<task-id>b1</task-id>\n</task-notification>"),
+        line("n2", Value::Null, "<task-notification>\n<task-id>b2</task-id>\n</task-notification>"),
+        line("n3", json!({"kind": "peer"}), "Hello from another session"),
+        line("u2", Value::Null, "Thanks"),
+    ];
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    assert_eq!(history::parse(&text).items, [user("Run the build", 0, "u1"), user("Thanks", 0, "u2")]);
+}
+
 /// After a rewind the transcript holds both branches: only the live one shows, followed across
 /// a compaction, with your messages' parents and times for the next rewind.
 #[test]

@@ -438,7 +438,14 @@ impl Conversation {
                         _ => {}
                     }
                 }
-                if !text.is_empty() || images > 0 {
+                if from_claude(&ev.raw) {
+                    // A command that answers only this way ("/compact" with nothing to compact).
+                    if let Some(out) = command_output(&text)
+                        && matches!(self.items.last(), Some(Item::User { text, .. }) if text.starts_with('/'))
+                    {
+                        self.push(Item::Assistant { text: out.to_owned(), done: true });
+                    }
+                } else if !text.is_empty() || images > 0 {
                     // Sent while a turn runs: where it lands in the transcript isn't known, and
                     // resuming at the last message seen would cut that turn in half.
                     if let Some(u) = &m.uuid {
@@ -670,6 +677,22 @@ impl Conversation {
     }
 }
 
+/// A live "user" line Claude Code wrote itself: a command's output, the summary after a
+/// compaction, "[Request interrupted by user]", a subagent's prompt. Its text isn't yours: your
+/// own lines are applied as throbac sends them, with an empty `session_id`. A transcript's lines
+/// (`sessionId`) are sorted by termcode-chat's `history`.
+fn from_claude(raw: &Value) -> bool {
+    raw["session_id"].as_str().is_some_and(|s| !s.is_empty()) && raw["sessionId"].is_null()
+}
+
+/// The text in "<local-command-stdout>…</local-command-stdout>" (or stderr), if there is any.
+fn command_output(text: &str) -> Option<&str> {
+    ["stdout", "stderr"].iter().find_map(|k| {
+        let out = text.trim().strip_prefix(&format!("<local-command-{k}>"))?.strip_suffix(&format!("</local-command-{k}>"))?.trim();
+        (!out.is_empty()).then_some(out)
+    })
+}
+
 /// The clock, in Unix milliseconds.
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
@@ -823,8 +846,7 @@ mod tests {
     #[test]
     fn usage_limit_stops_a_turn() {
         let (mut c, mut r) = (Conversation::default(), Reader::default());
-        let prompt =
-            r#"{"type":"user","message":{"role":"user","content":"go on"},"uuid":"p1","session_id":"s","parent_tool_use_id":null}"#;
+        let prompt = r#"{"type":"user","message":{"role":"user","content":"go on"},"uuid":"p1","session_id":"","parent_tool_use_id":null}"#;
         let rejected = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1767632400,"rateLimitType":"five_hour"},"uuid":"r1","session_id":"s"}"#;
         let hit = r#"{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"You've hit your limit · resets 5pm"}]},"error":"rate_limit","parent_tool_use_id":null,"uuid":"a1","session_id":"s"}"#;
         let end = r#"{"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit · resets 5pm","session_id":"s"}"#;
@@ -1137,6 +1159,39 @@ mod tests {
                 Item::Compacted { trigger: Some("auto".into()) }
             ]
         );
+    }
+
+    /// Claude Code's own "user" lines (recorded from 2.1.354) aren't your messages, and don't
+    /// make an idle conversation look like it's working.
+    #[test]
+    fn claudes_user_lines_are_not_yours() {
+        let (mut c, mut r) = (Conversation::default(), Reader::default());
+        let line = |uuid: &str, text: &str| {
+            serde_json::json!({"type": "user", "uuid": uuid, "session_id": "s", "parent_tool_use_id": null, "message": {"role": "user", "content": text}})
+                .to_string()
+        };
+        feed(&mut c, &mut r, &line("n1", "<local-command-stdout>Set model to `opus (claude-opus-5-6)`</local-command-stdout>"));
+        assert_eq!((c.items.len(), c.status), (0, Status::Idle), "a model picked in the header");
+        feed(&mut c, &mut r, &claude::user_message("hi", None));
+        for (uuid, text) in [
+            ("n2", "[Request interrupted by user]"),
+            ("n3", "This session is being continued from a previous conversation that ran out of context."),
+            ("n4", "<task-notification>\n<task-id>b1</task-id>\n</task-notification>"),
+            ("n5", "<local-command-stdout>Compacted </local-command-stdout>"),
+        ] {
+            feed(&mut c, &mut r, &line(uuid, text));
+        }
+        feed(
+            &mut c,
+            &mut r,
+            r#"{"type":"user","uuid":"n6","session_id":"s","parent_tool_use_id":"t9","message":{"content":"Look in src/ for the parser"}}"#,
+        );
+        assert!(matches!(&c.items[..], [Item::User { text, .. }] if text == "hi"), "{:#?}", c.items);
+        // A command of yours that answers only this way: its words, as a reply.
+        feed(&mut c, &mut r, &claude::user_message("/compact", None));
+        feed(&mut c, &mut r, &line("n7", "<local-command-stderr>Not enough messages to compact.</local-command-stderr>"));
+        assert!(matches!(c.items.last(), Some(Item::Assistant { text, done: true }) if text == "Not enough messages to compact."));
+        assert_eq!(c.items.len(), 3);
     }
 
     #[test]

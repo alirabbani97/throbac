@@ -4,6 +4,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -41,6 +42,9 @@ const STDERR_KEEP: usize = 8 * 1024;
 
 pub struct Chat {
     pub conv: Conversation,
+    /// Set when this Chat is dropped: its reader goes quiet, so a late `Exited` from a replaced
+    /// Claude (a woken tab's old one) can't land on the tab's new Chat.
+    muted: Arc<AtomicBool>,
     /// Shared with the reader thread, which reaps it after stdout closes.
     child: Arc<Mutex<Child>>,
     stdin: Option<ChildStdin>,
@@ -149,6 +153,13 @@ impl Chat {
         // rewind can put files back (`rewind_files`).
         cmd.env("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "true");
         let mut child = cmd.spawn()?;
+        let muted = Arc::new(AtomicBool::new(false));
+        let quiet = muted.clone();
+        let notify = move |o| {
+            if !quiet.load(Ordering::Relaxed) {
+                notify(o);
+            }
+        };
         let stdout = child.stdout.take().expect("piped stdout");
         let mut err = child.stderr.take().expect("piped stderr");
         let stderr = Arc::new(Mutex::new(Vec::new()));
@@ -169,8 +180,13 @@ impl Chat {
         let reaper = child.clone();
         std::thread::Builder::new().name("claude-reader".into()).spawn(move || {
             let mut reader = Reader::default();
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
+            let mut stdout = BufReader::new(stdout);
+            let mut bytes = Vec::new();
+            // Bytes, not `lines()`: one invalid UTF-8 byte must not stop the draining (Claude would
+            // then block on a full pipe).
+            while matches!(stdout.read_until(b'\n', &mut bytes), Ok(1..)) {
+                let line = String::from_utf8_lossy(&bytes).trim_end_matches(['\n', '\r']).to_owned();
+                bytes.clear();
                 match reader.parse(&line) {
                     Ok(Some(ev)) => notify(Output::Line(Ok(ev))),
                     Ok(None) => {}
@@ -198,6 +214,7 @@ impl Chat {
         })?;
         let mut chat = Chat {
             conv: Conversation::default(),
+            muted,
             stdin,
             child,
             stderr,
@@ -453,9 +470,15 @@ impl Chat {
 /// Dropping a tab must not stall the UI: the grace period runs on a thread.
 impl Drop for Chat {
     fn drop(&mut self) {
+        self.muted.store(true, Ordering::Relaxed);
         self.stdin = None;
         let child = self.child.clone();
-        std::thread::spawn(move || reap(&child, Duration::from_millis(1500)));
+        // Builder: out of memory a thread may not start, and a panic in drop aborts the app.
+        // Then it is killed at once instead of after the grace period.
+        let left = child.clone();
+        if std::thread::Builder::new().name("claude-reap".into()).spawn(move || reap(&child, Duration::from_millis(1500))).is_err() {
+            let _ = left.lock().unwrap().kill();
+        }
     }
 }
 
