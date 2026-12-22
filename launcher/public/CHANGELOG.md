@@ -5,6 +5,17 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.15.2 (2026-12-22)
+
+### Fixed
+- **Only what you send shows as your message**
+  - A command's result ("Set model to…") no longer shows as yours in the Chat view.
+  - Nor does the summary Claude writes for itself after a compaction, or "[Request interrupted by user]".
+  - Nor what Claude tells its subagents, or background tasks' notes.
+  - They also stay out of ↑ history, the Rewind list, tab and session names, and suggestions.
+  - A command that answers only this way shows its answer as a reply.
+- **A tab no longer looks busy after you change its model while it's idle**
+
 ## 2.15.1 (2026-12-22)
 
 ### Fixed
