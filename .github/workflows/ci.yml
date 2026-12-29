@@ -1,23 +1,20 @@
-# Checks for pull requests (and main): formatting, clippy and the tests, on Linux and Windows.
-# The release builds are windows.yml.
+# Formatting, clippy and the tests, on Linux and Windows: for each pull request, and before each
+# release build (windows.yml calls this and builds nothing if it fails).
 
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - '.github/workflows/ci.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same pull request replaces the run in progress.
+# A newer push to the same pull request replaces the run in progress. github.workflow is the
+# caller's name in a release build, so a CI run by hand can't hold one up.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

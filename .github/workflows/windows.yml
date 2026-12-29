@@ -5,6 +5,7 @@
 # <major>.<minor> is app/Cargo.toml's; the patch counts up by itself. Linux (the `linux` jobs): the
 # .deb, the .tar.gz and latest-linux.json, built on the oldest Ubuntu runner (its glibc is the
 # oldest the app runs on) and added to the same release once the Windows job has made it.
+# The checks (ci.yml) run first: if they fail, nothing is built, tagged or published.
 
 name: Windows and Linux build
 
@@ -32,7 +33,11 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: checks
     runs-on: windows-latest
     # The version's tag and the rolling release in this repo.
     permissions:
@@ -276,6 +281,7 @@ jobs:
           fi
 
   linux:
+    needs: checks
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
