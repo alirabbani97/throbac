@@ -198,7 +198,7 @@ impl Btw {
         if self.state == State::Running {
             self.state = State::Cancelled;
             let mut c = self.child.lock().unwrap();
-            let _ = c.kill();
+            let _ = termcode_core::procs::kill(&mut c);
         }
     }
 }

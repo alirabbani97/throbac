@@ -193,7 +193,7 @@ pub(crate) fn run(mut cmd: Command, limit: Duration) -> Result<std::process::Out
             Ok(Some(s)) => break s,
             Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
             Ok(None) => {
-                let _ = child.kill();
+                let _ = termcode_core::procs::kill(&mut child);
                 let _ = child.wait();
                 return Err(format!("it was still running after {} s", limit.as_secs()));
             }

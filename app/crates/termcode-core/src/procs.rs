@@ -290,6 +290,34 @@ pub fn end_process(pid: u32) -> std::io::Result<()> {
     }
 }
 
+/// Kills `child`; on Windows with everything it started. A `.cmd` there (Claude Code from npm) is
+/// cmd.exe with node.exe below it: killing only cmd.exe leaves node running and holding the pipes
+/// open, so whoever waits for their end waits for good.
+pub fn kill(child: &mut std::process::Child) -> std::io::Result<()> {
+    #[cfg(windows)]
+    win::end_tree(child.id());
+    child.kill()
+}
+
+/// `root` and every process started under it, from (pid, parent's pid, start time) rows. A pid is
+/// handed out again once its process is gone, so a row counts as a child only when it isn't older
+/// than its parent: else it is a stranger whose own parent had that pid before.
+#[cfg(any(windows, test))]
+fn started_under(root: u32, all: &[(u32, u32, Option<u64>)]) -> Vec<u32> {
+    let born = |pid: u32| all.iter().find(|p| p.0 == pid).and_then(|p| p.2);
+    let mut out = vec![root];
+    let mut i = 0;
+    while let Some(&parent) = out.get(i) {
+        for &(pid, ppid, at) in all {
+            if ppid == parent && at.is_some() && at >= born(parent) && !out.contains(&pid) {
+                out.push(pid);
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
 // ---- The whole PC: CPU, temperatures, graphics cards (the Resources view's summary) ----------
 
 /// One graphics card's figures.
@@ -1017,6 +1045,29 @@ mod win {
         }
     }
 
+    /// Ends `root` and everything it started, `root` first (it can't start more then).
+    pub fn end_tree(root: u32) {
+        let all: Vec<_> = processes().iter().map(|r| (r.pid, r.ppid, started(r.pid))).collect();
+        for pid in super::started_under(root, &all) {
+            let _ = terminate(pid);
+        }
+    }
+
+    /// When a process started, in Windows' 100 ns units; None when it can't be opened.
+    fn started(pid: u32) -> Option<u64> {
+        // SAFETY: the handle is checked and closed; the out-structs are owned.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let (mut c, mut e, mut k, mut u) = (FileTime::default(), FileTime::default(), FileTime::default(), FileTime::default());
+            let ok = GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) != 0;
+            CloseHandle(h);
+            ok.then_some((u64::from(c.high) << 32) | u64::from(c.low))
+        }
+    }
+
     /// A figure per process id.
     pub type PerPid<T> = HashMap<u32, T>;
 
@@ -1395,6 +1446,16 @@ mod tests {
 
     fn p(ppid: u32, cpu: f64, mem: u64) -> Proc {
         Proc { ppid, name: String::new(), cpu, mem, gpu: None, vram: None }
+    }
+
+    #[test]
+    fn a_stranger_with_a_reused_parent_is_not_killed() {
+        // cmd.exe (10) started node (20), which started a shell (30).
+        let all = [(1, 0, Some(1)), (10, 1, Some(100)), (20, 10, Some(101)), (30, 20, Some(102)), (40, 20, Some(5)), (50, 20, None)];
+        assert_eq!(started_under(10, &all), [10, 20, 30], "40 is older than its \"parent\", 50 can't be read");
+        assert_eq!(started_under(30, &all), [30]);
+        assert_eq!(started_under(99, &all), [99], "already gone");
+        assert_eq!(started_under(7, &[(7, 8, Some(1)), (8, 7, Some(1))]), [7, 8], "a loop ends");
     }
 
     #[test]

@@ -333,7 +333,7 @@ fn run_user(cmd: &str, input: &[u8]) -> Option<i32> {
         let _ = tx.send(out);
     });
     let Ok(out) = rx.recv_timeout(USER_WAIT) else {
-        let _ = child.kill();
+        let _ = termcode_core::procs::kill(&mut child);
         return None;
     };
     let _ = std::io::stdout().write_all(&out);

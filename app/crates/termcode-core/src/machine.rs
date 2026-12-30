@@ -457,7 +457,7 @@ impl Chat {
 
     /// Kills the process (after `close` timed out); the reader reports `Exited`.
     pub fn kill(&mut self) {
-        let _ = self.child.lock().unwrap().kill();
+        let _ = crate::procs::kill(&mut self.child.lock().unwrap());
     }
 
     /// Closes stdin so Claude ends on its own; kills it if it is still running after `grace`.
@@ -478,7 +478,7 @@ impl Drop for Chat {
         // Then it is killed at once instead of after the grace period.
         let left = child.clone();
         if std::thread::Builder::new().name("claude-reap".into()).spawn(move || reap(&child, Duration::from_millis(1500))).is_err() {
-            let _ = left.lock().unwrap().kill();
+            let _ = crate::procs::kill(&mut left.lock().unwrap());
         }
     }
 }
@@ -491,12 +491,40 @@ fn reap(child: &Mutex<Child>, grace: Duration) {
             return;
         }
         if Instant::now() >= until {
-            let _ = child.kill();
+            let _ = crate::procs::kill(&mut child);
             let _ = child.wait();
             return;
         }
         drop(child);
         std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    /// Claude Code from npm is a `claude.cmd`: killing it must end what it runs too, or its exit is
+    /// never reported and the tab stays "restarting".
+    #[test]
+    fn killing_a_cmd_ends_what_it_runs() {
+        let dir = std::env::temp_dir().join(format!("throbac-kill-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let claude = dir.join("fake.cmd");
+        std::fs::write(&claude, "@ping -n 60 127.0.0.1\r\n").unwrap();
+        let launch = Launch { program: Some(claude.display().to_string()), args: vec![], cwd: dir.clone(), ..Default::default() };
+        let (tx, rx) = mpsc::channel();
+        let mut chat = Chat::start(&launch, move |o| drop(tx.send(o))).unwrap();
+        // ping's first line: it runs.
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(20)), Ok(Output::Line(_))));
+        chat.kill();
+        let until = Instant::now() + Duration::from_secs(10);
+        while !matches!(rx.recv_timeout(until.saturating_duration_since(Instant::now())), Ok(Output::Exited(_))) {
+            assert!(Instant::now() < until, "no exit report: ping still runs");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
 
