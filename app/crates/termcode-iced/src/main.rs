@@ -926,6 +926,8 @@ pub enum Confirm {
     Delete(u64),
     /// Closing a busy tab.
     CloseTab(u64),
+    /// Closing a workspace with a busy tab in it.
+    CloseWorkspace(u64),
     TerminateAll,
     TerminateWorkspace(u64),
     /// Restarting busy Claude tabs on a new Claude Code (`cc.ask` holds them).
@@ -2627,6 +2629,21 @@ impl App {
         self.show();
         self.save();
         Task::none()
+    }
+
+    /// Closes a workspace: saved, its tabs stopped; reopening it resumes them.
+    fn close_workspace(&mut self, ws: u64) -> Task<Message> {
+        self.save();
+        let ids = self.tabs_of(ws);
+        self.stop(|t| ids.contains(&t));
+        self.splits.retain(|t, _| !ids.contains(t));
+        self.store.close(ws);
+        self.overlay = None;
+        self.shown = None;
+        self.show();
+        self.save();
+        let name = self.store.get(ws).map(|w| w.name.clone()).unwrap_or_default();
+        self.toasts.push(format!("Closed {name}"), "Saved and stopped. Reopening it resumes every session where it left off.", false)
     }
 
     fn select(&mut self, i: usize) {
@@ -5098,23 +5115,12 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 false,
             );
         }
-        Message::CloseWorkspace(ws) => {
-            app.save();
-            let ids = app.tabs_of(ws);
-            app.stop(|t| ids.contains(&t));
-            app.splits.retain(|t, _| !ids.contains(t));
-            app.store.close(ws);
+        // A busy tab in it (as `CloseTab`) asks first.
+        Message::CloseWorkspace(ws) if app.tabs_of(ws).iter().any(|&t| app.busy(t)) => {
             app.overlay = None;
-            app.shown = None;
-            app.show();
-            app.save();
-            let name = app.store.get(ws).map(|w| w.name.clone()).unwrap_or_default();
-            return app.toasts.push(
-                format!("Closed {name}"),
-                "Saved and stopped. Reopening it resumes every session where it left off.",
-                false,
-            );
+            app.confirm = Some(Confirm::CloseWorkspace(ws));
         }
+        Message::CloseWorkspace(ws) => return app.close_workspace(ws),
         Message::Ask(c) => {
             app.overlay = None;
             app.confirm = Some(c);
@@ -5542,6 +5548,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Some(Confirm::TerminateWorkspace(ws)) => return update(app, Message::TerminateWorkspace(ws)),
             Some(Confirm::CloseTab(id)) => return app.close(id),
+            Some(Confirm::CloseWorkspace(ws)) => return app.close_workspace(ws),
             Some(Confirm::McpAdd) => return update(app, Message::McpSet(true)),
             Some(Confirm::TerminateAll) => {
                 let n = app.stop(|_| true);
@@ -8328,6 +8335,22 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
                 },
                 "Close tab",
             )
+        }
+        Confirm::CloseWorkspace(ws) => {
+            let name = app.store.get(ws).map_or(String::new(), |w| w.name.clone());
+            let busy: Vec<u64> = app.tabs_of(ws).into_iter().filter(|&t| app.busy(t)).collect();
+            let n = busy.len();
+            let lead = format!(
+                "{n} {} busy. Closing stops {}: a reply in progress is lost and running commands end. Conversations are saved, and reopening the workspace resumes them.",
+                if n == 1 { "tab is" } else { "tabs are" },
+                if n == 1 { "it" } else { "them" }
+            );
+            let body = column![modal::body(lead), claude_update::busy_list(app, &busy)].spacing(12);
+            let buttons = vec![
+                modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
+                modal::action("Close workspace", Message::Confirmed, modal::Kind::Danger),
+            ];
+            return modal::small(format!("Close {name}?"), body.into(), buttons);
         }
         Confirm::DiscardMarks => (
             "Discard your marks?".to_owned(),
