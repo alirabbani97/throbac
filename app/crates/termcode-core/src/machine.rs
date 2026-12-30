@@ -4,6 +4,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -41,6 +42,9 @@ const STDERR_KEEP: usize = 8 * 1024;
 
 pub struct Chat {
     pub conv: Conversation,
+    /// Set when this Chat is dropped: its reader goes quiet, so a late `Exited` from a replaced
+    /// Claude (a woken tab's old one) can't land on the tab's new Chat.
+    muted: Arc<AtomicBool>,
     /// Shared with the reader thread, which reaps it after stdout closes.
     child: Arc<Mutex<Child>>,
     stdin: Option<ChildStdin>,
@@ -150,6 +154,13 @@ impl Chat {
         cmd.env("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "true");
         cmd.envs(launch.env.iter().map(|(k, v)| (k, v)));
         let mut child = cmd.spawn()?;
+        let muted = Arc::new(AtomicBool::new(false));
+        let quiet = muted.clone();
+        let notify = move |o| {
+            if !quiet.load(Ordering::Relaxed) {
+                notify(o);
+            }
+        };
         let stdout = child.stdout.take().expect("piped stdout");
         let mut err = child.stderr.take().expect("piped stderr");
         let stderr = Arc::new(Mutex::new(Vec::new()));
@@ -170,8 +181,13 @@ impl Chat {
         let reaper = child.clone();
         std::thread::Builder::new().name("claude-reader".into()).spawn(move || {
             let mut reader = Reader::default();
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
+            let mut stdout = BufReader::new(stdout);
+            let mut bytes = Vec::new();
+            // Bytes, not `lines()`: one invalid UTF-8 byte must not stop the draining (Claude would
+            // then block on a full pipe).
+            while matches!(stdout.read_until(b'\n', &mut bytes), Ok(1..)) {
+                let line = String::from_utf8_lossy(&bytes).trim_end_matches(['\n', '\r']).to_owned();
+                bytes.clear();
                 match reader.parse(&line) {
                     Ok(Some(ev)) => notify(Output::Line(Ok(ev))),
                     Ok(None) => {}
@@ -199,6 +215,7 @@ impl Chat {
         })?;
         let mut chat = Chat {
             conv: Conversation::default(),
+            muted,
             stdin,
             child,
             stderr,
@@ -454,9 +471,15 @@ impl Chat {
 /// Dropping a tab must not stall the UI: the grace period runs on a thread.
 impl Drop for Chat {
     fn drop(&mut self) {
+        self.muted.store(true, Ordering::Relaxed);
         self.stdin = None;
         let child = self.child.clone();
-        std::thread::spawn(move || reap(&child, Duration::from_millis(1500)));
+        // Builder: out of memory a thread may not start, and a panic in drop aborts the app.
+        // Then it is killed at once instead of after the grace period.
+        let left = child.clone();
+        if std::thread::Builder::new().name("claude-reap".into()).spawn(move || reap(&child, Duration::from_millis(1500))).is_err() {
+            let _ = left.lock().unwrap().kill();
+        }
     }
 }
 
@@ -670,24 +693,41 @@ mod tests {
         assert!(Chat::start(&launch, |_| {}).is_err());
     }
 
+    /// A dropped Chat (a woken tab's old one) ends without a word: its late `Exited` would land on
+    /// the tab's new Claude.
     #[test]
-    fn dropping_a_stuck_process_kills_it() {
+    fn a_dropped_chat_ends_quietly() {
         // The fake waits for a prompt that never comes; drop must not hang.
         let (chat, rx) = fake(&[]);
         let pid = chat.pid();
         let t = Instant::now();
         drop(chat);
         assert!(t.elapsed() < Duration::from_secs(3));
-        // stdin closed: the fake exits on its own, well before the kill.
-        while let Ok(o) = rx.recv_timeout(Duration::from_secs(3)) {
-            if let Output::Exited(_) = o {
-                assert!(
-                    !Path::new(&format!("/proc/{pid}")).exists()
-                        || std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| s.contains(") Z "))
-                );
-                return;
+        // stdin closed: the fake exits on its own, and the reader thread (the channel's sender) with it.
+        loop {
+            match rx.recv_timeout(Duration::from_secs(3)) {
+                Ok(o) => assert!(!matches!(o, Output::Exited(_)), "a dropped Chat reported its exit"),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => panic!("still running"),
             }
         }
-        panic!("no exit report");
+        assert!(!Path::new(&format!("/proc/{pid}")).exists(), "ended and reaped");
+    }
+
+    /// One invalid byte is one unreadable line, not the end of the reading.
+    #[test]
+    fn an_invalid_byte_does_not_stop_the_reading() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/test-tmp/machine-byte-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let claude = dir.join("claude");
+        std::fs::write(&claude, "#!/bin/sh\nprintf '\\377\\nnope\\n'\ncat >/dev/null\n").unwrap();
+        std::fs::set_permissions(&claude, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let launch = Launch { program: Some(claude.display().to_string()), args: vec![], cwd: dir.clone(), ..Default::default() };
+        let (tx, rx) = mpsc::channel();
+        let _chat = Chat::start(&launch, move |o| drop(tx.send(o))).unwrap();
+        for line in ["the invalid byte", "the line after it"] {
+            assert!(matches!(rx.recv_timeout(Duration::from_secs(5)), Ok(Output::Line(Err(_)))), "{line}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
