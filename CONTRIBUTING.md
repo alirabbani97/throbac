@@ -50,6 +50,9 @@ To run the app hidden (on Xvfb, for example), use Vulkan's software driver:
 
 ## Pull requests
 
+**Hard rule:** one issue, one commit. Not more, not less. Squash your work into one commit before
+you open the pull request.
+
 1. Keep a pull request to one change, and say in its description what a user would notice.
 2. Add or update tests where the change has logic to test.
 3. Comments say why the code does something, not what changed or when. History belongs in the
