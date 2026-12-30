@@ -5,6 +5,23 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.16.2 (2026-12-30)
+
+### Changed
+- **Close workspace asks first when a tab in it is busy**
+  - Claude may be in the middle of a reply, or a shell may be running a command: before, they stopped at once.
+  - The question lists the busy tabs and what each is doing. Click one to go to it.
+  - With nothing busy, the workspace closes straight away, as before.
+
+### Fixed
+- **Windows: stopping a Claude tab stops all of it** (Claude Code installed through npm)
+  - Its `node.exe` could keep running, or the tab could stay on "restarting".
+  - The same goes for a side question you cancel.
+- **No shells left running out of sight**
+  - Deleting a workspace, and "Terminate all sessions", now stop the shells in split panes too.
+- **Waking a tab right after it went to sleep works**
+  - The old Claude's late exit could make the new one look ended.
+
 ## 2.16.1 (2026-12-30)
 
 ### Fixed
