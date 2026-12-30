@@ -5,6 +5,14 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.16.1 (2026-12-30)
+
+### Fixed
+- **throbac no longer keeps starting hidden Claudes to check your usage limits**
+  - With no open Chat tab, throbac asks a hidden Claude for them. When that got no answer (Claude Code not signed in, for example), it started another, up to one a second.
+  - It now waits 5 minutes before it tries again. The refresh button in the sidebar still asks at once.
+  - Contributed by @Vuap12 (alirabbani97/throbac#15). Thank you!
+
 ## 2.16.0 (2026-12-29)
 
 ### New
