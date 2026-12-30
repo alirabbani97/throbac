@@ -5540,6 +5540,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 let name = app.store.get(ws).map(|w| w.name.clone()).unwrap_or_default();
                 let ids = app.tabs_of(ws);
                 app.stop(|t| ids.contains(&t));
+                app.splits.retain(|t, _| !ids.contains(t));
                 app.store.delete(ws);
                 app.shown = None;
                 app.show();
@@ -5552,6 +5553,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Some(Confirm::McpAdd) => return update(app, Message::McpSet(true)),
             Some(Confirm::TerminateAll) => {
                 let n = app.stop(|_| true);
+                app.splits.clear();
                 return app.toasts.push(format!("Stopped {n} {}", plural(n, "session")), "", false);
             }
             Some(Confirm::ClaudeRestart) => return claude_update::update(app, claude_update::Msg::Anyway),
