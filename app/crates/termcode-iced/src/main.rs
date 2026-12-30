@@ -328,7 +328,13 @@ struct App {
     wake_set: Option<i64>,
     /// Usage limits when no Chat-view tab has them (Native tabs only): a hidden machine-mode
     /// Claude asked once (`usage_probe`, no model call, no session saved), its answer and when.
-    usage_probe: Option<(machine::Chat, std::time::Instant)>,
+    usage_probe: Option<(machine::Chat, std::time::Instant, u64)>,
+    /// When the last hidden usage probe was started, answered or not: a probe that never
+    /// answers must not be retried on every tick (`usage_probe_due`).
+    usage_probe_tried: Option<std::time::Instant>,
+    /// The id the next hidden usage probe's output comes under, counting down from
+    /// `USAGE_PROBE` so a dropped probe's late output can't close the probe after it.
+    usage_probe_next: u64,
     native_usage: Option<(serde_json::Value, Option<i64>)>,
     /// The plan's name as Claude Code shows it ("Ultra"; `usage::plan_display`), and the
     /// modified time of the file it came from (re-read only when that changes).
@@ -949,8 +955,16 @@ const UPDATE_EVERY: u32 = 600;
 
 /// Seconds a hidden usage answer (`App::probe_usage`) stays fresh.
 const USAGE_EVERY: i64 = 300;
-/// The id the hidden usage Claude's output comes under (no tab has it).
+/// The first id the hidden usage Claude's output comes under (no tab has it, or the ids
+/// counting down from it: one per probe).
 const USAGE_PROBE: u64 = u64::MAX;
+
+/// May a hidden usage probe start now? One that was started less than `USAGE_EVERY` ago
+/// holds the next one off, whether it answered, exited at once, or never answered at all;
+/// `force` (the sidebar's refresh) asks at once regardless.
+fn usage_probe_due(force: bool, tried_ago: Option<std::time::Duration>) -> bool {
+    force || tried_ago.is_none_or(|ago| ago >= std::time::Duration::from_secs(USAGE_EVERY as u64))
+}
 
 /// What a sidebar drag carries: a pin's text, or an asset.
 #[derive(Debug, Clone)]
@@ -1216,16 +1230,22 @@ impl App {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         let fresh = self.native_usage.as_ref().and_then(|(_, at)| *at).is_some_and(|at| now - at < USAGE_EVERY);
         // One that hasn't answered in a minute is given up on.
-        if self.usage_probe.as_ref().is_some_and(|(_, at)| at.elapsed() > std::time::Duration::from_secs(60))
-            && let Some((mut p, _)) = self.usage_probe.take()
+        if self.usage_probe.as_ref().is_some_and(|(_, at, _)| at.elapsed() > std::time::Duration::from_secs(60))
+            && let Some((mut p, _, _)) = self.usage_probe.take()
         {
             p.close();
         }
         // A Native tab's status line already carries them (Claude Code's `rate_limits`).
         let line_has = self.native_status.values().any(|(_, n)| n.limits.is_some());
-        if self.usage_probe.is_some() || chat_has || !claude_tab || (fresh && !force) || (line_has && !force) {
+        let due = usage_probe_due(force, self.usage_probe_tried.map(|at| at.elapsed()));
+        if self.usage_probe.is_some() || chat_has || !claude_tab || !due || (fresh && !force) || (line_has && !force) {
             return;
         }
+        // Counted from the attempt, so a probe that can't start, exits at once, or is
+        // refused an answer is not retried until `USAGE_EVERY` has passed.
+        self.usage_probe_tried = Some(std::time::Instant::now());
+        let id = self.usage_probe_next;
+        self.usage_probe_next = id.saturating_sub(1);
         let launch = workspace::Launch {
             program: Some("claude".into()),
             args: vec!["--no-session-persistence".into()],
@@ -1234,7 +1254,7 @@ impl App {
         };
         let out = self.chat_out.clone();
         self.usage_probe =
-            machine::Chat::start(&launch, move |o| drop(out.unbounded_send((USAGE_PROBE, o)))).ok().map(|c| (c, std::time::Instant::now()));
+            machine::Chat::start(&launch, move |o| drop(out.unbounded_send((id, o)))).ok().map(|c| (c, std::time::Instant::now(), id));
     }
 
     /// Re-reads the plan's display name when Claude Code's global config changed (it stores it
@@ -2691,6 +2711,8 @@ fn boot() -> (App, Task<Message>) {
         awake_want: false,
         wake_set: None,
         usage_probe: None,
+        usage_probe_tried: None,
+        usage_probe_next: USAGE_PROBE,
         native_usage: None,
         plan_display: None,
         plan_display_read: None,
@@ -4155,8 +4177,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Find(m) => return find::update(app, m),
         Message::EscUp => app.esc_up = true,
         Message::ChatOut(id, out) => {
-            if id == USAGE_PROBE {
-                if let Some((p, _)) = app.usage_probe.as_mut() {
+            if app.usage_probe.as_ref().is_some_and(|(_, _, probe_id)| *probe_id == id) {
+                if let Some((p, _, _)) = app.usage_probe.as_mut() {
                     let exited = matches!(out, machine::Output::Exited(_));
                     p.apply(out);
                     if let Some(u) = p.usage.clone() {
@@ -4164,7 +4186,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     }
                     // Answered (or gone): closed.
                     if (exited || p.usage.is_some())
-                        && let Some((mut p, _)) = app.usage_probe.take()
+                        && let Some((mut p, _, _)) = app.usage_probe.take()
                     {
                         p.close();
                     }
@@ -10617,5 +10639,17 @@ mod tests {
         assert_eq!(annot_close(false, true), AnnotClose::Ask, "dirty marks: ask before discarding");
         assert_eq!(annot_close(true, true), AnnotClose::CancelConfirm, "Esc cancels the confirm, not the viewer");
         assert_eq!(annot_close(true, false), AnnotClose::CancelConfirm);
+    }
+
+    /// A hidden usage probe that never answers is not retried on every tick: the next
+    /// one waits `USAGE_EVERY` from when the last was started, unless forced.
+    #[test]
+    fn an_unanswered_usage_probe_waits_before_retrying() {
+        use std::time::Duration;
+        assert!(super::usage_probe_due(false, None), "never tried: due");
+        assert!(!super::usage_probe_due(false, Some(Duration::from_secs(1))), "just tried: held off");
+        assert!(!super::usage_probe_due(false, Some(Duration::from_secs(299))));
+        assert!(super::usage_probe_due(false, Some(Duration::from_secs(300))), "USAGE_EVERY passed: due");
+        assert!(super::usage_probe_due(true, Some(Duration::from_secs(1))), "forced: asks at once");
     }
 }
