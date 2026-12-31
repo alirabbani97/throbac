@@ -5,6 +5,15 @@ downloads are on the [releases page](https://github.com/alirabbani97/throbac-rel
 the versions before 1.0.0 are listed here for the record.
 An installed throbac offers each new version through the **Update** button in the tab row.
 
+## 2.16.3 (2026-12-31)
+
+### Fixed
+- **Linux: a command running in a split shell counts as busy**
+  - Closing its tab or workspace, quitting and restarting throbac stopped it without asking, a dev server for example.
+  - They now ask first, and name the command.
+- **The question keeps up when the busy tabs finish while it's open**
+  - It could say "0 tabs are busy". It now says that no tab is busy any more.
+
 ## 2.16.2 (2026-12-30)
 
 ### Changed
