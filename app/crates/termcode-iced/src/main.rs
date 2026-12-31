@@ -5416,10 +5416,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if app.sessions.is_some() || app.rewind.is_some() {
                 return Task::none();
             }
+            // Enter waits for busy tabs; with none busy (any more, or only limit waits) it goes on.
             if app.confirm == Some(Confirm::Restart) {
-                return update(app, Message::RestartWhenIdle);
+                return update(app, if app.busy_tabs().is_empty() { Message::Confirmed } else { Message::RestartWhenIdle });
             }
-            // Enter waits for busy tabs; with none busy (only limit waits) it quits.
             if app.confirm == Some(Confirm::Quit) {
                 return update(app, if app.quit_stakes().0.is_empty() { Message::Confirmed } else { Message::QuitWhenIdle });
             }
@@ -8254,6 +8254,9 @@ fn quit_dialog(app: &App) -> Element<'_, Message> {
     modal::sized_on(560.0, "Quit throbac?".to_owned(), body.into(), buttons, Message::Cancel)
 }
 
+/// The busy tabs finished while the question about them was open.
+const NONE_BUSY: &str = "No tab is busy any more.";
+
 /// Confirms in the small modal: Esc, ×, Cancel or the scrim cancel; Enter or the danger button confirm.
 fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
     let (title, body, action) = match c {
@@ -8277,18 +8280,25 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
             let busy = app.busy_tabs();
             let claude = busy.iter().any(|&id| app.busy_why(id).iter().any(busy::Why::is_claude));
             let n = busy.len();
-            let lead = format!(
-                "{n} {} busy. Restarting now stops {}: a reply in progress is lost and background commands end. Claude tabs resume their conversations and shells start again in their folders.",
-                if n == 1 { "tab is" } else { "tabs are" },
-                if n == 1 { "it" } else { "them" }
-            );
+            let after = "Claude tabs resume their conversations and shells start again in their folders.";
+            let lead = if n == 0 {
+                format!("{NONE_BUSY} {after}")
+            } else {
+                format!(
+                    "{n} {} busy. Restarting now stops {}: a reply in progress is lost and background commands end. {after}",
+                    if n == 1 { "tab is" } else { "tabs are" },
+                    if n == 1 { "it" } else { "them" }
+                )
+            };
             let body = column![modal::body(lead), claude_update::busy_list(app, &busy, App::busy_why)].spacing(12);
-            let wait = if claude { "Restart when Claude finishes" } else { "Restart when it finishes" };
-            let buttons = vec![
-                modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
-                modal::action("Restart now", Message::Confirmed, modal::Kind::Danger),
-                modal::action(wait, Message::RestartWhenIdle, modal::Kind::Primary),
-            ];
+            let mut buttons = vec![modal::action("Cancel", Message::Cancel, modal::Kind::Plain)];
+            if n == 0 {
+                buttons.push(modal::action("Restart", Message::Confirmed, modal::Kind::Primary));
+            } else {
+                let wait = if claude { "Restart when Claude finishes" } else { "Restart when it finishes" };
+                buttons.push(modal::action("Restart now", Message::Confirmed, modal::Kind::Danger));
+                buttons.push(modal::action(wait, Message::RestartWhenIdle, modal::Kind::Primary));
+            }
             return modal::small("Restart throbac?".to_owned(), body.into(), buttons);
         }
         Confirm::Quit => return quit_dialog(app),
@@ -8342,12 +8352,15 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
         Confirm::CloseTab(id) => {
             let claude = app.row().iter().any(|t| t.id == id && matches!(t.kind, Kind::Claude(_)));
             let why = busy::line(&app.busy_why(id));
+            let (state, resume) = (format!("This tab is busy ({why}). Closing stops it"), "the conversation is saved and can be resumed.");
             (
                 format!("Close {}?", app.title(id)),
-                if claude {
-                    format!("This tab is busy ({why}). Closing stops it; the conversation is saved and can be resumed.")
-                } else {
-                    format!("This tab is busy ({why}). Closing stops it.")
+                match (why.is_empty(), claude) {
+                    (false, true) => format!("{state}; {resume}"),
+                    (false, false) => format!("{state}."),
+                    // It finished while this was open.
+                    (true, true) => format!("This tab isn't busy any more; {resume}"),
+                    (true, false) => "This tab isn't busy any more.".to_owned(),
                 },
                 "Close tab",
             )
@@ -8356,11 +8369,16 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
             let name = app.store.get(ws).map_or(String::new(), |w| w.name.clone());
             let busy: Vec<u64> = app.tabs_of(ws).into_iter().filter(|&t| app.busy(t)).collect();
             let n = busy.len();
-            let lead = format!(
-                "{n} {} busy. Closing stops {}: a reply in progress is lost and running commands end. Conversations are saved, and reopening the workspace resumes them.",
-                if n == 1 { "tab is" } else { "tabs are" },
-                if n == 1 { "it" } else { "them" }
-            );
+            let after = "Conversations are saved, and reopening the workspace resumes them.";
+            let lead = if n == 0 {
+                format!("{NONE_BUSY} {after}")
+            } else {
+                format!(
+                    "{n} {} busy. Closing stops {}: a reply in progress is lost and running commands end. {after}",
+                    if n == 1 { "tab is" } else { "tabs are" },
+                    if n == 1 { "it" } else { "them" }
+                )
+            };
             let body = column![modal::body(lead), claude_update::busy_list(app, &busy, App::busy_why)].spacing(12);
             let buttons = vec![
                 modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
