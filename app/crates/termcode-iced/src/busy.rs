@@ -66,6 +66,8 @@ pub enum Why {
     NativeWaiting,
     /// A shell running a command (its name when known).
     Command(Option<String>),
+    /// The same in the tab's split shell.
+    Split(Option<String>),
 }
 
 impl Why {
@@ -81,7 +83,14 @@ impl Why {
             Why::NativeWaiting => "Native view: waiting for you".into(),
             Why::Command(Some(c)) => format!("running {c}"),
             Why::Command(None) => "running a command".into(),
+            Why::Split(Some(c)) => format!("split shell: running {c}"),
+            Why::Split(None) => "split shell: running a command".into(),
         }
+    }
+
+    /// Claude is what's busy, not a shell's command.
+    pub fn is_claude(&self) -> bool {
+        !matches!(self, Why::Command(_) | Why::Split(_))
     }
 }
 
@@ -117,6 +126,12 @@ pub fn classify(f: &Facts) -> Vec<Why> {
         Facts::Shell { job: None } => {}
     }
     why
+}
+
+/// A tab's own reasons, and the command its split shell runs (as `Facts::Shell`'s).
+pub fn with_split(mut own: Vec<Why>, job: Option<String>) -> Vec<Why> {
+    own.extend(job.map(|name| Why::Split((!name.is_empty()).then_some(name))));
+    own
 }
 
 /// The reasons as one line: "replying · 2 background commands".
@@ -171,6 +186,15 @@ mod tests {
         assert_eq!(classify(&Facts::Shell { job: None }), []);
         assert_eq!(classify(&Facts::Shell { job: Some("npm".into()) }), [Why::Command(Some("npm".into()))]);
         assert_eq!(line(&classify(&Facts::Shell { job: Some(String::new()) })), "running a command");
+    }
+
+    /// A command in the split makes an idle tab busy, and adds to a busy one's reasons.
+    #[test]
+    fn split_shells() {
+        assert_eq!(with_split(vec![], None), []);
+        assert_eq!(line(&with_split(vec![], Some("npm".into()))), "split shell: running npm");
+        assert_eq!(line(&with_split(vec![Why::Replying], Some(String::new()))), "replying · split shell: running a command");
+        assert!(Why::Replying.is_claude() && !Why::Split(None).is_claude() && !Why::Command(None).is_claude());
     }
 
     #[test]

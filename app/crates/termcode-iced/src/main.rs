@@ -1293,9 +1293,15 @@ impl App {
     }
 
     /// Tab `tab` is busy (`busy_why` says why): a Claude turn working or waiting on you,
-    /// background tasks, a Native Claude whose hooks or title say so, or a shell running a command.
+    /// background tasks, a Native Claude whose hooks or title say so, or a shell (its split's
+    /// too) running a command.
     fn busy(&self, tab: u64) -> bool {
         !self.busy_why(tab).is_empty()
+    }
+
+    /// Every busy tab, in panel order (a stopped tab's split shell can still run a command).
+    fn busy_tabs(&self) -> Vec<u64> {
+        self.store.workspaces.iter().flat_map(|w| &w.tabs).map(|t| t.id).filter(|&id| self.busy(id)).collect()
     }
 
     fn running(&self, tab: u64) -> bool {
@@ -1338,9 +1344,17 @@ impl App {
         }
     }
 
-    /// Why tab `tab` is busy (empty: idle): the one answer every "are tabs busy?" check uses.
-    fn busy_why(&self, tab: u64) -> Vec<busy::Why> {
+    /// Why tab `tab`'s own process is busy, without its split shell: what restarting only its
+    /// Claude would interrupt.
+    fn own_why(&self, tab: u64) -> Vec<busy::Why> {
         busy::classify(&self.facts(tab))
+    }
+
+    /// Why tab `tab` is busy (empty: idle): the one answer every check before stopping a whole
+    /// tab uses.
+    fn busy_why(&self, tab: u64) -> Vec<busy::Why> {
+        let job = self.splits.get(&tab).and_then(|s| s.term.pid()).and_then(shell_job);
+        busy::with_split(self.own_why(tab), job)
     }
 
     /// Starts every stopped tab of a workspace (restore, reopen). Not while the "closed
@@ -2210,9 +2224,8 @@ impl App {
     /// to reset (auto-continue doesn't run while throbac is closed), in panel order.
     fn quit_stakes(&self) -> (Vec<u64>, Vec<u64>) {
         let order = self.store.workspaces.iter().flat_map(|w| w.tabs.iter().map(|t| t.id));
-        let running: Vec<u64> = order.filter(|&id| self.running(id)).collect();
-        let busy: Vec<u64> = running.iter().copied().filter(|&id| self.busy(id)).collect();
-        let waits = running.iter().copied().filter(|&id| !busy.contains(&id) && self.waits.get(id).is_some()).collect();
+        let busy = self.busy_tabs();
+        let waits = order.filter(|&id| self.running(id) && !busy.contains(&id) && self.waits.get(id).is_some()).collect();
         (busy, waits)
     }
 
@@ -3266,12 +3279,12 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             return open_action(app, a);
         }
         Message::Tick => {
-            if app.restart_wait && !app.tabs.iter().any(|t| app.busy(t.id)) {
+            if app.restart_wait && app.busy_tabs().is_empty() {
                 app.restart_wait = false;
                 app.toasts.remove("restart");
                 return app.restart_now();
             }
-            if app.quit_wait && !app.tabs.iter().any(|t| app.busy(t.id)) {
+            if app.quit_wait && app.busy_tabs().is_empty() {
                 app.quit_wait = false;
                 return app.quit_now();
             }
@@ -4395,7 +4408,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.add_tab(claude, None);
             app.save();
         }
-        // A busy tab (a Claude turn working or waiting, a shell running a command) asks first.
+        // A busy tab (a Claude turn working or waiting, a shell or its split running a command)
+        // asks first.
         Message::CloseTab(id) if app.busy(id) => {
             app.overlay = None;
             app.confirm = Some(Confirm::CloseTab(id));
@@ -4961,7 +4975,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if let Some(p) = app.md.as_ref().filter(|p| p.doc.dirty()) {
                 return app.toasts.push("Unsaved changes", format!("Save or close {} first.", p.doc.path.display()), false);
             }
-            if app.tabs.iter().any(|t| app.busy(t.id)) {
+            if !app.busy_tabs().is_empty() {
                 app.confirm = Some(Confirm::Restart);
                 return Task::none();
             }
@@ -8229,7 +8243,7 @@ fn quit_dialog(app: &App) -> Element<'_, Message> {
     if busy.is_empty() {
         buttons.push(modal::action("Quit", Message::Confirmed, modal::Kind::Danger));
     } else {
-        let claude = busy.iter().any(|&id| app.busy_why(id).iter().any(|w| !matches!(w, busy::Why::Command(_))));
+        let claude = busy.iter().any(|&id| app.busy_why(id).iter().any(busy::Why::is_claude));
         buttons.push(modal::action("Quit now", Message::Confirmed, modal::Kind::Danger));
         buttons.push(modal::action(
             if claude { "Quit when Claude finishes" } else { "Quit when it finishes" },
@@ -8260,15 +8274,15 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
         }
         Confirm::Restart => {
             // Each busy tab by name (any open workspace), with why; a click shows it.
-            let busy: Vec<u64> = app.tabs.iter().map(|t| t.id).filter(|&id| app.busy(id)).collect();
-            let claude = busy.iter().any(|&id| app.busy_why(id).iter().any(|w| !matches!(w, busy::Why::Command(_))));
+            let busy = app.busy_tabs();
+            let claude = busy.iter().any(|&id| app.busy_why(id).iter().any(busy::Why::is_claude));
             let n = busy.len();
             let lead = format!(
                 "{n} {} busy. Restarting now stops {}: a reply in progress is lost and background commands end. Claude tabs resume their conversations and shells start again in their folders.",
                 if n == 1 { "tab is" } else { "tabs are" },
                 if n == 1 { "it" } else { "them" }
             );
-            let body = column![modal::body(lead), claude_update::busy_list(app, &busy)].spacing(12);
+            let body = column![modal::body(lead), claude_update::busy_list(app, &busy, App::busy_why)].spacing(12);
             let wait = if claude { "Restart when Claude finishes" } else { "Restart when it finishes" };
             let buttons = vec![
                 modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
@@ -8347,7 +8361,7 @@ fn confirm_dialog(app: &App, c: Confirm) -> Element<'_, Message> {
                 if n == 1 { "tab is" } else { "tabs are" },
                 if n == 1 { "it" } else { "them" }
             );
-            let body = column![modal::body(lead), claude_update::busy_list(app, &busy)].spacing(12);
+            let body = column![modal::body(lead), claude_update::busy_list(app, &busy, App::busy_why)].spacing(12);
             let buttons = vec![
                 modal::action("Cancel", Message::Cancel, modal::Kind::Plain),
                 modal::action("Close workspace", Message::Confirmed, modal::Kind::Danger),
@@ -8638,7 +8652,7 @@ fn ws_header(app: &App) -> Option<Element<'_, Message>> {
         let list = running
             .iter()
             .map(|t| {
-                let why = if matches!(t.kind, Kind::Shell) { "shell".to_owned() } else { busy::line(&app.busy_why(t.id)) };
+                let why = if matches!(t.kind, Kind::Shell) { "shell".to_owned() } else { busy::line(&app.own_why(t.id)) };
                 format!("{} · {}", tab_name(t, &home), if why.is_empty() { "idle" } else { &why })
             })
             .collect::<Vec<_>>();

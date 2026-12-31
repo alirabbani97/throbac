@@ -297,7 +297,7 @@ pub fn tick(app: &mut App) -> Task<Message> {
     for id in app.cc.queued.clone() {
         if !app.running(id) || !outdated(app, id) {
             app.cc.queued.retain(|&t| t != id);
-        } else if app.busy_why(id).is_empty() {
+        } else if app.own_why(id).is_empty() {
             tasks.push(restart(app, id));
         }
     }
@@ -347,7 +347,7 @@ fn auto(app: &mut App) -> Task<Message> {
             Body::Term(_) => cu::View::Native,
         };
         let quiet = app.cc.active.get(&id).map_or(Duration::ZERO, Instant::elapsed);
-        if !cu::auto_ok(view, !app.busy_why(id).is_empty(), quiet) {
+        if !cu::auto_ok(view, !app.own_why(id).is_empty(), quiet) {
             continue;
         }
         if view == cu::View::Chat {
@@ -418,7 +418,7 @@ pub fn woke(app: &mut App, id: u64) -> Task<Message> {
 /// The ↑, the tab menu or the palette: restart now, or ask first when the tab is busy.
 fn ask_one(app: &mut App, id: u64) -> Task<Message> {
     app.overlay = None;
-    if app.busy_why(id).is_empty() {
+    if app.own_why(id).is_empty() {
         return restart(app, id);
     }
     app.cc.ask = Some(Ask { tabs: vec![id], all: false });
@@ -430,7 +430,7 @@ fn ask_one(app: &mut App, id: u64) -> Task<Message> {
 fn ask_all(app: &mut App) -> Task<Message> {
     app.overlay = None;
     app.palette = None;
-    let tabs: Vec<(u64, bool)> = outdated_tabs(app).into_iter().map(|id| (id, !app.busy_why(id).is_empty())).collect();
+    let tabs: Vec<(u64, bool)> = outdated_tabs(app).into_iter().map(|id| (id, !app.own_why(id).is_empty())).collect();
     let (now, busy) = cu::split(&tabs);
     let tasks: Vec<Task<Message>> = now.into_iter().map(|id| restart(app, id)).collect();
     if !busy.is_empty() {
@@ -613,12 +613,12 @@ pub fn update(app: &mut App, m: Msg) -> Task<Message> {
 }
 
 /// The busy tabs, one row each: workspace · tab, and why it counts as busy. A click shows the
-/// tab (and closes the dialog).
-pub fn busy_list<'a>(app: &'a App, tabs: &[u64]) -> Element<'a, Message> {
+/// tab (and closes the dialog). `why`: `App::busy_why`, or `own_why` when the split shell stays.
+pub fn busy_list<'a>(app: &'a App, tabs: &[u64], why: fn(&App, u64) -> Vec<busy::Why>) -> Element<'a, Message> {
     let mut list = column![].spacing(2);
     for &id in tabs {
         let ws = app.store.workspaces.iter().find(|w| w.tabs.iter().any(|t| t.id == id)).map(|w| w.name.clone()).unwrap_or_default();
-        let why = busy::line(&app.busy_why(id));
+        let why = busy::line(&why(app, id));
         let why = if why.is_empty() { "idle now".to_owned() } else { why };
         let name = row![
             text(ws).size(12.5).color(p().dim).wrapping(text::Wrapping::None),
@@ -658,7 +658,7 @@ pub fn ask_view<'a>(app: &'a App, ask: &Ask) -> Element<'a, Message> {
             "It is working: restarting now stops what it is doing (a reply in progress is lost; background commands end). The conversation resumes where it was saved.",
         )
     };
-    let body = column![modal::body(lead.to_owned()), busy_list(app, &ask.tabs)].spacing(12);
+    let body = column![modal::body(lead.to_owned()), busy_list(app, &ask.tabs, App::own_why)].spacing(12);
     let skip = if ask.all { "Skip these" } else { "Cancel" };
     let buttons = vec![
         modal::action(skip, Message::Cc(Msg::Skip), modal::Kind::Plain),
